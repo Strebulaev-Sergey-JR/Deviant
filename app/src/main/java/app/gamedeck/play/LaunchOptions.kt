@@ -3,6 +3,7 @@ package app.gamedeck.play
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -22,6 +23,7 @@ import app.gamedeck.ask
 import app.gamedeck.choose
 import app.gamedeck.px
 import app.gamedeck.showFullscreen
+import java.io.File
 import kotlin.concurrent.thread
 
 /** How one game is started. Every change is kept at once. */
@@ -77,8 +79,11 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(rows, R.drawable.ic_speed, R.string.option_frame_limit, R.string.option_frame_limit_note, R.array.frame_limits, { it.frameLimit.ordinal }) {
             settings.copy(frameLimit = FrameLimit.entries[it])
         }
+        // Only Deviant's own Direct3D makes textures smaller: said where the last start drew without it.
+        val foreign = drewForeign(activity, appId)
         pick(
-            rows, R.drawable.ic_layers, R.string.option_textures, R.string.option_textures_note, R.array.texture_sizes,
+            rows, R.drawable.ic_layers, R.string.option_textures,
+            if (foreign) R.string.only_direct3d else R.string.option_textures_note, R.array.texture_sizes,
             { it.textures.ordinal },
             // As [app.gamedeck.Wine] decides it.
             auto = {
@@ -97,7 +102,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         // In the open, for a game with others does not work without it.
         rows.toggle(
             R.drawable.ic_window, R.string.option_full_steam, R.string.option_full_steam_note, { settings.fullSteam },
-            { appId > 0 && settings.steam },
+            { facts?.steam == true && settings.steam },
         ) { save(settings.copy(fullSteam = it)) }
 
         rows.group()
@@ -114,6 +119,11 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         switch(R.drawable.ic_ratio, R.string.picture_stretched, R.string.picture_stretched_note, { it.stretch }) { settings.copy(stretch = it) }
         switch(R.drawable.ic_bars, R.string.option_fps, R.string.option_fps_note, { it.showFps }) { settings.copy(showFps = it) }
         switch(R.drawable.ic_chip, R.string.option_memory, R.string.option_memory_note, { it.showMemory }) { settings.copy(showMemory = it) }
+
+        share(R.drawable.ic_speaker, R.string.option_volume, listOf(100, 80, 60, 40, 20, 0), { it.volume }) { settings.copy(volume = it) }
+        share(R.drawable.ic_picture, R.string.option_brightness, listOf(0, 100, 75, 50, 25, 10), { it.brightness }) {
+            settings.copy(brightness = it)
+        }
 
         advanced.group(R.string.group_controls)
         pick(advanced, R.drawable.ic_touch, R.string.touch, R.string.touch_note, R.array.touch_modes, { it.touch.ordinal }) {
@@ -148,7 +158,8 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             settings.copy(saveMemory = it)
         }
         switch(
-            R.drawable.ic_layers, R.string.option_small_textures, R.string.option_small_textures_note, { it.smallTextures },
+            R.drawable.ic_layers, R.string.option_small_textures,
+            if (foreign) R.string.only_direct3d else R.string.option_small_textures_note, { it.smallTextures },
             shown = { settings.saveMemory },
         ) { settings.copy(smallTextures = it) }
         switch(R.drawable.ic_timer, R.string.option_short_queue, R.string.option_short_queue_note, { it.shortQueue }) {
@@ -170,7 +181,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
 
         switch(
             R.drawable.ic_window, R.string.option_steam_host, R.string.option_steam_host_note, { it.steamHost },
-            shown = { appId > 0 && settings.steam },
+            shown = { facts?.steam == true && settings.steam },
         ) { settings.copy(steamHost = it) }
 
         advanced.action(R.drawable.ic_play, R.string.option_program, R.string.option_program_note, value = {
@@ -179,11 +190,14 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         advanced.action(R.drawable.ic_text, R.string.option_arguments, R.string.option_arguments_note, value = {
             settings.arguments.ifEmpty { activity.getString(R.string.none) }
         }) { editArguments() }
-        switch(R.drawable.ic_window, R.string.option_steam, R.string.option_steam_note, { it.steam }, shown = { appId > 0 }) {
+        switch(R.drawable.ic_window, R.string.option_steam, R.string.option_steam_note, { it.steam }, shown = { facts?.steam == true }) {
             settings.copy(steam = it)
         }
 
         advanced.group()
+        advanced.action(R.drawable.ic_library, R.string.apply_all, R.string.apply_all_note, opens = false) {
+            activity.ask(activity.getString(R.string.apply_all_question), R.string.apply_all) { settings.applyToAll(activity) }
+        }
         advanced.action(R.drawable.ic_refresh, R.string.option_reset, opens = false) {
             activity.ask(activity.getString(R.string.option_reset_question), R.string.reset, danger = true) { save(GameSettings()) }
         }
@@ -254,6 +268,14 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
     }
 
+    private fun share(icon: Int, name: Int, choices: List<Int>, now: (GameSettings) -> Int, changed: (Int) -> GameSettings) {
+        advanced.action(icon, name, value = { shareWords(activity, name, now(settings)) }) {
+            activity.choose(activity.getString(name), choices.map { shareWords(activity, name, it) }, choices.indexOf(now(settings)), null) {
+                save(changed(choices[it]))
+            }
+        }
+    }
+
     private fun speed(icon: Int, name: Int, note: Int, now: (GameSettings) -> Int, changed: (Int) -> GameSettings) {
         advanced.action(icon, name, note, value = { activity.getString(R.string.percent, now(settings)) }) {
             chooseSpeed(activity, activity.getString(name), now(settings)) { save(changed(it)) }
@@ -306,31 +328,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
     }
 
-    private fun editArguments() {
-        val field = EditText(activity).apply {
-            setText(settings.arguments)
-            setHint(R.string.arguments_hint)
-            // Wraps a long hint and long arguments, while the keyboard is still that of one line.
-            val typed = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            inputType = typed or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            setRawInputType(typed)
-            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            setBackgroundResource(R.drawable.bg_input)
-            minHeight = px(52)
-            setPadding(px(20), px(12), px(20), px(12))
-        }
-        // In line with the title above it.
-        val frame = FrameLayout(activity).apply {
-            setPadding(px(20), px(8), px(20), 0)
-            addView(field)
-        }
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.option_arguments)
-            .setView(frame)
-            .setPositiveButton(R.string.save_typed) { _, _ -> save(settings.copy(arguments = field.text.toString().replace('\n', ' ').trim())) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .showFullscreen()
-    }
+    private fun editArguments() = askArguments(activity, settings.arguments) { save(settings.copy(arguments = it)) }
 
     private companion object {
         /** What each choice of a setting does, said under it. */
@@ -345,3 +343,41 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         )
     }
 }
+
+/** Whether the last start of a game drew with something else than Deviant's own Direct3D. */
+fun drewForeign(context: Context, appId: Int): Boolean {
+    val live = File(context.filesDir, "wine/live-$appId").path
+    return File("$live.driver").exists() && !File("$live.drawn").exists()
+}
+
+/** What is typed for the game's program, asked for on the app's side and in the game's menu. */
+fun askArguments(activity: Activity, now: String, done: (String) -> Unit) {
+    val field = EditText(activity).apply {
+        setText(now)
+        setHint(R.string.arguments_hint)
+        // Wraps a long hint and long arguments, while the keyboard is still that of one line.
+        val typed = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        inputType = typed or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        setRawInputType(typed)
+        imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        setBackgroundResource(R.drawable.bg_input)
+        minHeight = px(52)
+        setPadding(px(20), px(12), px(20), px(12))
+    }
+    // In line with the title above it.
+    val frame = FrameLayout(activity).apply {
+        setPadding(px(20), px(8), px(20), 0)
+        addView(field)
+    }
+    AlertDialog.Builder(activity)
+        .setTitle(R.string.option_arguments)
+        .setView(frame)
+        .setPositiveButton(R.string.save_typed) { _, _ -> done(field.text.toString().replace('\n', ' ').trim()) }
+        .setNegativeButton(android.R.string.cancel, null)
+        .showFullscreen()
+}
+
+/** How a share of [name] is said; 0 of the screen's light is the phone's own. */
+fun shareWords(context: Context, name: Int, share: Int): String =
+    if (name == R.string.option_brightness && share == 0) context.getString(R.string.brightness_system)
+    else context.getString(R.string.percent, share)

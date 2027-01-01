@@ -3,6 +3,9 @@ package app.gamedeck.play
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.format.Formatter
@@ -20,6 +23,11 @@ import app.gamedeck.px
 @SuppressLint("ViewConstructor")
 class Meter(context: Context, private val settings: () -> GameSettings) : TextView(context) {
     private var seen = 0L
+
+    /** The times between the pictures of the last ten seconds or so, in nanoseconds. */
+    private val gaps = ArrayDeque<Long>()
+    private var counted = 0L
+    private var drew = false
 
     private val tick = object : Runnable {
         override fun run() {
@@ -51,13 +59,30 @@ class Meter(context: Context, private val settings: () -> GameSettings) : TextVi
 
     fun show() {
         val wanted = settings()
-        val said = ArrayList<String>(2)
+        val said = ArrayList<String>(4)
         if (wanted.showFps) {
             // Those of the last second or so; none since the last look is a game that stands.
             val times = Frames.after(seen - SPAN)
             val fresh = times.lastOrNull()?.let { it > seen } == true
             seen = times.lastOrNull() ?: seen
-            said += context.getString(R.string.meter_fps, if (fresh) Frames.rate(times).toInt() else 0)
+            drew = drew || fresh
+            for (time in times) {
+                if (time <= counted) continue
+                // A long stand, such as a loading screen, is no slow frame of the game.
+                if (counted != 0L && time - counted < SPAN / 2) gaps.addLast(time - counted)
+                counted = time
+            }
+            while (gaps.size > KEPT) gaps.removeFirst()
+            // Where nothing tells of the game's frames, no number is made up.
+            said += if (drew) context.getString(R.string.meter_fps, if (fresh) Frames.rate(times).toInt() else 0) else "FPS —"
+            if (gaps.size >= LEAST) {
+                val worst = gaps.sortedDescending().take(maxOf(1, gaps.size / 100))
+                said += context.getString(R.string.meter_low, (SPAN / worst.average()).toInt())
+            }
+            // Of the battery, which is what Android tells an app about the phone's warmth.
+            val warmth = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+            if (warmth > 0) said += "${warmth / 10} °C"
         }
         if (wanted.showMemory) {
             val memory = ActivityManager.MemoryInfo()
@@ -82,5 +107,7 @@ class Meter(context: Context, private val settings: () -> GameSettings) : TextVi
     private companion object {
         const val EVERY = 500L
         const val SPAN = 1_000_000_000L
+        const val KEPT = 900
+        const val LEAST = 100
     }
 }

@@ -142,7 +142,7 @@ class LightSteam private constructor(
     )
     private val pictures = SteamPictures(File(context.cacheDir, "steam"))
     private val line = SteamLine(context, session, { listen() }, ::joined, ::lost)
-    private val desk: Desk = Desk(this) { soon(LEFT) { if (!desk.busy) ask { bring() } } }
+    val desk: Desk = Desk(this) { soon(LEFT) { if (!desk.busy) ask { bring() } } }
     private val post = StatsPost(
         stats, clock,
         send = { letter, done ->

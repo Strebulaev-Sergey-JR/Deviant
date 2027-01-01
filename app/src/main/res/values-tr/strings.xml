@@ -282,9 +282,12 @@
     </string-array>
     <string-array name="frame_limits">
         <item>Oyundaki gibi</item>
-        <item>Ekran kadar</item>
-        <item>60</item>
-        <item>30</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>Gamepad</item>
@@ -372,10 +375,13 @@
         <item>Eski oyunlar için</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>Kare hızını oyun kendisi belirler</item>
-        <item>Ekranın gösterebildiği kadar</item>
-        <item>Akıcı</item>
-        <item>Pili en çok korur</item>
+        <item>Kare hızını oyun belirler</item>
+        <item>120 Hz ekranlar için</item>
+        <item>90 Hz ekranlar için</item>
+        <item>Akıcı görüntü</item>
+        <item>90 Hz ekranlarda düzenli</item>
+        <item>120 Hz ekranlarda düzenli, pil tasarrufu</item>
+        <item>En az pil tüketimi</item>
     </string-array>
     <string-array name="texture_notes">
         <item>Telefonun RAM’ine göre</item>
@@ -1009,4 +1015,16 @@
     <string name="with_others_question">Bu oyun Steam üzerinden başkalarıyla oynanır ve bunun için tam Steam istemcisi gerekir. Bu telefonda diğer uygulamaları kapatabilir, hatta telefonu yeniden başlatabilir.</string>
     <string name="with_others_full">Tam Steam kullan</string>
     <string name="with_others_alone">Tek başına oyna</string>
+    <string name="option_volume">Oyun sesi</string>
+    <string name="option_brightness">Ekran parlaklığı</string>
+    <string name="brightness_system">Telefondaki gibi</string>
+    <string name="only_direct3d">Oyun son seferde Direct3D kullanmadı, bu yüzden bu bir şey değiştirmedi</string>
+    <string name="apply_all">Tüm oyunlarda kullan</string>
+    <string name="apply_all_note">Tüm oyunların görüntü, hız ve kontrolleri buradaki gibi olur</string>
+    <string name="apply_all_question">Tüm oyunlar bu oyun gibi ayarlansın mı?</string>
+    <string name="needs_sign_in">Bunu kullanmak için uygulamada Steam’e giriş yapın</string>
+    <string name="meter_low">%%1 düşük: %1$d</string>
+    <string name="more_settings">Diğer ayarlar</string>
+    <string name="restart_game">Oyunu yeniden başlat</string>
+    <string name="restart_question">Oyun şimdi yeniden başlatılsın mı? Kaydedilmemiş her şey kaybolur.</string>
 </resources>

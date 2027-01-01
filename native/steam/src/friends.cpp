@@ -250,3 +250,14 @@ const char* Friends::GetFriendRichPresenceKeyByIndex(u64 user, int n) {
         if (!n--) return keep(key);
     return "";
 }
+
+// --- Steam's window over the game, which here is the app's own.
+
+void Friends::ActivateGameOverlay(const char* dialog) { show(ShowOverlay, dialog ? dialog : ""); }
+void Friends::ActivateGameOverlayToUser(const char*, u64 user) { show(ShowUser, std::to_string(user)); }
+void Friends::ActivateGameOverlayToWebPage(const char* address) { show(ShowPage, address ? address : ""); }
+void Friends::ActivateGameOverlayToWebPage(const char* address, int) { ActivateGameOverlayToWebPage(address); }
+void Friends::ActivateGameOverlayToStore(u32 app) { show(ShowStore, std::to_string(app)); }
+void Friends::ActivateGameOverlayToStore(u32 app, int) { show(ShowStore, std::to_string(app)); }
+void Friends::ActivateGameOverlayInviteDialog(u64) { show(ShowOverlay, "friends"); }
+void Friends::ActivateGameOverlayInviteDialogConnectString(const char*) { show(ShowOverlay, "friends"); }

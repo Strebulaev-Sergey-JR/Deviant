@@ -84,6 +84,14 @@ struct Utils {
     static bool InitFilterText(int options);
     static int FilterText(char* into, int size, const char* text, u8 legalOnly);
     static int FilterText(int context, u64 from, const char* text, char* into, int size);
+    static bool IsOverlayEnabled();
+    static bool ShowGamepadTextInput(int mode, int lines, const char* description, u32 most);
+    static bool ShowGamepadTextInput(int mode, int lines, const char* description, u32 most, const char* existing);
+    static u32 GetEnteredGamepadTextLength();
+    static bool GetEnteredGamepadTextInput(char* into, u32 size);
+    static bool ShowFloatingGamepadTextInput(int mode, int x, int y, int width, int height);
+    static bool DismissFloatingGamepadTextInput();
+    static bool DismissGamepadTextInput();
 };
 
 struct Friends {
@@ -114,6 +122,14 @@ struct Friends {
     static const char* GetFriendRichPresence(u64 user, const char* key);
     static int GetFriendRichPresenceKeyCount(u64 user);
     static const char* GetFriendRichPresenceKeyByIndex(u64 user, int n);
+    static void ActivateGameOverlay(const char* dialog);
+    static void ActivateGameOverlayToUser(const char* dialog, u64 user);
+    static void ActivateGameOverlayToWebPage(const char* address);
+    static void ActivateGameOverlayToWebPage(const char* address, int mode);
+    static void ActivateGameOverlayToStore(u32 app);
+    static void ActivateGameOverlayToStore(u32 app, int flag);
+    static void ActivateGameOverlayInviteDialog(u64 lobby);
+    static void ActivateGameOverlayInviteDialogConnectString(const char* connect);
 };
 
 struct Apps {
@@ -226,16 +242,60 @@ struct UGC {
     static bool GetItemDownloadInfo(u64 item, u64* done, u64* all);
 };
 
-// No controller is Steam's here: the game sees the phone's own as Windows shows them.
+// Steam Input over the phone's controller, see input.cpp.
 struct Input {
     static bool Init();
     static bool Init(u8 bySelf);
     static bool Shutdown();
+    static void RunFrame(u8 more);
+    static bool BNewDataAvailable();
+    static bool SetInputActionManifestFilePath(const char* path);
+    static void EnableDeviceCallbacks();
+    static void RunFrame();
+    static int GetConnectedControllers(u64* into);
+    static u64 GetActionSetHandle(const char* name);
+    static void ActivateActionSet(u64 controller, u64 set);
+    static u64 GetCurrentActionSet(u64 controller);
+    static void ActivateActionSetLayer(u64 controller, u64 set);
+    static void DeactivateActionSetLayer(u64 controller, u64 set);
+    static void DeactivateAllActionSetLayers(u64 controller);
+    static int GetActiveActionSetLayers(u64 controller, u64* into);
+    static u64 GetDigitalActionHandle(const char* name);
+    static DigitalData GetDigitalActionData(u64 controller, u64 action);
+    static int GetDigitalActionOrigins(u64 controller, u64 set, u64 action, int* into);
+    static u64 GetAnalogActionHandle(const char* name);
+    static AnalogData GetAnalogActionData(u64 controller, u64 action);
+    static int GetAnalogActionOrigins(u64 controller, u64 set, u64 action, int* into);
+    static MotionData GetMotionData(u64 controller);
+    static void TriggerVibration(u64 controller, int left, int right);
+    static int GetInputTypeForHandle(u64 controller);
+    static u64 GetControllerForGamepadIndex(int pad);
+    static int GetGamepadIndexForController(u64 controller);
 };
 struct Controller {
     static bool Init();
     static bool Init(const char* file);
     static bool Shutdown();
+    static void RunFrame();
+    static int GetConnectedControllers(u64* into);
+    static u64 GetActionSetHandle(const char* name);
+    static void ActivateActionSet(u64 controller, u64 set);
+    static u64 GetCurrentActionSet(u64 controller);
+    static void ActivateActionSetLayer(u64 controller, u64 set);
+    static void DeactivateActionSetLayer(u64 controller, u64 set);
+    static void DeactivateAllActionSetLayers(u64 controller);
+    static int GetActiveActionSetLayers(u64 controller, u64* into);
+    static u64 GetDigitalActionHandle(const char* name);
+    static DigitalData GetDigitalActionData(u64 controller, u64 action);
+    static int GetDigitalActionOrigins(u64 controller, u64 set, u64 action, int* into);
+    static u64 GetAnalogActionHandle(const char* name);
+    static AnalogData GetAnalogActionData(u64 controller, u64 action);
+    static int GetAnalogActionOrigins(u64 controller, u64 set, u64 action, int* into);
+    static MotionData GetMotionData(u64 controller);
+    static void TriggerVibration(u64 controller, int left, int right);
+    static int GetInputTypeForHandle(u64 controller);
+    static u64 GetControllerForGamepadIndex(int pad);
+    static int GetGamepadIndexForController(u64 controller);
 };
 
 struct NetworkingUtils {
@@ -245,4 +305,7 @@ struct NetworkingUtils {
 struct Screenshots {
     static void HookScreenshots(u8 on);
     static bool IsScreenshotsHooked();
+    static u32 WriteScreenshot(const void* pixels, u32 size, int width, int height);
+    static u32 AddScreenshotToLibrary(const char* path, const char* thumbnail, int width, int height);
+    static void TriggerScreenshot();
 };

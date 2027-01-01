@@ -282,9 +282,12 @@
     </string-array>
     <string-array name="frame_limits">
         <item>게임 설정대로</item>
-        <item>화면에 맞춤</item>
-        <item>60</item>
-        <item>30</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>게임패드</item>
@@ -372,10 +375,13 @@
         <item>옛날 게임용</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>프레임 속도는 게임이 정합니다</item>
-        <item>화면이 보여 줄 수 있는 만큼</item>
-        <item>부드러움</item>
-        <item>배터리를 가장 아낌</item>
+        <item>게임이 프레임 속도를 정합니다</item>
+        <item>120Hz 화면용</item>
+        <item>90Hz 화면용</item>
+        <item>부드러운 화면</item>
+        <item>90Hz 화면에서 고르게</item>
+        <item>120Hz 화면에서 고르게, 배터리 절약</item>
+        <item>배터리 소모 최소</item>
     </string-array>
     <string-array name="texture_notes">
         <item>휴대폰 램 용량에 따라</item>
@@ -1009,4 +1015,16 @@
     <string name="with_others_question">이 게임은 Steam을 통해 다른 사람과 플레이하며, 그러려면 전체 Steam 클라이언트가 필요합니다. 이 휴대폰에서는 다른 앱이 종료되거나 휴대폰이 다시 시작될 수도 있습니다.</string>
     <string name="with_others_full">전체 Steam 사용</string>
     <string name="with_others_alone">혼자 플레이</string>
+    <string name="option_volume">게임 음량</string>
+    <string name="option_brightness">화면 밝기</string>
+    <string name="brightness_system">휴대전화 설정대로</string>
+    <string name="only_direct3d">지난번에 게임이 Direct3D를 쓰지 않아 이 설정은 영향이 없었습니다</string>
+    <string name="apply_all">모든 게임에 적용</string>
+    <string name="apply_all_note">모든 게임의 화면, 속도, 조작이 여기와 같아집니다</string>
+    <string name="apply_all_question">모든 게임을 이 게임과 같게 설정할까요?</string>
+    <string name="needs_sign_in">이 기능을 쓰려면 앱에서 Steam에 로그인하세요</string>
+    <string name="meter_low">1%% low: %1$d</string>
+    <string name="more_settings">추가 설정</string>
+    <string name="restart_game">게임 다시 시작</string>
+    <string name="restart_question">지금 게임을 다시 시작할까요? 저장하지 않은 내용은 사라집니다.</string>
 </resources>

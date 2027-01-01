@@ -282,9 +282,12 @@
     </string-array>
     <string-array name="frame_limits">
         <item>Como no jogo</item>
-        <item>Igual à tela</item>
-        <item>60</item>
-        <item>30</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>Gamepad</item>
@@ -372,10 +375,13 @@
         <item>Para jogos antigos</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>O próprio jogo define os quadros por segundo</item>
-        <item>Quantos a tela conseguir mostrar</item>
-        <item>Fluido</item>
-        <item>A que mais poupa bateria</item>
+        <item>O jogo define a própria taxa</item>
+        <item>Para telas de 120 Hz</item>
+        <item>Para telas de 90 Hz</item>
+        <item>Imagem fluida</item>
+        <item>Uniforme em telas de 90 Hz</item>
+        <item>Uniforme em telas de 120 Hz, poupa bateria</item>
+        <item>Menor gasto de bateria</item>
     </string-array>
     <string-array name="texture_notes">
         <item>Conforme a RAM do celular</item>
@@ -1009,4 +1015,16 @@
     <string name="with_others_question">Neste jogo se joga com outras pessoas pelo Steam, e para isso é preciso o cliente completo do Steam. Neste celular ele pode fechar outros apps ou até reiniciar o celular.</string>
     <string name="with_others_full">Steam completo</string>
     <string name="with_others_alone">Jogar sozinho</string>
+    <string name="option_volume">Volume do jogo</string>
+    <string name="option_brightness">Brilho da tela</string>
+    <string name="brightness_system">Como o telefone</string>
+    <string name="only_direct3d">Da última vez o jogo não usou Direct3D, então isto não mudou nada</string>
+    <string name="apply_all">Usar em todos os jogos</string>
+    <string name="apply_all_note">Imagem, velocidade e controles de todos os jogos ficarão como aqui</string>
+    <string name="apply_all_question">Configurar todos os jogos como este?</string>
+    <string name="needs_sign_in">Entre na Steam pelo aplicativo para usar isto</string>
+    <string name="meter_low">1%% low: %1$d</string>
+    <string name="more_settings">Mais configurações</string>
+    <string name="restart_game">Reiniciar o jogo</string>
+    <string name="restart_question">Reiniciar o jogo agora? O que não foi salvo será perdido.</string>
 </resources>

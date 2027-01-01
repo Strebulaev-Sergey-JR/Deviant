@@ -101,6 +101,7 @@ class ShellActivity : Activity() {
             intent.removeExtra(EXTRA_CHAT)
             intent.removeExtra(Ring.EXTRA_FRIEND)
             intent.removeExtra(EXTRA_JOIN_GAME)
+            intent.removeExtra(EXTRA_RESTART)
             intent.removeExtra(EXTRA_TORRENT)
         }
         // The sign-in and the games are read while the screen is being put together.
@@ -194,6 +195,7 @@ class ShellActivity : Activity() {
         openChat()
         answerCall()
         joinAsked()
+        restartAsked()
         view<View>(R.id.shell_root).visibility = View.VISIBLE
         refresh()
         ImportService.resume(this)
@@ -272,6 +274,7 @@ class ShellActivity : Activity() {
             openChat()
             answerCall()
             joinAsked()
+            restartAsked()
         }
     }
 
@@ -320,6 +323,15 @@ class ShellActivity : Activity() {
     private fun open(chosen: Store) {
         store = chosen
         select(R.id.tab_steam)
+    }
+
+    /** A game asked from its own menu to be quit and started anew. */
+    private fun restartAsked() {
+        val appId = intent.getIntExtra(EXTRA_RESTART, 0)
+        if (appId == 0) return
+        intent.removeExtra(EXTRA_RESTART)
+        val game = games.firstOrNull { it.appId == appId } ?: session?.let { Shelf.owned(this, it.steamId, appId) } ?: return
+        quitThen { launch(game, "") }
     }
 
     /** An invitation taken in a game, which only this side of the app can act on. */
@@ -987,6 +999,7 @@ class ShellActivity : Activity() {
         /** Told to the game's screen: close the game. */
         const val EXTRA_QUIT = "quit"
         private const val EXTRA_JOIN_GAME = "join_game"
+        private const val EXTRA_RESTART = "restart_game"
         private const val EXTRA_JOIN_CONNECT = "join_connect"
         private const val TAB = "tab"
         private const val OPENED = "opened"
@@ -1003,6 +1016,11 @@ class ShellActivity : Activity() {
         const val SHOW = "show"
         const val PLAY = "play"
         const val OPTIONS = "options"
+
+        /** Opens the app to quit the running game [appId] and start it again. */
+        fun restarting(context: Context, appId: Int): Intent = Intent(context, ShellActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(EXTRA_RESTART, appId)
 
         /** Opens the app to take a friend's invitation into [appId] from inside a game. */
         fun joining(context: Context, appId: Int, connect: String): Intent = Intent(context, ShellActivity::class.java)

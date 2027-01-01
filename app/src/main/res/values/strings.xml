@@ -286,8 +286,11 @@
     </string-array>
     <string-array name="frame_limits">
         <item>As in the game</item>
-        <item>Screen refresh rate</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
         <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
         <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
@@ -378,8 +381,11 @@
     </string-array>
     <string-array name="frame_limit_notes">
         <item>The game sets its own frame rate</item>
-        <item>No more than the screen can show</item>
+        <item>For screens of 120 Hz</item>
+        <item>For screens of 90 Hz</item>
         <item>Smooth picture</item>
+        <item>Even on screens of 90 Hz</item>
+        <item>Even on screens of 120 Hz, saves battery</item>
         <item>Lowest battery drain</item>
     </string-array>
     <string-array name="texture_notes">
@@ -1025,4 +1031,16 @@
     <string name="with_others_question">This game is played with others through Steam, which needs the full Steam client. On this phone it may close other apps or even restart the phone.</string>
     <string name="with_others_full">Use full Steam</string>
     <string name="with_others_alone">Play alone</string>
+    <string name="option_volume">Game volume</string>
+    <string name="option_brightness">Screen brightness</string>
+    <string name="brightness_system">As the phone</string>
+    <string name="only_direct3d">The game did not use Direct3D the last time, so this changed nothing</string>
+    <string name="apply_all">Use for all games</string>
+    <string name="apply_all_note">Picture, speed and controls of every game become as here</string>
+    <string name="apply_all_question">Set every game up as this one is?</string>
+    <string name="needs_sign_in">Sign in to Steam in the app to use this</string>
+    <string name="meter_low">1%% low: %1$d</string>
+    <string name="more_settings">More settings</string>
+    <string name="restart_game">Restart the game</string>
+    <string name="restart_question">Restart the game now? Anything not saved in it is lost.</string>
 </resources>

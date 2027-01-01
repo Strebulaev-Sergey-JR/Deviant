@@ -315,6 +315,7 @@ class GameActivity : Activity(), Desktop.Events {
                 // A mod may ask Steam for what the game itself never does, such as playing with others,
                 // which only Valve's client can answer: also where there is little memory.
                 if (!settings.fullSteam && !Mods.loaded(this, appId)) light = LightSteam.begin(applicationContext, appId)
+                light?.let(asks::serve)
             }
             // Where the light Steam will not do, Valve's client is one stage more.
             stages = stagesWith(opensSteam || besideSteam)
@@ -418,12 +419,13 @@ class GameActivity : Activity(), Desktop.Events {
         if (settings.shortQueue) {
             variables["GAMEDECK_SHORT_QUEUE"] = "1"
         }
-        if (settings.smallTextures) variables["GAMEDECK_TEXTURE_SMALL"] = "1"
+        // Off with the saving of memory, as the switch is hidden there.
+        if (settings.saveMemory && settings.smallTextures) variables["GAMEDECK_TEXTURE_SMALL"] = "1"
         settings.textures.skipped?.let { variables["GAMEDECK_TEXTURE_SKIP"] = it }
         // Wine's driver reads its limit once. Where our Direct3D drew the last time, it keeps the limit by
         // itself, which can also be raised while the game runs.
         driverLimit?.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
-        writeLive("fps=${frames(settings.frameLimit)}\nqueue=${if (settings.shortQueue) 1 else 0}\n")
+        writeLive("fps=${frames(settings.frameLimit)}\nqueue=${if (settings.shortQueue) 1 else 0}\nvolume=${settings.volume}\n")
         driverMark.delete()
         // The graphics driver reads it too, for the games that draw without our Direct3D.
         variables["GAMEDECK_LIVE_FILE"] = liveFile.path
@@ -460,6 +462,15 @@ class GameActivity : Activity(), Desktop.Events {
         Own.TRANSLATION.takeIf { outOfOrder },
         Own.RESOLUTION.takeIf { settings.screen == Screen.AUTO && autoScreen(this) != Screen.LOW },
     ).filterNot(::without).toSet()
+
+    /** What the game wants shown over it. */
+    private val asks = GameAsks(this)
+
+    fun openFriends() = social?.openFriends()
+
+    fun openPage(address: String) = social?.openPage(address)
+
+    val panelOpen get() = social?.covering == true
 
     /** Deviant's own light Steam, for a game that it can answer. */
     private var light: LightSteam? = null
@@ -592,6 +603,7 @@ class GameActivity : Activity(), Desktop.Events {
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post(::fit) }
         root.post(::fit)
         askForRate()
+        dim()
         showControls()
         // Over the pointer and the drawn buttons, so that it can be pressed; under the way into the menu.
         status.bringToFront()
@@ -1054,7 +1066,10 @@ class GameActivity : Activity(), Desktop.Events {
     private val covered get() = menu != null || editor != null || social?.covering == true
 
     /** The panel or the call's screen has come or gone. */
-    fun cover() = coverControls()
+    fun cover() {
+        coverControls()
+        asks.covered(panelOpen)
+    }
 
     private fun takeMouse() {
         val pointer = pointer?.takeIf { it.captured } ?: return
@@ -1154,11 +1169,20 @@ class GameActivity : Activity(), Desktop.Events {
         if (moved) moveToCores(next.fastCores)
         // What is not said here is as it was at the start.
         val skip = next.textures.skipped ?: if (Memory.little(this)) "1" else "0"
-        writeLive("fps=${frames(next.frameLimit)}\nskip=$skip\nsmall=${if (next.smallTextures) 1 else 0}\nqueue=${if (next.shortQueue) 1 else 0}\n")
+        val small = next.saveMemory && next.smallTextures
+        writeLive("fps=${frames(next.frameLimit)}\nskip=$skip\nsmall=${if (small) 1 else 0}\nqueue=${if (next.shortQueue) 1 else 0}\nvolume=${next.volume}\n")
+        dim()
         // The screen follows only a limit that the game now has.
         if (frameLimitsNow(next.frameLimit)) {
             rate.limit = next.frameLimit
             if (desktop != null) askForRate()
+        }
+    }
+
+    /** The screen's own light while the game is on it. */
+    private fun dim() {
+        window.attributes = window.attributes.also {
+            it.screenBrightness = if (settings.brightness > 0) settings.brightness / 100f else -1f
         }
     }
 

@@ -282,9 +282,12 @@
     </string-array>
     <string-array name="frame_limits">
         <item>Wie im Spiel</item>
-        <item>Wie der Bildschirm</item>
-        <item>60</item>
-        <item>30</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>Gamepad</item>
@@ -372,10 +375,13 @@
         <item>Für alte Spiele</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>Das Spiel legt die Bildrate selbst fest</item>
-        <item>So viele, wie der Bildschirm zeigt</item>
-        <item>Flüssig</item>
-        <item>Schont den Akku am meisten</item>
+        <item>Das Spiel bestimmt die Bildrate selbst</item>
+        <item>Für 120-Hz-Bildschirme</item>
+        <item>Für 90-Hz-Bildschirme</item>
+        <item>Flüssiges Bild</item>
+        <item>Gleichmäßig auf 90-Hz-Bildschirmen</item>
+        <item>Gleichmäßig auf 120-Hz-Bildschirmen, spart Akku</item>
+        <item>Geringster Akkuverbrauch</item>
     </string-array>
     <string-array name="texture_notes">
         <item>Nach dem RAM deines Handys</item>
@@ -1009,4 +1015,16 @@
     <string name="with_others_question">Dieses Spiel wird über Steam mit anderen gespielt, dafür ist der vollständige Steam-Client nötig. Auf diesem Telefon kann er andere Apps schließen oder sogar das Telefon neu starten.</string>
     <string name="with_others_full">Volles Steam</string>
     <string name="with_others_alone">Allein spielen</string>
+    <string name="option_volume">Spiellautstärke</string>
+    <string name="option_brightness">Bildschirmhelligkeit</string>
+    <string name="brightness_system">Wie am Handy</string>
+    <string name="only_direct3d">Das Spiel hat zuletzt kein Direct3D genutzt, daher änderte dies nichts</string>
+    <string name="apply_all">Für alle Spiele verwenden</string>
+    <string name="apply_all_note">Bild, Tempo und Steuerung aller Spiele werden wie hier</string>
+    <string name="apply_all_question">Alle Spiele so einrichten wie dieses?</string>
+    <string name="needs_sign_in">Melde dich in der App bei Steam an, um dies zu nutzen</string>
+    <string name="meter_low">1%% Tief: %1$d</string>
+    <string name="more_settings">Weitere Einstellungen</string>
+    <string name="restart_game">Spiel neu starten</string>
+    <string name="restart_question">Spiel jetzt neu starten? Nicht Gespeichertes geht verloren.</string>
 </resources>

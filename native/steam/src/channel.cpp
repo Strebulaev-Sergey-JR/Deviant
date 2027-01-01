@@ -61,6 +61,7 @@ void learn(Reader& in) {
         case Sealed: return takeSealed(in);
         case Workshop: return takeWorkshop(in);
         case Others: return takeOthers(in);
+        case Typed: return takeTyped(in);
     }
 }
 

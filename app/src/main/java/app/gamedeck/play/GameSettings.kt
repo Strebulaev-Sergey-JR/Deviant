@@ -37,7 +37,9 @@ enum class Preset {
     }
 }
 
-enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY("60"), THIRTY("30") }
+enum class FrameLimit(val value: String?) {
+    GAME(null), HUNDRED_TWENTY("120"), NINETY("90"), SIXTY("60"), FORTY_FIVE("45"), FORTY("40"), THIRTY("30")
+}
 
 /** How large the textures of a game are loaded: AUTO goes by the phone's memory. */
 enum class Textures(val skipped: String?) { AUTO(null), FULL("0"), HALF("1"), QUARTER("2") }
@@ -133,10 +135,33 @@ data class GameSettings(
     val steam: Boolean = true,
     /** Valve's own client in place of the light Steam, for playing with others. */
     val fullSteam: Boolean = false,
+    /** Percent of how loud the game plays itself, beside the phone's own volume. */
+    val volume: Int = 100,
+    /** Percent of the screen's light while the game is on it; 0 leaves it as the phone has it. */
+    val brightness: Int = 0,
     /** A trial: Valve's client library in place of the whole client, see [SteamHost]. */
     val steamHost: Boolean = false,
 ) {
-    fun save(context: Context, appId: Int) {
+    /**
+     * What every game gets of these settings: all but what belongs to one game alone, which [into] keeps.
+     */
+    private fun shared(into: GameSettings) = copy(
+        program = into.program, arguments = into.arguments, padButtons = into.padButtons, steam = into.steam,
+        fullSteam = into.fullSteam, steamHost = into.steamHost, avx = into.avx, fastSync = into.fastSync,
+        fastTranslation = into.fastTranslation,
+    )
+
+    /** These settings for every game there is, and for those to come. */
+    fun applyToAll(context: Context) {
+        val folder = File(context.filesDir, "settings")
+        folder.listFiles().orEmpty().mapNotNull { it.name.removeSuffix(".json").takeIf { _ -> it.name.endsWith(".json") }?.toIntOrNull() }
+            .forEach { shared(load(context, it)).save(context, it) }
+        shared(GameSettings()).write(File(folder, FOR_ALL))
+    }
+
+    fun save(context: Context, appId: Int) = write(file(context, appId))
+
+    private fun write(file: File) {
         val json = JSONObject()
             .put("program", program ?: JSONObject.NULL)
             .put("arguments", arguments)
@@ -181,7 +206,8 @@ data class GameSettings(
             .put(SHORT_QUEUE, shortQueue)
             .put("saveMemory", saveMemory)
             .put("smallTextures", smallTextures)
-        val file = file(context, appId)
+            .put("volume", volume)
+            .put("brightness", brightness)
         file.parentFile?.mkdirs()
         val next = File(file.path + ".new")
         next.writeText(json.toString())
@@ -195,14 +221,18 @@ data class GameSettings(
         /** Not the name it had while it was off by default and written for every game, chosen or not. */
         private const val SHORT_QUEUE = "lowDelay"
 
+        private const val FOR_ALL = "all.json"
+
         private fun file(context: Context, appId: Int) = File(context.filesDir, "settings/$appId.json")
 
         /** What is written under [name], or [otherwise] where nothing is or nothing that this version knows. */
         private inline fun <reified T : Enum<T>> JSONObject.one(name: String, otherwise: T): T =
             enumValues<T>().firstOrNull { it.name == optString(name) } ?: otherwise
 
+        /** A game that has none of its own starts with what was chosen for all. */
         fun load(context: Context, appId: Int): GameSettings = try {
-            val json = JSONObject(file(context, appId).readText())
+            val own = file(context, appId)
+            val json = JSONObject((if (own.exists()) own else File(context.filesDir, "settings/$FOR_ALL")).readText())
             val d = GameSettings()
             GameSettings(
                 program = if (json.isNull("program")) null else json.optString("program"),
@@ -248,6 +278,8 @@ data class GameSettings(
                 shortQueue = json.optBoolean(SHORT_QUEUE, d.shortQueue),
                 saveMemory = json.optBoolean("saveMemory", true),
                 smallTextures = json.optBoolean("smallTextures", true),
+                volume = json.optInt("volume", d.volume),
+                brightness = json.optInt("brightness", d.brightness),
             )
         } catch (e: Exception) {
             GameSettings()

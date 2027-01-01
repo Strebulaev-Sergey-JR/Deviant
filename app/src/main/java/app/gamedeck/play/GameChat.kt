@@ -272,6 +272,11 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
         open()?.showTalk(peer, who)
     }
 
+    /** One of Steam's pages beside the game, as the game asked for it. */
+    fun openPage(address: String) {
+        open()?.showPage(address)
+    }
+
     fun openGuides() {
         open()?.showGuides()
     }
