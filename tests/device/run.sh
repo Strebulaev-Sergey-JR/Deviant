@@ -36,7 +36,8 @@ first=$apk
 [ "${ONLY:-}" != upgrade ] || first=$programs/app-before.apk
 device install -g "$first" || exit 1
 as_app "mkdir -p files/test"
-for file in "$programs"/*.exe "$programs"/*.dll; do
+for file in "$programs"/*.exe "$programs"/*.dll "$programs"/*.wmv "$programs"/*.mp4; do
+    [ -e "$file" ] || continue
     # One by one: the app may open a file in /data/local/tmp but not list the folder.
     name=$(basename "$file")
     device push "$file" /data/local/tmp/ >/dev/null
@@ -330,6 +331,9 @@ check "a key reached it" '^key 65' "$results/window.test.log"
 check "a controller is seen" '^controller connected' "$results/window.test.log"
 check "a screen button is pressed" '^buttons 1000' "$results/window.test.log"
 check "a finger slides from one button to the next" '^buttons 4000' "$results/window.test.log"
+check "DirectInput finds the controller" '^dinput device ' "$results/window.test.log"
+check "DirectInput sees a button" '^dinput buttons [0-9a-f]*[1-9a-f]' "$results/window.test.log"
+check "raw input hears the controller" '^rawinput report' "$results/window.test.log"
 check "the report tells how the buttons were pressed" '^  A 2 times, middle hold [0-9]+ ms, shortest [0-9]+, 0 from near an edge' "$results/presses.txt"
 check "sound plays" '^sound write 0 played [1-9]' "$results/window.test.log"
 check "left to itself the app takes its own translator" 'gamedeckcpu64' "$results/window.wine.log"
@@ -454,6 +458,7 @@ wait_for '^window' 180
 sleep 8
 collect window32
 check "a 32-bit window appeared" '^window 1280 720 bits 32' "$results/window32.test.log"
+check "a 32-bit program may use more than 2 GB" '^space [3-9][0-9]{3}$' "$results/window32.test.log"
 # On a phone that had nothing of the app before.
 without_others window window32
 
@@ -527,6 +532,16 @@ collect vulkan
 # Frames cannot be checked here: Wine presents only on drivers that can hand Android a fence, as
 # phones' drivers do and the software one does not.
 check "a 3D game reaches the graphics driver" '^vulkan device ' "$results/vulkan.test.log"
+
+say "videos as games play them"
+for program in video video32; do
+    start "$program.exe" "WINEDEBUG=err+all,warn+mfplat,+loaddll"
+    wait_for '^video done' 180
+    collect $program
+    for clip in wmv1.wmv wmv2.wmv wmv9.wmv vc1.wmv h264.mp4; do
+        check "$program: $clip plays" "^video $clip frames [1-9][0-9]" "$results/$program.test.log"
+    done
+done
 
 say "Deviant's own Direct3D 11"
 echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false}' > "$results/0.json"
