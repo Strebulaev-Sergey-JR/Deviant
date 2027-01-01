@@ -4,6 +4,12 @@
 # Usage: framework.sh BUILT_FOLDER NET_FOLDER, with what "clr.sh windows32 BUILT_FOLDER" made and the
 # class library that "tools/net.sh" packs, unpacked.
 set -uo pipefail
+# One display for all of it. Wine makes its desktop for the first program that runs, and those that
+# come while it still stands share it: one made without a display leaves them unable to open a window.
+if [ -z "${DISPLAY:-}" ]; then
+  command -v xvfb-run > /dev/null || { echo "there is no display, and no xvfb-run to make one"; exit 1; }
+  exec xvfb-run -a "$BASH" "$0" "$@"
+fi
 built=$(realpath "$1") net=$(realpath "$2")
 here=$(dirname "$(realpath "$0")")/framework
 work=$(mktemp -d)
@@ -37,10 +43,8 @@ expect() { # NAME CODE_EXPECTED CODE LINE...
 }
 timeout 120 wine Console.exe one "two words" > Console.log 2>&1
 expect Console 7 $? 'arguments: one|two words' 'runtime: 32 bits' 'linq: 1683' 'module: Console.exe' 'callbacks: True' 'xml: 3' 'threads: 6' 'memory: 200' "beside: a library of the program's own" 'settings: read from the config'
-display=()
-command -v xvfb-run > /dev/null && display=(xvfb-run -a)
-timeout 120 "${display[@]}" wine Forms.exe > Forms.log 2>&1
+timeout 120 wine Forms.exe > Forms.log 2>&1
 expect Forms 0 $? clicked 'picture: 8'
-timeout 180 "${display[@]}" wine Xna.exe > Xna.log 2>&1
+timeout 180 wine Xna.exe > Xna.log 2>&1
 expect Xna 0 $? 'drawn: 30 frames, True' 'the game ended'
 exit $failed
