@@ -27,6 +27,7 @@ void raiseRefused(const char* text);                    // a value native code w
 void* virtualEntry(Object* object, Method* method);
 Object* makeDelegate(Class* cls, Object* target, Method* method);
 Object* makeDelegateFrom(Class* cls, Object* target, void* entry);
+void bindDelegate(Object* delegate, Object* target, void* entry);
 void copy(void* to, const void* from, u64 size);
 void fill(void* to, u32 value, u64 size);
 void shadeCopied(void* to, Class* cls);
@@ -39,5 +40,6 @@ void lock(Object* object);
 void unlock(Object* object);
 Object* typeOf(Object* object);
 void* perThread(Field* field);
+Thread* currentThread();           // for compiled code that keeps no register for it (x86)
 
 } // namespace clr::help

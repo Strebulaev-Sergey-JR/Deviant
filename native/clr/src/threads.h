@@ -24,6 +24,7 @@ u32 stateOf(Object* internal);
 void waitForFinalizers();
 void waitForForeground();                                        // until only background ones are left
 void tellDomain(const char* event, Object* about);
+void hearOfAssemblies();                  // from here on the domain's listeners are asked and told
 void unhandled(Object* exception);                               // tells of one that ends the program
 bool threadsMayFail();                                           // an exception ends only the thread it is in
 extern Object* domain;                                           // System.AppDomain

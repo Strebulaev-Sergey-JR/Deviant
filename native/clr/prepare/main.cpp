@@ -25,7 +25,7 @@ static void takeSlowCores() {
     DWORD_PTR own = 0, all = 0, slow = 0;
     if (!GetProcessAffinityMask(GetCurrentProcess(), &own, &all)) return;
     unsigned long least = ~0ul;
-    for (int core = 0; core < 64; core++) {
+    for (int core = 0; core < int(sizeof(own) * 8); core++) {
         if (!(own >> core & 1)) continue;
         const std::wstring path = L"\\\\?\\unix\\sys\\devices\\system\\cpu\\cpu" + std::to_wstring(core) + L"\\cpufreq\\cpuinfo_max_freq";
         const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -42,17 +42,19 @@ static void takeSlowCores() {
     if (slow) SetProcessAffinityMask(GetCurrentProcess(), slow);
 }
 
+// Whatever happens, it ends by itself. The verdict says by then how far it got.
+static DWORD WINAPI endInTime(void*) {
+    Sleep(MOST_MINUTES * 60 * 1000);
+    TerminateProcess(GetCurrentProcess(), 100);
+    return 0;
+}
+
 int wmain(int count, wchar_t** all) {
     if (count != 5 && count != 6) return 2;
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     if (count == 5) takeSlowCores();
-    // Whatever happens, it ends by itself. The verdict says by then how far it got.
-    CloseHandle(CreateThread(nullptr, 0, [](void*) -> DWORD {
-        Sleep(MOST_MINUTES * 60 * 1000);
-        TerminateProcess(GetCurrentProcess(), 100);
-        return 0;
-    }, nullptr, 0, nullptr));
+    CloseHandle(CreateThread(nullptr, 0, endInTime, nullptr, 0, nullptr));
     const HMODULE engine = LoadLibraryW(all[1]);
     if (!engine) return 3;
     const auto prepare = reinterpret_cast<int (*)(const char*, const char*, const char*)>(reinterpret_cast<void*>(GetProcAddress(engine, "clr_prepare")));

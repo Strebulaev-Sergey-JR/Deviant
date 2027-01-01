@@ -61,12 +61,15 @@ enum class Special : u8 { None, DelegateCtor, DelegateInvoke, DelegateBegin, Del
 
 struct Code;  // what a method was compiled to, see code.h
 
+// Begins as Mono's does: a mod loader writes into the second number itself, so that no caller takes
+// into itself a method that it is about to change.
 struct Method {
+    u16 flags = 0, impl = 0;
+    u32 token = 0;
     Class* cls = nullptr;
     const char* name = "";
     Sig* sig = nullptr;             // read when it is first asked for, see signature()
-    u32 token = 0, rva = 0;
-    u16 flags = 0, impl = 0;
+    u32 rva = 0;
     i32 slot = -1;
     Special special = Special::None;
     bool noInline = false, tried = false;
@@ -95,12 +98,14 @@ struct Method {
     bool isCctor() const { return (flags & flag::SPECIAL_NAME) && same(name, ".cctor"); }
 };
 
+static_assert(offsetof(Method, impl) == 2);
+
 struct Property { Class* parent; const char* name; Method* get; Method* set; u32 token; u16 flags; Object* object; };
 struct Event { Class* parent; const char* name; Method* add; Method* remove; Method* raise; u32 token; u16 flags; Object* object; };
 
 // What is told about references inside a value: which of its words hold one.
 struct Pointers {
-    u64 bits = 0;                  // the first 64 words
+    u64 bits = 0;                  // the first 64 words, each as wide as an address
     Span<u32> more;                // words beyond them
     bool any() const { return bits || more; }
 };
@@ -172,7 +177,7 @@ struct Class {
     bool isArray() const { return type.el == El::SzArray || type.el == El::Array; }
     bool isReference() const { return !valueType && type.el != El::Ptr && type.el != El::FnPtr && type.el != El::Void; }
     bool isGenericDefinition() const { return arguments && !definition; }
-    u32 valueSize() const { return size - 16; }
+    u32 valueSize() const { return size - HEADER; }
     // How a value of it is kept: the numbers of an enum are numbers.
     El storage() const { return enumType && element ? element->type.el : type.el; }
 };
@@ -218,6 +223,7 @@ Assembly* referencedAssembly(Image* image, u32 row);
 extern std::vector<Assembly*> assemblies;
 extern std::vector<std::string> searchFolders;
 extern Assembly* (*askForAssembly)(const AssemblyName& name, Assembly* asking);
+extern void (*tellOfAssembly)(Assembly* assembly);   // one was loaded
 extern u32 threadStaticsUsed;           // how much of what each thread has for them is given out
 extern void (*rootStatics)(u8* at, Class* cls);  // the collector's, which has to know of them
 

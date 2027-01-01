@@ -52,6 +52,16 @@ bool legacyPolicy;
 i64 slice = 3000000;
 int gcMode = 1;
 
+// Where the class library is, among the folders the player named.
+std::string findLibrary() {
+    std::vector<std::string> folders = searchFolders;
+    for (const std::string& folder : fallbackFolders) for (const char* const part : {"", "/mono/4.5", "/mono/unityjit", "/mono/unityjit-win32", "/mono/unity"}) folders.push_back(folder + part);
+    for (const std::string& folder : folders) if (sys::exists((folder + "/mscorlib.dll").c_str())) return folder;
+    return "";
+}
+
+struct MethodDesc { std::string space, cls, name; };
+
 } // namespace
 
 bool threadsMayFail() { return legacyPolicy; }
@@ -96,7 +106,7 @@ API void mono_unity_set_vprintf_func(int (*function)(const char*, va_list)) {
         // A player that writes no log of its own would lose it.
         sys::report(text);
 #ifdef _WIN32
-        u64 all[] = {u64(uintptr_t(text))};
+        uptr all[] = {uptr(text)};
         printer("%s\n", reinterpret_cast<va_list>(all));
 #else
         fprintf(stderr, "%s\n", text);
@@ -121,11 +131,61 @@ API void mono_dllmap_insert(Image*, const char* library, const char* function, c
 }
 API void mono_add_internal_call(const char* name, const void* function) { addInternalCall(name, function); }
 
+// ---- What a mod loader's way in (Doorstop) asks for beyond what the player does
+
+API void mono_domain_set_config(Domain* domain, const char* folder, const char* file) { mono_unity_domain_set_config(domain, folder, file); }
+API const char* mono_assembly_getrootdir() {
+    static std::string at;
+    if (at.empty()) at = findLibrary();
+    if (at.empty() && started()) at = known.corlib->folder;
+    return at.c_str();
+}
+API void mono_set_assemblies_path(const char* paths) {
+    // They come before those named earlier, which stay: without them the game's libraries are lost.
+    std::vector<std::string> all;
+    std::string one;
+    for (const char* at = paths ? paths : ""; ; at++) {
+        if (*at && *at != (sys::WINDOWS ? ';' : ':')) { one += *at; continue; }
+        if (!one.empty()) all.push_back(one);
+        one.clear();
+        if (!*at) break;
+    }
+    searchFolders.insert(searchFolders.begin(), all.begin(), all.end());
+}
+API i32 mono_debug_enabled() { return 0; }
+API void mono_debug_domain_create(Domain*) {}
+API MethodDesc* mono_method_desc_new(const char* name, i32) {
+    std::string all = name ? name : "";
+    const size_t colon = all.find(':');
+    if (colon == std::string::npos) return nullptr;
+    auto* const desc = new MethodDesc();
+    desc->name = all.substr(colon + 1, all.find('(', colon) == std::string::npos ? std::string::npos : all.find('(', colon) - colon - 1);
+    all.resize(colon);
+    const size_t dot = all.find_last_of('.');
+    desc->space = dot == std::string::npos ? "" : all.substr(0, dot);
+    desc->cls = all.substr(dot == std::string::npos ? 0 : dot + 1);
+    return desc;
+}
+API Method* mono_method_desc_search_in_image(MethodDesc* desc, Image* image) {
+    if (!desc || !image) return nullptr;
+    Class* const cls = findClass(image, desc->space.c_str(), desc->cls.c_str());
+    return cls ? findMethod(cls, desc->name.c_str(), -1, false) : nullptr;
+}
+API void mono_method_desc_free(MethodDesc* desc) { delete desc; }
+API Object* mono_object_to_string(Object* object, Object** thrown) {
+    if (thrown) *thrown = nullptr;
+    Method* const say = findMethod(known.object, "ToString", 0);
+    return say && object ? invoke(virtualTarget(object->cls(), say), object, nullptr, thrown) : nullptr;
+}
+
 API Domain* mono_jit_init_version(const char*, const char*) {
     addAllInternals();
+    // Mod loaders write a changed method with Reflection.Emit's whole builders when it has a fault or
+    // filter block, and ours has none of those. Told this, they write a library and load it.
+    std::string chosen;
+    if (!sys::variable("MONOMOD_DMD_TYPE", chosen)) sys::setVariable("MONOMOD_DMD_TYPE", "cecil");
+    const std::string library = findLibrary();
     for (const std::string& folder : fallbackFolders) for (const char* const part : {"", "/mono/4.5", "/mono/unityjit", "/mono/unityjit-win32", "/mono/unity"}) searchFolders.push_back(folder + part);
-    std::string library;
-    for (const std::string& folder : searchFolders) if (library.empty() && sys::exists((folder + "/mscorlib.dll").c_str())) library = folder;
     if (library.empty()) return nullptr;
     // What was compiled for this game before it started.
     openStore();
@@ -134,6 +194,7 @@ API Domain* mono_jit_init_version(const char*, const char*) {
     searchFolders.clear();
     start(library.c_str());
     for (const std::string& folder : before) if (folder != library) searchFolders.push_back(folder);
+    hearOfAssemblies();
     return &root;
 }
 
@@ -222,7 +283,10 @@ API void mono_metadata_decode_row(const Table_* table, int row, u32* out, int co
 }
 
 API Assembly* mono_assembly_load_from_full(Image* image, const char*, i32* status, i32) {
-    Assembly* const assembly = loadAssembly(image);
+    // One of that name that is there stays the one: a mod loader puts its changed copy of a library
+    // of the game in place before the player asks for it.
+    Assembly* assembly = image->assembly ? image->assembly : loadedAssembly(image->name);
+    if (!assembly) assembly = loadAssembly(image);
     if (status) *status = assembly ? IMAGE_OK : IMAGE_INVALID;
     return assembly;
 }
@@ -300,7 +364,7 @@ API Class* mono_unity_class_get_checked(Image* image, u32 token, Failure* error)
 API Class* mono_class_from_mono_type(Type* type) { return type->cls; }
 API Class* mono_type_get_class(Type* type) { return type->cls; }
 API Class* mono_array_class_get(Class* element, u32 rank) { return rank == 1 ? arrayOf(element) : arrayOf(element, rank); }
-API i32 mono_class_array_element_size(Class* cls) { return isReference(&cls->type) ? 8 : needLayout(cls) ? i32(cls->valueSize()) : 0; }
+API i32 mono_class_array_element_size(Class* cls) { return isReference(&cls->type) ? i32(sizeof(void*)) : needLayout(cls) ? i32(cls->valueSize()) : 0; }
 API i32 mono_array_element_size(Class* array) { return mono_class_array_element_size(array->element); }
 API Type* mono_class_enum_basetype(Class* cls) { return cls->enumType ? &enumBase(cls)->type : nullptr; }
 API Type* mono_class_get_type(Class* cls) { return &cls->type; }
@@ -417,7 +481,7 @@ u8* placeOf(Object* object, Field* field) {
 }
 void readField(const u8* from, Field* field, void* out) {
     const Class* const cls = field->type->cls;
-    memcpy(out, from, isReference(field->type) || field->type->byref || !cls->valueType ? 8 : cls->valueSize());
+    memcpy(out, from, isReference(field->type) || field->type->byref || !cls->valueType ? sizeof(void*) : cls->valueSize());
 }
 }
 API void mono_field_get_value(Object* object, Field* field, void* out) { readField(placeOf(object, field), field, out); }
@@ -594,7 +658,7 @@ static void walkFor(Walker each, void* data, bool lines) {
     if (!self()) return;
     eachFrame([&](const Frame& frame) {
         if (frame.code->wrapper) return true;
-        return !each(frame.method, i32(frame.pc - u64(uintptr_t(frame.code->start))), lines ? lineAt(frame.code, frame.pc - 4) : -1, 1, data);
+        return !each(frame.method, i32(frame.pc - u64(uintptr_t(frame.code->start))), lines ? lineAt(frame.code, frame.pc - CALL_BACK) : -1, 1, data);
     });
 }
 API void mono_stack_walk(Walker each, void* data) { walkFor(each, data, true); }
@@ -669,11 +733,12 @@ API void mono_unity_gc_disable() { mono_unity_gc_set_mode(0); }
 API void mono_unity_stop_gc_world() { stopWorld(); }
 API void mono_unity_start_gc_world() { startWorld(); }
 
-API u64 mono_gchandle_new_v2(Object* object, i32 pinned) { return newHandle(object, pinned ? Hold::Pinned : Hold::Strong); }
-API u64 mono_gchandle_new_weakref_v2(Object* object, i32 longer) { return newHandle(object, longer ? Hold::WeakLong : Hold::Weak); }
-API Object* mono_gchandle_get_target_v2(u64 handle) { return handleTarget(u32(handle)); }
-API void mono_gchandle_free_v2(u64 handle) { freeHandle(u32(handle)); }
-API i32 mono_gchandle_is_in_domain_v2(u64, Domain*) { return 1; }
+// As wide as an address: that is what a handle of these is to the player.
+API uptr mono_gchandle_new_v2(Object* object, i32 pinned) { return newHandle(object, pinned ? Hold::Pinned : Hold::Strong); }
+API uptr mono_gchandle_new_weakref_v2(Object* object, i32 longer) { return newHandle(object, longer ? Hold::WeakLong : Hold::Weak); }
+API Object* mono_gchandle_get_target_v2(uptr handle) { return handleTarget(u32(handle)); }
+API void mono_gchandle_free_v2(uptr handle) { freeHandle(u32(handle)); }
+API i32 mono_gchandle_is_in_domain_v2(uptr, Domain*) { return 1; }
 
 // What players of older versions of Unity name in place of those, and beside them.
 API u32 mono_gchandle_new(Object* object, i32 pinned) { return u32(mono_gchandle_new_v2(object, pinned)); }
@@ -702,6 +767,53 @@ API void mono_unity_domain_mempool_chunk_foreach(Domain*, void (*each)(void*, vo
 API void mono_unity_root_domain_mempool_chunk_foreach(void (*)(void*, void*), void*) {}
 API void mono_unity_image_set_mempool_chunk_foreach(void (*)(void*, void*), void*) {}
 API void mono_unity_assembly_mempool_chunk_foreach(Assembly*, void (*)(void*, void*), void*) {}
+
+// ---- What the player of an older Unity names as well. It does not start where one of them is missing.
+
+API Array* mono_custom_attrs_construct_by_type(Attributes* all, Class* wanted, Failure* error) { return checked(clr::attributesOf(all->of, wanted), error); }
+API Sig* mono_method_signature_checked(Method* method, Failure* error) { return checked(method->signature(), error); }
+API Object* mono_object_new_specific(VTable* table) { return newObject(table->cls); }
+API Object* mono_object_new_alloc_specific(VTable* table) { return newObject(table->cls); }
+API Object* mono_runtime_delegate_invoke(Object* delegate, void** arguments, Object** thrown) {
+    if (thrown) *thrown = nullptr;
+    return invoke(findMethod(delegate->cls(), "Invoke"), delegate, arguments, thrown);
+}
+// With the arguments as objects: a value is passed by where it lies, a reference as it is.
+API Object* mono_runtime_invoke_array(Method* method, void* self, Array* arguments, Object** thrown) {
+    if (thrown) *thrown = nullptr;
+    const Sig* const sig = method->signature();
+    std::vector<void*> passed(sig->params.count);
+    for (u32 n = 0; n < sig->params.count; n++) {
+        const Type* const type = sig->params[n];
+        Object** const slot = &arguments->items<Object*>()[n];
+        if (type->cls->valueType) passed[n] = *slot ? (*slot)->value() : nullptr;
+        else passed[n] = type->byref ? static_cast<void*>(slot) : static_cast<void*>(*slot);
+    }
+    return invoke(method, self, passed.data(), thrown);
+}
+API i32 mono_runtime_exec_main(Method* method, Array* arguments, Object** thrown) {
+    if (thrown) *thrown = nullptr;
+    void* passed[] = {arguments};
+    Object* const result = invoke(method, nullptr, passed, thrown);
+    return result && method->signature()->ret->el == El::I4 ? *static_cast<i32*>(result->value()) : 0;
+}
+API void mono_set_ignore_version_and_key_when_finding_assemblies_already_loaded(i32) {}
+// The caller gives it back with mono_free.
+API char16* mono_string_to_utf16(String* string) {
+    if (!string) return nullptr;
+    const size_t size = (size_t(string->length) + 1) * sizeof(char16);
+    char16* const out = static_cast<char16*>(sys::allocateNative(size));
+    memcpy(out, string->chars, size - sizeof(char16));
+    out[string->length] = 0;
+    return out;
+}
+API u32 mono_type_get_attrs(Type*) { return 0; }
+API i32 mono_unity_gc_is_disabled() { return gcMode == 0; }
+// Snapshots of the memory are for the profiler of a development build, which gets none.
+API void* mono_unity_capture_memory_snapshot() { return nullptr; }
+API void mono_unity_free_captured_memory_snapshot(void*) {}
+API void mono_unity_liveness_stop_gc_world() { stopWorld(); }
+API void mono_unity_liveness_start_gc_world() { startWorld(); }
 
 // ---- What can still be reached, for the player to let go of the rest of its assets
 
@@ -748,7 +860,7 @@ static void prepare(Liveness& state) {
     if (state.seen) return;
     state.heap = size_t(alignUp(heapBytes(), 1 << 20));
     state.seen = reinterpret_cast<u64*>(sys::pages(state.heap / 128));
-    for (Liveness::List* const list : {&state.waiting, &state.results}) list->all = reinterpret_cast<Object**>(sys::pages(state.heap / 2));
+    for (Liveness::List* const list : {&state.waiting, &state.results}) list->all = reinterpret_cast<Object**>(sys::pages(state.heap / 16 * sizeof(Object*)));
     if (!state.seen || !state.waiting.all || !state.results.all) fatal("there is no memory to look for assets that are used");
 }
 API Liveness* mono_unity_liveness_allocate_struct(Class* filter, u32, void (*found)(void**, int, void*), void* data, void*) { return new Liveness{filter, found, data, 0, nullptr, {}, {}}; }
@@ -767,7 +879,20 @@ API void mono_unity_liveness_finalize(Liveness*) {}
 API void mono_unity_liveness_free_struct(Liveness* state) {
     if (state->seen) {
         sys::freePages(reinterpret_cast<u8*>(state->seen), state->heap / 128);
-        for (const Liveness::List* const list : {&state->waiting, &state->results}) sys::freePages(reinterpret_cast<u8*>(list->all), state->heap / 2);
+        for (const Liveness::List* const list : {&state->waiting, &state->results}) sys::freePages(reinterpret_cast<u8*>(list->all), state->heap / 16 * sizeof(Object*));
     }
     delete state;
+}
+namespace { void (*worldStarts)(); }
+API Liveness* mono_unity_liveness_calculation_begin(Class* filter, u32 most, void (*found)(void**, int, void*), void* data, void (*started)(), void (*stopped)()) {
+    Liveness* const state = mono_unity_liveness_allocate_struct(filter, most, found, data, nullptr);
+    worldStarts = started;
+    if (stopped) stopped();
+    stopWorld();
+    return state;
+}
+API void mono_unity_liveness_calculation_end(Liveness* state) {
+    startWorld();
+    if (worldStarts) worldStarts();
+    mono_unity_liveness_free_struct(state);
 }

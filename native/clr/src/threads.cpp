@@ -1,3 +1,4 @@
+#include "reflection.h"
 #include "threads.h"
 
 #include <chrono>
@@ -30,11 +31,11 @@ std::mutex endLock;
 std::condition_variable ended;
 bool finalizerBusy;
 
-Life* lifeOf(Object* internal) { return get<Life*>(internal, CLR_FIELD(known.internalThread, "longlived")); }
+Life* lifeOf(Object* internal) { return get<Life*>(internal, CLR_EITHER(known.internalThread, "longlived", "synch_cs")); }
 
 Object* newInternal() {
     Object* const internal = newObject(known.internalThread);
-    internal->at<Life*>(CLR_FIELD(known.internalThread, "longlived")->offset) = new Life{sys::newEvent(true, false, nullptr, 0, nullptr), {nullptr}};
+    internal->at<Life*>(CLR_EITHER(known.internalThread, "longlived", "synch_cs")->offset) = new Life{sys::newEvent(true, false, nullptr, 0, nullptr), {nullptr}};
     internal->at<i32>(CLR_FIELD(known.internalThread, "managed_id")->offset) = i32(nextId++);
     internal->at<i32>(CLR_FIELD(known.internalThread, "priority")->offset) = 2;
     internal->at<u8>(CLR_FIELD(known.internalThread, "apartment_state")->offset) = 2;
@@ -60,6 +61,44 @@ void tellDomain(const char* event, Object* about) {
     Object* thrown = nullptr;
     void* arguments[] = {domain, about};
     invoke(findMethod(listener->cls(), "Invoke", 2), listener, arguments, &thrown);
+}
+
+namespace {
+
+// What the program's own code loads or looks for, those who listen to the domain are told: a mod
+// loader finds the libraries of its mods this way.
+void loaded(Assembly* assembly) {
+    if (!self() || !domain || !get<Object*>(domain, fieldOf(domain->cls(), "AssemblyLoad"))) return;
+    // A method of the library's own wraps the assembly in what the listeners take.
+    Method* const tell = findMethod(domain->cls(), "DoAssemblyLoad", 1);
+    if (!tell) return;
+    void* arguments[] = {assemblyObject(assembly)};
+    Object* thrown = nullptr;
+    invoke(tell, domain, arguments, &thrown);
+}
+
+Assembly* asked(const AssemblyName& name, Assembly* asking) {
+    static thread_local bool within = false;
+    if (within || !self() || !domain) return nullptr;
+    Object* const listener = get<Object*>(domain, fieldOf(domain->cls(), "AssemblyResolve"));
+    if (!listener) return nullptr;
+    // A method of the library's own asks them one after the other.
+    Method* const ask = findMethod(domain->cls(), "DoAssemblyResolve", 3);
+    if (!ask) return nullptr;
+    u8 reflectionOnly = 0;
+    void* arguments[] = {newString(name.full()), asking ? assemblyObject(asking) : nullptr, &reflectionOnly};
+    Object* thrown = nullptr;
+    within = true;
+    Object* const found = invoke(ask, domain, arguments, &thrown);
+    within = false;
+    return found && !thrown ? assemblyFrom(found) : nullptr;
+}
+
+} // namespace
+
+void hearOfAssemblies() {
+    askForAssembly = asked;
+    tellOfAssembly = loaded;
 }
 
 void unhandled(Object* exception) {
@@ -202,9 +241,9 @@ void constructInternal(Object* managed) {
 void forgetThread(Object* internal) {
     Life* const life = lifeOf(internal);
     if (!life || life->thread.load()) return;
-    internal->at<Life*>(CLR_FIELD(known.internalThread, "longlived")->offset) = nullptr;
+    internal->at<Life*>(CLR_EITHER(known.internalThread, "longlived", "synch_cs")->offset) = nullptr;
     sys::close(life->done);
-    sys::freeNative(get<void*>(internal, CLR_FIELD(known.internalThread, "name_chars")));
+    sys::freeNative(get<void*>(internal, CLR_EITHER(known.internalThread, "name_chars", "name")));
     delete life;
 }
 

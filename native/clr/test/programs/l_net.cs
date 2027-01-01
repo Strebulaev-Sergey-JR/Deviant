@@ -185,6 +185,7 @@ static class Program {
         Web();
         Console.WriteLine(Dns.GetHostAddresses("127.0.0.1")[0] + " " + Dns.GetHostEntry("localhost").AddressList.Any(IPAddress.IsLoopback) + " " + (Dns.GetHostName().Length > 0));
         Try("no such name", () => Dns.GetHostEntry("there.is.no.such.name.invalid"));
-        Console.WriteLine(WindowsIdentity.GetCurrent().Name == Environment.UserName);
+        // Windows puts the machine in front of the name.
+        Console.WriteLine(WindowsIdentity.GetCurrent().Name.Split('\\').Last() == Environment.UserName);
     }
 }

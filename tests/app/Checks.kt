@@ -229,7 +229,7 @@ private fun csharp() {
     same("C# of a game", scripts(pc, "Game.exe", "UnityPlayer.dll", engine, code), listOf(engine, "Game_Data/Managed", "UnityPlayer.dll"))
     same("in other letters", scripts(pc, "Game.exe", "unityplayer.dll", engine.uppercase(), "game_data/managed/A.dll"), listOf(engine.uppercase(), "game_data/managed", "unityplayer.dll"))
     same("without a player of its own", scripts(pc, "Game.exe", engine, code), listOf(engine, "Game_Data/Managed", "Game.exe"))
-    same("of 32 bits", scripts(0x14C, "Game.exe", "UnityPlayer.dll", engine, code), null)
+    same("of 32 bits", scripts(0x14C, "Game.exe", "UnityPlayer.dll", engine, code), listOf(engine, "Game_Data/Managed", "UnityPlayer.dll"))
     same("made into the processor's language", scripts(pc, "Game.exe", "UnityPlayer.dll", "GameAssembly.dll", "Game_Data/globalgamemanagers"), null)
     same("not made with Unity", scripts(pc, "Game.exe", engine), null)
 
@@ -239,7 +239,7 @@ private fun csharp() {
         return Scripts.foreign(File(folder, "Game.exe")).also { folder.deleteRecursively() }
     }
     same("ours stands for it", foreign(pc, "Game.exe", engine, code), false)
-    same("an engine of 32 bits", foreign(0x14C, "Game.exe", engine, code), true)
+    same("an engine of 32 bits", foreign(0x14C, "Game.exe", engine, code), false)
     same("an older engine", foreign(pc, "Game.exe", "Game_Data/Mono/mono.dll", code), true)
     same(".NET of its own", foreign(pc, "Game.exe", "coreclr.dll"), true)
     same("no C# to run", foreign(pc, "Game.exe", "GameAssembly.dll", "Game_Data/globalgamemanagers"), false)

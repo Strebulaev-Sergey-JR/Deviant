@@ -19,6 +19,8 @@ const Internal all[] = {
     INTERNAL("System.Configuration.InternalConfigurationHost::get_bundled_machine_config", () -> Object* { return nullptr; }),
     INTERNAL("System.Configuration.InternalConfigurationHost::get_bundled_app_config", () -> Object* { return nullptr; }),
     INTERNAL("System.Diagnostics.DefaultTraceListener::WriteWindowsDebugString", (const char16* text) -> void { size_t n = 0; while (text[n]) n++; note("%s", toUtf8(text, n).c_str()); }),
+    INTERNAL("System.Diagnostics.DefaultTraceListener::WriteWindowsDebugString(string)", (String* said) -> void { if (said) note("%s", text(said).c_str()); }),
+    INTERNAL("System.Diagnostics.Assert::ShowDefaultAssertDialog", (String* condition, String* message, String*, String*) -> i32 { note("an assertion failed: %s %s", condition ? text(condition).c_str() : "", message ? text(message).c_str() : ""); return 2; }),
     // 1: the library looks for changes itself from time to time.
     INTERNAL("System.IO.FileSystemWatcher::InternalSupportsFSW", () -> i32 { return 1; }),
     INTERNAL("Mono.Net.Security.MonoTlsProviderFactory::IsBtlsSupported", () -> bool { return false; }),

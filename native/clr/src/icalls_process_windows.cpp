@@ -25,7 +25,7 @@ struct Handles {
     ~Handles() { if (handle && handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
     explicit operator bool() const { return handle && handle != INVALID_HANDLE_VALUE; }
 };
-HANDLE of(i64 handle) { return reinterpret_cast<HANDLE>(handle); }
+HANDLE of(iptr handle) { return reinterpret_cast<HANDLE>(handle); }
 wchar_t* wide(std::u16string& text) { return reinterpret_cast<wchar_t*>(text.data()); }
 const wchar_t* wide(const char16* text) { return reinterpret_cast<const wchar_t*>(text); }
 String* made(const wchar_t* text, size_t length) { return newString(reinterpret_cast<const char16*>(text), length); }
@@ -174,28 +174,36 @@ i64 dataOf(i32 id, i32 kind, i32* error) {
     }
 }
 
+struct Search {
+    DWORD id;
+    HWND found;
+    decltype(GetWindowThreadProcessId)* processOf;
+    decltype(GetWindow)* related;
+    decltype(IsWindowVisible)* visible;
+};
+BOOL CALLBACK look(HWND window, LPARAM given) {
+    auto* const wanted = reinterpret_cast<Search*>(given);
+    DWORD owner = 0;
+    wanted->processOf(window, &owner);
+    if (owner != wanted->id || wanted->related(window, GW_OWNER) || !wanted->visible(window)) return TRUE;
+    wanted->found = window;
+    return FALSE;
+}
 HWND mainWindowOf(DWORD id) {
     LENT("user32.dll", EnumWindows);
     static const auto processOf = lent<decltype(GetWindowThreadProcessId)>(L"user32.dll", "GetWindowThreadProcessId");
     static const auto related = lent<decltype(GetWindow)>(L"user32.dll", "GetWindow");
     static const auto visible = lent<decltype(IsWindowVisible)>(L"user32.dll", "IsWindowVisible");
     if (!EnumWindows_ || !processOf || !related || !visible) return nullptr;
-    struct Search { DWORD id; HWND found; } search{id, nullptr};
-    EnumWindows_([](HWND window, LPARAM given) -> BOOL {
-        auto* const wanted = reinterpret_cast<Search*>(given);
-        DWORD owner = 0;
-        processOf(window, &owner);
-        if (owner != wanted->id || related(window, GW_OWNER) || !visible(window)) return TRUE;
-        wanted->found = window;
-        return FALSE;
-    }, reinterpret_cast<LPARAM>(&search));
+    Search search{id, nullptr, processOf, related, visible};
+    EnumWindows_(look, reinterpret_cast<LPARAM>(&search));
     return search.found;
 }
 
 // ---- Starting one
 
 struct Started {                                       // the class library's ProcInfo
-    i64 process;
+    iptr process;
     i32 id;                                            // or the error, below zero
     Array* variables;
     String *user, *domain;
@@ -205,7 +213,7 @@ struct Started {                                       // the class library's Pr
 
 std::u16string wordOf(Object* wanted, const char* field) { return textOf(get<String*>(wanted, fieldOf(wanted->cls(), field))); }
 
-bool startWith(Object* wanted, i64 in, i64 out, i64 errors, Started* started) {
+bool startWith(Object* wanted, iptr in, iptr out, iptr errors, Started* started) {
     std::u16string path = wordOf(wanted, "fileName"), folder = wordOf(wanted, "directory"), user = textOf(started->user), domain = textOf(started->domain);
     if (path.size() > 1 && path.front() == u'"' && path.back() == u'"') path = path.substr(1, path.size() - 2);
     std::u16string line = u"\"" + path + u"\"";
@@ -235,7 +243,7 @@ bool startWith(Object* wanted, i64 in, i64 out, i64 errors, Started* started) {
     }
     if (!good) { started->id = -i32(GetLastError()); return false; }
     CloseHandle(made.hThread);
-    started->process = reinterpret_cast<i64>(made.hProcess);
+    started->process = reinterpret_cast<iptr>(made.hProcess);
     started->id = i32(made.dwProcessId);
     return true;
 }
@@ -256,37 +264,43 @@ bool open(Object* wanted, Started* started) {
     if (get<u8>(wanted, fieldOf(wanted->cls(), "errorDialog"))) with.hwnd = get<HWND>(wanted, fieldOf(wanted->cls(), "errorDialogParentHandle"));
     else with.fMask |= SEE_MASK_FLAG_NO_UI;
     if (!ShellExecuteExW_(&with)) { started->id = -i32(GetLastError()); return false; }
-    started->process = reinterpret_cast<i64>(with.hProcess);
+    started->process = reinterpret_cast<iptr>(with.hProcess);
     started->id = with.hProcess ? i32(GetProcessId(with.hProcess)) : 0;
     return true;
 }
 
 const Internal internals[] = {
-    INTERNAL("System.Diagnostics.Process::GetProcess_internal", (i32 id) -> i64 { return reinterpret_cast<i64>(OpenProcess(PROCESS_ALL_ACCESS, TRUE, DWORD(id))); }),
+    INTERNAL("System.Diagnostics.Process::GetProcess_internal", (i32 id) -> iptr { return reinterpret_cast<iptr>(OpenProcess(PROCESS_ALL_ACCESS, TRUE, DWORD(id))); }),
     INTERNAL("System.Diagnostics.Process::GetProcesses_internal", () -> Array* { return allProcesses(); }),
-    INTERNAL("System.Diagnostics.Process::ProcessName_icall", (i64 process) -> Object* { return nameOfProcess(of(process)); }),
-    INTERNAL("System.Diagnostics.Process::GetModules_icall", (Object*, i64 process) -> Array* { return modulesOf(of(process)); }),
+    INTERNAL("System.Diagnostics.Process::ProcessName_icall", (iptr process) -> Object* { return nameOfProcess(of(process)); }),
+    INTERNAL("System.Diagnostics.Process::GetModules_icall", (Object*, iptr process) -> Array* { return modulesOf(of(process)); }),
+    INTERNAL("System.Diagnostics.Process::ProcessName_internal", (iptr process) -> Object* { return nameOfProcess(of(process)); }),
+    INTERNAL("System.Diagnostics.Process::GetModules_internal", (Object*, iptr process) -> Array* { return modulesOf(of(process)); }),
+    INTERNAL("System.Diagnostics.FileVersionInfo::GetVersionInfo_internal", (Object* self, String* path) -> void {
+        describeFile(self, wide(path->chars));
+        set(self, "filename", static_cast<Object*>(path));
+    }),
     INTERNAL("System.Diagnostics.Process::GetProcessData", (i32 id, i32 kind, i32* error) -> i64 { return dataOf(id, kind, error); }),
-    INTERNAL("System.Diagnostics.Process::MainWindowHandle_icall", (i32 id) -> i64 { return reinterpret_cast<i64>(mainWindowOf(DWORD(id))); }),
-    INTERNAL("System.Diagnostics.Process::CreateProcess_internal", (Object* wanted, i64 in, i64 out, i64 errors, Started* started) -> bool { return startWith(wanted, in, out, errors, started); }),
+    INTERNAL("System.Diagnostics.Process::MainWindowHandle_icall", (i32 id) -> iptr { return reinterpret_cast<iptr>(mainWindowOf(DWORD(id))); }),
+    INTERNAL("System.Diagnostics.Process::CreateProcess_internal", (Object* wanted, iptr in, iptr out, iptr errors, Started* started) -> bool { return startWith(wanted, in, out, errors, started); }),
     INTERNAL("System.Diagnostics.Process::ShellExecuteEx_internal", (Object* wanted, Started* started) -> bool { return open(wanted, started); }),
     INTERNAL("System.Diagnostics.FileVersionInfo::GetVersionInfo_icall", (Object* self, const char16* path, i32 length) -> void {
         describeFile(self, wide(path));
         set(self, "filename", static_cast<Object*>(newString(path, size_t(length))));
     }),
-    INTERNAL("Microsoft.Win32.NativeMethods::GetCurrentProcess", () -> i64 { return reinterpret_cast<i64>(GetCurrentProcess()); }),
-    INTERNAL("Microsoft.Win32.NativeMethods::CloseProcess", (i64 process) -> bool { return CloseHandle(of(process)); }),
-    INTERNAL("Microsoft.Win32.NativeMethods::TerminateProcess", (i64 process, i32 code) -> bool { return TerminateProcess(of(process), UINT(code)); }),
-    INTERNAL("Microsoft.Win32.NativeMethods::GetExitCodeProcess", (i64 process, i32* code) -> bool { return GetExitCodeProcess(of(process), reinterpret_cast<DWORD*>(code)); }),
-    INTERNAL("Microsoft.Win32.NativeMethods::GetPriorityClass", (i64 process) -> i32 { return i32(GetPriorityClass(of(process))); }),
-    INTERNAL("Microsoft.Win32.NativeMethods::SetPriorityClass", (i64 process, i32 priority) -> bool { return SetPriorityClass(of(process), DWORD(priority)); }),
-    INTERNAL("Microsoft.Win32.NativeMethods::GetProcessWorkingSetSize", (i64 process, u64* least, u64* most) -> bool { return GetProcessWorkingSetSize(of(process), reinterpret_cast<SIZE_T*>(least), reinterpret_cast<SIZE_T*>(most)); }),
-    INTERNAL("Microsoft.Win32.NativeMethods::SetProcessWorkingSetSize", (i64 process, u64 least, u64 most) -> bool { return SetProcessWorkingSetSize(of(process), least, most); }),
-    INTERNAL("Microsoft.Win32.NativeMethods::GetProcessTimes", (i64 process, i64* begun, i64* ended, i64* system, i64* user) -> bool {
+    INTERNAL("Microsoft.Win32.NativeMethods::GetCurrentProcess", () -> iptr { return reinterpret_cast<iptr>(GetCurrentProcess()); }),
+    INTERNAL("Microsoft.Win32.NativeMethods::CloseProcess", (iptr process) -> bool { return CloseHandle(of(process)); }),
+    INTERNAL("Microsoft.Win32.NativeMethods::TerminateProcess", (iptr process, i32 code) -> bool { return TerminateProcess(of(process), UINT(code)); }),
+    INTERNAL("Microsoft.Win32.NativeMethods::GetExitCodeProcess", (iptr process, i32* code) -> bool { return GetExitCodeProcess(of(process), reinterpret_cast<DWORD*>(code)); }),
+    INTERNAL("Microsoft.Win32.NativeMethods::GetPriorityClass", (iptr process) -> i32 { return i32(GetPriorityClass(of(process))); }),
+    INTERNAL("Microsoft.Win32.NativeMethods::SetPriorityClass", (iptr process, i32 priority) -> bool { return SetPriorityClass(of(process), DWORD(priority)); }),
+    INTERNAL("Microsoft.Win32.NativeMethods::GetProcessWorkingSetSize", (iptr process, uptr* least, uptr* most) -> bool { return GetProcessWorkingSetSize(of(process), reinterpret_cast<SIZE_T*>(least), reinterpret_cast<SIZE_T*>(most)); }),
+    INTERNAL("Microsoft.Win32.NativeMethods::SetProcessWorkingSetSize", (iptr process, uptr least, uptr most) -> bool { return SetProcessWorkingSetSize(of(process), least, most); }),
+    INTERNAL("Microsoft.Win32.NativeMethods::GetProcessTimes", (iptr process, i64* begun, i64* ended, i64* system, i64* user) -> bool {
         const auto time = [](i64* value) { return reinterpret_cast<FILETIME*>(value); };
         return GetProcessTimes(of(process), time(begun), time(ended), time(system), time(user));
     }),
-    INTERNAL("Microsoft.Win32.NativeMethods::WaitForInputIdle", (i64 process, i32 milliseconds) -> i32 {
+    INTERNAL("Microsoft.Win32.NativeMethods::WaitForInputIdle", (iptr process, i32 milliseconds) -> i32 {
         LENT("user32.dll", WaitForInputIdle);
         return WaitForInputIdle_ ? i32(WaitForInputIdle_(of(process), DWORD(milliseconds))) : -1;
     }),

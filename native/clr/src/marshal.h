@@ -23,7 +23,7 @@ enum class Way : u8 {
 
 struct NativeType {
     Way way = Way::Same;
-    u32 size = 8, align = 8;
+    u32 size = sizeof(void*), align = sizeof(void*);
     Class* cls = nullptr;
     u32 count = 0;
     NativeType* item = nullptr;

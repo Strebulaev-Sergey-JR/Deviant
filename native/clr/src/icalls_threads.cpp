@@ -62,6 +62,12 @@ bool requestWorker() {
     return true;
 }
 
+#if CLR_X86
+void pause() { __asm__ volatile("pause"); }
+#else
+void pause() { __asm__ volatile("yield"); }
+#endif
+
 // ---- Waiting
 
 struct InWait {
@@ -140,7 +146,7 @@ const Internal locks[] = {
     INTERNAL("System.Threading.Interlocked::CompareExchange(int&,int,int)", (i32* at, i32 value, i32 with) -> i32 { return compareExchange(at, value, with); }),
     INTERNAL("System.Threading.Interlocked::CompareExchange(int&,int,int,bool&)", (i32* at, i32 value, i32 with, bool* done) -> i32 { const i32 before = compareExchange(at, value, with); *done = before == with; return before; }),
     INTERNAL("System.Threading.Interlocked::CompareExchange(long&,long,long)", (i64* at, i64 value, i64 with) -> i64 { return compareExchange(at, value, with); }),
-    INTERNAL("System.Threading.Interlocked::CompareExchange(intptr&,intptr,intptr)", (i64* at, i64 value, i64 with) -> i64 { return compareExchange(at, value, with); }),
+    INTERNAL("System.Threading.Interlocked::CompareExchange(intptr&,intptr,intptr)", (iptr* at, iptr value, iptr with) -> iptr { return compareExchange(at, value, with); }),
     INTERNAL("System.Threading.Interlocked::CompareExchange(single&,single,single)", (float* at, float value, float with) -> float { return compareReal(at, value, with); }),
     INTERNAL("System.Threading.Interlocked::CompareExchange(double&,double,double)", (double* at, double value, double with) -> double { return compareReal(at, value, with); }),
     INTERNAL("System.Threading.Interlocked::CompareExchange(object&,object&,object&,object&)", (Object** at, Object** value, Object** with, Object** result) -> void {
@@ -150,7 +156,7 @@ const Internal locks[] = {
     }),
     INTERNAL("System.Threading.Interlocked::Exchange(int&,int)", (i32* at, i32 value) -> i32 { return exchange(at, value); }),
     INTERNAL("System.Threading.Interlocked::Exchange(long&,long)", (i64* at, i64 value) -> i64 { return exchange(at, value); }),
-    INTERNAL("System.Threading.Interlocked::Exchange(intptr&,intptr)", (i64* at, i64 value) -> i64 { return exchange(at, value); }),
+    INTERNAL("System.Threading.Interlocked::Exchange(intptr&,intptr)", (iptr* at, iptr value) -> iptr { return exchange(at, value); }),
     INTERNAL("System.Threading.Interlocked::Exchange(single&,single)", (float* at, float value) -> float { return std::bit_cast<float>(exchange(reinterpret_cast<u32*>(at), std::bit_cast<u32>(value))); }),
     INTERNAL("System.Threading.Interlocked::Exchange(double&,double)", (double* at, double value) -> double { return std::bit_cast<double>(exchange(reinterpret_cast<u64*>(at), std::bit_cast<u64>(value))); }),
     INTERNAL("System.Threading.Interlocked::Exchange(object&,object&,object&)", (Object** at, Object** value, Object** result) -> void {
@@ -175,8 +181,23 @@ const Internal locks[] = {
     INTERNAL("System.Threading.Volatile::Write(" type "&," type ")", (kind* at, kind value) -> void { writeOrdered(at, value); })
 
 Object* threadName(Object* internal) {
-    const auto* const chars = get<const char16*>(internal, CLR_FIELD(known.internalThread, "name_chars"));
-    return chars ? newString(chars, size_t(get<i32>(internal, CLR_FIELD(known.internalThread, "name_length")))) : nullptr;
+    const auto* const chars = get<const char16*>(internal, CLR_EITHER(known.internalThread, "name_chars", "name"));
+    return chars ? newString(chars, size_t(get<i32>(internal, CLR_EITHER(known.internalThread, "name_length", "name_len")))) : nullptr;
+}
+
+void nameThreadObject(Object* internal, const char16* name, i32 length) {
+    auto*& chars = internal->at<char16*>(CLR_EITHER(known.internalThread, "name_chars", "name")->offset);
+    char16* copy = nullptr;
+    if (name) {
+        copy = static_cast<char16*>(sys::allocateNative(size_t(length) * 2 + 2));
+        memcpy(copy, name, size_t(length) * 2);
+        copy[length] = 0;
+    }
+    char16* const before = chars;
+    internal->at<i32>(CLR_EITHER(known.internalThread, "name_length", "name_len")->offset) = name ? length : 0;
+    chars = copy;
+    sys::freeNative(before);
+    if (name && threadOf(internal) == self()) sys::nameThread(toUtf8(name, size_t(length)).c_str());
 }
 
 const Internal all[] = {
@@ -195,7 +216,7 @@ const Internal all[] = {
         waitFor(&never, 1, false, milliseconds);
     }),
     INTERNAL("System.Threading.Thread::YieldInternal", () -> bool { sys::yield(); return true; }),
-    INTERNAL("System.Threading.Thread::SpinWait_nop", () -> void { __asm__ volatile("yield"); }),
+    INTERNAL("System.Threading.Thread::SpinWait_nop", () -> void { pause(); }),
     INTERNAL("System.Threading.Thread::MemoryBarrier", () -> void { std::atomic_thread_fence(std::memory_order_seq_cst); }),
     INTERNAL("System.Threading.Thread::GetDomainID", () -> i32 { return 1; }),
     INTERNAL("System.Threading.Thread::ByteArrayToRootDomain", (Object* bytes) -> Object* { return bytes; }),
@@ -203,20 +224,16 @@ const Internal all[] = {
     INTERNAL("System.Threading.Thread::GetPriorityNative", (Object* thread) -> i32 { return get<i32>(get<Object*>(thread, CLR_FIELD(known.thread, "internal_thread")), CLR_FIELD(known.internalThread, "priority")); }),
     INTERNAL("System.Threading.Thread::SetPriorityNative", (Object* thread, i32 priority) -> void { get<Object*>(thread, CLR_FIELD(known.thread, "internal_thread"))->at<i32>(CLR_FIELD(known.internalThread, "priority")->offset) = priority; }),
     INTERNAL("System.Threading.Thread::GetName_internal", (Object* internal) -> Object* { return threadName(internal); }),
-    INTERNAL("System.Threading.Thread::SetName_icall", (Object* internal, const char16* name, i32 length) -> void {
-        auto*& chars = internal->at<char16*>(CLR_FIELD(known.internalThread, "name_chars")->offset);
-        char16* copy = nullptr;
-        if (name) {
-            copy = static_cast<char16*>(sys::allocateNative(size_t(length) * 2 + 2));
-            memcpy(copy, name, size_t(length) * 2);
-            copy[length] = 0;
-        }
-        char16* const before = chars;
-        internal->at<i32>(CLR_FIELD(known.internalThread, "name_length")->offset) = name ? length : 0;
-        chars = copy;
-        sys::freeNative(before);
-        if (name && threadOf(internal) == self()) sys::nameThread(toUtf8(name, size_t(length)).c_str());
-    }),
+    INTERNAL("System.Threading.Thread::SetName_icall", (Object* internal, const char16* name, i32 length) -> void { nameThreadObject(internal, name, length); }),
+    INTERNAL("System.Threading.Thread::SetName_internal", (Object* internal, String* name) -> void { nameThreadObject(internal, name ? name->chars : nullptr, name ? name->length : 0); }),
+    INTERNAL("System.Threading.Volatile::Read(bool&)", (u8* at) -> u8 { return readOrdered(at); }),
+    INTERNAL("System.Threading.Volatile::Write(bool&,bool)", (u8* at, u8 value) -> void { writeOrdered(at, value); }),
+    INTERNAL("System.Threading.Volatile::Read(T&)", (Object** at) -> Object* { return readOrdered(at); }),
+    INTERNAL("System.Threading.Volatile::Write(T&,T)", (Object** at, Object* value) -> void { writeOrdered(at, value); if (value) shade(value); }),
+    INTERNAL("System.Threading.Interlocked::CompareExchange(object&,object,object)", (Object** at, Object* value, Object* with) -> Object* { Object* const before = compareExchange(at, value, with); if (value) shade(value); return before; }),
+    INTERNAL("System.Threading.Interlocked::CompareExchange(T&,T,T)", (Object** at, Object* value, Object* with) -> Object* { Object* const before = compareExchange(at, value, with); if (value) shade(value); return before; }),
+    INTERNAL("System.Threading.Interlocked::Exchange(object&,object)", (Object** at, Object* value) -> Object* { Object* const before = exchange(at, value); if (value) shade(value); return before; }),
+    INTERNAL("System.Threading.Interlocked::Exchange(T&,T)", (Object** at, Object* value) -> Object* { Object* const before = exchange(at, value); if (value) shade(value); return before; }),
     INTERNAL("System.Threading.Thread::SetState", (Object* internal, u32 state) -> void { changeState(internal, state, 0); }),
     INTERNAL("System.Threading.Thread::ClrState", (Object* internal, u32 state) -> void { changeState(internal, 0, state); }),
     INTERNAL("System.Threading.Thread::GetState", (Object* internal) -> u32 { return stateOf(internal); }),
@@ -231,7 +248,7 @@ const Internal all[] = {
     INTERNAL("System.Threading.Thread::GetStackTraces", (Object** list, Object** traces) -> void { *list = newArray(known.thread, 0); *traces = newArray(known.object, 0); }),
     INTERNAL("System.Threading.InternalThread::Thread_free_internal", (Object* internal) -> void { forgetThread(internal); }),
     ORDERED_ACCESS("byte", u8), ORDERED_ACCESS("sbyte", i8), ORDERED_ACCESS("int16", i16), ORDERED_ACCESS("uint16", u16), ORDERED_ACCESS("int", i32), ORDERED_ACCESS("uint", u32),
-    ORDERED_ACCESS("long", i64), ORDERED_ACCESS("ulong", u64), ORDERED_ACCESS("intptr", i64), ORDERED_ACCESS("uintptr", u64), ORDERED_ACCESS("single", float), ORDERED_ACCESS("double", double),
+    ORDERED_ACCESS("long", i64), ORDERED_ACCESS("ulong", u64), ORDERED_ACCESS("intptr", iptr), ORDERED_ACCESS("uintptr", uptr), ORDERED_ACCESS("single", float), ORDERED_ACCESS("double", double),
     INTERNAL("System.Threading.Thread::VolatileRead(object&)", (Object** at) -> Object* { return readOrdered(at); }),
     INTERNAL("System.Threading.Thread::VolatileWrite(object&,object)", (Object** at, Object* value) -> void { store(at, value); }),
 

@@ -205,6 +205,8 @@
     <string name="option_arguments">Аргументи запуску</string>
     <string name="option_steam">Функції Steam у грі</string>
     <string name="option_steam_note">Досягнення, хмара, гра в мережі</string>
+    <string name="option_full_steam">Повний клієнт Steam</string>
+    <string name="option_full_steam_note">Для гри по мережі. Займає більше пам’яті</string>
     <string name="option_steam_host">Steam без вікна (проба)</string>
     <string name="option_steam_host_note">Лише бібліотека Valve замість усього клієнта. Збереження в хмарі Steam не синхронізуються.</string>
     <string name="reset">Скинути</string>
@@ -879,4 +881,20 @@
     <string name="survey_ready">Зібрано сторінок: %1$d з %2$d, %3$s. Нижче все, що буде надіслано.</string>
     <string name="survey_nothing">Не вдалося зібрати жодної сторінки. Перевірте інтернет і спробуйте ще раз.</string>
     <string name="survey_talking">Спершу завершіть дзвінок.</string>
+    <string name="mods">Моди</string>
+    <string name="mods_note">Додати зміни до гри із zip-файлу</string>
+    <string name="mods_none">Модів поки немає. Збережіть zip-файл мода на телефон і додайте його тут.</string>
+    <string name="mods_add">Додати з файлу</string>
+    <string name="mods_on">%1$s: увімкнено</string>
+    <string name="mods_off">%1$s: вимкнено</string>
+    <string name="mods_turn_on">Увімкнути</string>
+    <string name="mods_turn_off">Вимкнути</string>
+    <string name="mods_remove">Видалити</string>
+    <string name="mods_working">Працюємо з модом…</string>
+    <string name="mods_done">Готово. Моди почнуть діяти під час запуску гри.</string>
+    <string name="mods_failed">Не вдалося змінити мод.</string>
+    <string name="mods_not_archive">Цей файл не відкривається як мод. Виберіть zip-файл.</string>
+    <string name="mods_needs_loader">Цьому моду потрібен завантажувач модів, наприклад BepInEx. Спершу додайте завантажувач або виберіть файл, де він уже є.</string>
+    <string name="mods_empty">У цьому файлі нічого додавати.</string>
+    <string name="mods_64bit">Це 64-бітна гра. Моди, що змінюють код гри, у ній поки не працюють і можуть її закрити.</string>
 </resources>

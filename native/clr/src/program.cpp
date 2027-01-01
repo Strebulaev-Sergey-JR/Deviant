@@ -35,6 +35,7 @@ void addAllInternals() {
     if constexpr (sys::WINDOWS) addProcessInternals();
     addFileInternals();
     addSystemInternals();
+    addOlderInternals();
     addWrittenInternals();
 }
 
@@ -69,6 +70,7 @@ int runProgram(const char* library, const char* path, int count, char** argument
     addAllInternals();
     openStore();
     start(library);
+    hearOfAssemblies();
     std::string why;
     entryAssembly = loadAssembly(whole.c_str(), &why);
     if (!entryAssembly) fatal("%s cannot be run: %s", path, why.c_str());

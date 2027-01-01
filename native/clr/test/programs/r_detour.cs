@@ -1,0 +1,45 @@
+// A mod loader puts another body in a method's place by writing a jump over its code. A method that
+// only throws is such a place: once it holds another body it returns, and what follows its call has
+// to be there. The jump is written only into the code of 32-bit x86: a mod loader's native detours
+// are for games of that kind, and the engine for ARM64 has no code a jump of x86 could go into.
+// There the other body is called in the ordinary way, to say the same.
+using System;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+static class P {
+    static int sum;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void Place(int n) { throw new NotImplementedException("nothing is here yet " + n); }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void Body(int n) { sum += n; }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void Call(int n) {
+        Place(n);
+        Console.WriteLine("back from the call with {0}", sum);
+    }
+
+    static IntPtr CodeOf(string name) {
+        var method = typeof(P).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static);
+        RuntimeHelpers.PrepareMethod(method.MethodHandle);
+        return method.MethodHandle.GetFunctionPointer();
+    }
+
+    static void Main() {
+        try { Call(1); }
+        catch (NotImplementedException e) { Console.WriteLine(e.Message); }
+        if (IntPtr.Size != 4) {
+            Body(2);
+            Console.WriteLine("back from the call with {0}", sum);
+            return;
+        }
+        IntPtr place = CodeOf("Place"), body = CodeOf("Body");
+        Marshal.WriteByte(place, 0xE9);
+        Marshal.WriteInt32(place, 1, unchecked((int)(body.ToInt64() - place.ToInt64() - 5)));
+        Call(2);
+    }
+}

@@ -22,6 +22,7 @@ enum Unmanaged : u32 {
 };
 
 NativeType number(u32 size, Way way = Way::Same) { return {way, size, size}; }
+constexpr u32 POINTER = sizeof(void*);
 
 bool wideByName(Class* cls) { return (cls->flags & 0x30000) != 0; }  // Unicode, or the system's own
 
@@ -43,23 +44,23 @@ NativeType nativeOf(Image* image, Type* type, Blob spec, bool wide, bool inside)
         if (el == El::Bool) return said == I1 || said == U1 ? number(1, Way::Flag1) : said == VARIANT_BOOL ? number(2, Way::Flag2) : number(4, Way::Flag4);
         if (el == El::Char) return said == I1 || said == U1 || (said == NOTHING && !wide) ? number(1, Way::Narrow) : number(2);
         if (el != El::Struct && el != El::Inst && el != El::TypedRef) { const u32 size = cls->valueSize(); return {Way::Same, size, size}; }
-        if (cls == KNOWN("System.Runtime.InteropServices", "HandleRef")) return {Way::Reference, 8, 8, cls};
+        if (cls == KNOWN("System.Runtime.InteropServices", "HandleRef")) return {Way::Reference, POINTER, POINTER, cls};
         const NativeLayout* const layout = nativeLayoutOf(cls);
-        if (!layout) return {Way::Unsupported, 8, 8, cls};
+        if (!layout) return {Way::Unsupported, POINTER, POINTER, cls};
         return {layout->same ? Way::Same : Way::Struct, layout->size, layout->align, cls};
     }
     if (cls == known.string) {
         switch (said) {
             case BYVALTSTR: { const u32 count = reader.number(); return {wide ? Way::WideFixed : Way::Fixed, count * (wide ? 2 : 1), wide ? 2u : 1u, cls, count}; }
-            case LPSTR: case LPUTF8STR: return {Way::Text, 8, 8, cls};
-            case LPWSTR: return {Way::Wide, 8, 8, cls};
-            case BSTR: case TBSTR: return {Way::Bstr, 8, 8, cls};
-            default: return {wide ? Way::Wide : Way::Text, 8, 8, cls};
+            case LPSTR: case LPUTF8STR: return {Way::Text, POINTER, POINTER, cls};
+            case LPWSTR: return {Way::Wide, POINTER, POINTER, cls};
+            case BSTR: case TBSTR: return {Way::Bstr, POINTER, POINTER, cls};
+            default: return {wide ? Way::Wide : Way::Text, POINTER, POINTER, cls};
         }
     }
-    if (cls == KNOWN("System.Text", "StringBuilder")) return {said == LPWSTR || (said != LPSTR && wide) ? Way::WideBuilder : Way::Builder, 8, 8, cls};
-    if (cls->delegate || cls == known.delegate || cls == known.multicast) return {Way::Function, 8, 8, cls};
-    if (subclassOf(cls, KNOWN("System.Runtime.InteropServices", "SafeHandle"))) return {Way::Safe, 8, 8, cls};
+    if (cls == KNOWN("System.Text", "StringBuilder")) return {said == LPWSTR || (said != LPSTR && wide) ? Way::WideBuilder : Way::Builder, POINTER, POINTER, cls};
+    if (cls->delegate || cls == known.delegate || cls == known.multicast) return {Way::Function, POINTER, POINTER, cls};
+    if (subclassOf(cls, KNOWN("System.Runtime.InteropServices", "SafeHandle"))) return {Way::Safe, POINTER, POINTER, cls};
     if (cls->type.el == El::SzArray) {
         NativeType item;
         {
@@ -70,22 +71,22 @@ NativeType nativeOf(Image* image, Type* type, Blob spec, bool wide, bool inside)
             else if (said == LPARRAY && reader.at < reader.end) inner = u8(reader.number());
             const u8 byte = inner == NOTHING || !inner ? u8(NOTHING) : inner;
             item = nativeOf(image, &cls->element->type, byte == NOTHING ? Blob{nullptr, 0} : Blob{&byte, 1}, wide, true);
-            if (item.way == Way::Unsupported || item.way == Way::Function) return {Way::Unsupported, 8, 8, cls};
+            if (item.way == Way::Unsupported || item.way == Way::Function) return {Way::Unsupported, POINTER, POINTER, cls};
             const Guard guard(typeLock);
             auto* const kept = typeArena.make<NativeType>();
             *kept = item;
             if (said == BYVALARRAY) return {Way::Inline, item.size * count, item.align, cls, count, kept};
-            if (inside) return {Way::Unsupported, 8, 8, cls};
-            return {Way::Items, 8, 8, cls, 0, kept};
+            if (inside) return {Way::Unsupported, POINTER, POINTER, cls};
+            return {Way::Items, POINTER, POINTER, cls, 0, kept};
         }
     }
     if ((cls->flags & flag::LAYOUT_MASK) && !cls->isArray()) {
         const NativeLayout* const layout = nativeLayoutOf(cls);
-        if (!layout) return {Way::Unsupported, 8, 8, cls};
+        if (!layout) return {Way::Unsupported, POINTER, POINTER, cls};
         if (inside) return {Way::Struct, layout->size, layout->align, cls, 1};
-        return {Way::Object, 8, 8, cls};
+        return {Way::Object, POINTER, POINTER, cls};
     }
-    return {Way::Unsupported, 8, 8, cls};
+    return {Way::Unsupported, POINTER, POINTER, cls};
 }
 
 const NativeLayout* nativeLayoutOf(Class* cls) {
@@ -111,11 +112,11 @@ const NativeLayout* nativeLayoutOf(Class* cls) {
             if (type.way == Way::Unsupported) possible = false;
             u32 align = packing ? std::min(packing, type.align) : type.align;
             if (!align) align = 1;
-            const u32 at = byOffset ? start + field.offset - (each->parent && each->parent != known.valueType ? each->parent->size : 16) : u32(alignUp(size, align));
+            const u32 at = byOffset ? start + field.offset - (each->parent && each->parent != known.valueType ? each->parent->size : HEADER) : u32(alignUp(size, align));
             layout->fields.push_back({&field, at, type});
             size = std::max(size, at + type.size);
             layout->align = std::max(layout->align, align);
-            layout->same &= type.way == Way::Same && at == field.offset - 16;
+            layout->same &= type.way == Way::Same && at == field.offset - HEADER;
         }
         size = std::max(size, start + least);
     }
@@ -165,10 +166,10 @@ size_t wideLength(const char16* text) { size_t n = 0; while (text[n]) n++; retur
 void structToNative(Class* cls, u8* to, const u8* from) {
     const NativeLayout& layout = *nativeLayoutOf(cls);
     memset(to, 0, layout.size);
-    for (const NativeField& field : layout.fields) toNative(field.type, to + field.at, from + field.field->offset - 16);
+    for (const NativeField& field : layout.fields) toNative(field.type, to + field.at, from + field.field->offset - HEADER);
 }
 void structToManaged(Class* cls, u8* to, const u8* from) {
-    for (const NativeField& field : nativeLayoutOf(cls)->fields) toManaged(field.type, to + field.field->offset - 16, from + field.at);
+    for (const NativeField& field : nativeLayoutOf(cls)->fields) toManaged(field.type, to + field.field->offset - HEADER, from + field.at);
 }
 
 } // namespace
@@ -255,7 +256,7 @@ void toNative(const NativeType& type, void* to, const void* from) {
             write(to, get<void*>(object, CLR_FIELD(KNOWN("System.Runtime.InteropServices", "SafeHandle"), "handle")));
             return;
         }
-        case Way::Reference: write(to, read<void*>(static_cast<const u8*>(from) + CLR_FIELD(KNOWN("System.Runtime.InteropServices", "HandleRef"), "_handle")->offset - 16)); return;
+        case Way::Reference: write(to, read<void*>(static_cast<const u8*>(from) + CLR_EITHER(KNOWN("System.Runtime.InteropServices", "HandleRef"), "_handle", "m_handle")->offset - HEADER)); return;
         case Way::Fixed: {
             memset(to, 0, type.size);
             const std::string had = text(static_cast<String*>(object));
@@ -373,7 +374,7 @@ const Outside* outsideOf(Method* method) {
     if (method->isPInvoke()) {
         const u32 row = image->find(IMPL_MAP, column::MAP_MEMBER, encode(Coded::MemberForwarded, from->token));
         const u32 flags = row ? image->get(IMPL_MAP, row, column::MAP_FLAGS) : 0;
-        all->wide = (flags & 6) == 4 || ((flags & 6) == 6 && sys::foreignCall());
+        all->wide = (flags & 6) == 4 || ((flags & 6) == 6 && (CLR_X86 || sys::foreignCall()));
         all->keepsError = flags & 0x40;
         all->plainResult = from->impl & 0x80;
     }
@@ -472,6 +473,15 @@ void* resolveNative(Method* method) {
         if (wide) found = find((name + "W").c_str());
         if (!found) found = find(name.c_str());
         if (!found && !wide) found = find((name + "A").c_str());
+#if CLR_X86
+        // A stdcall function may be named with the bytes of its arguments, which nothing here tells.
+        for (u32 bytes = 0; !found && bytes <= 64; bytes += 4) {
+            const std::string end = "@" + std::to_string(bytes);
+            if (wide) found = find(("_" + name + "W" + end).c_str());
+            if (!found) found = find(("_" + name + end).c_str());
+            if (!found && !wide) found = find(("_" + name + "A" + end).c_str());
+        }
+#endif
     }
     if (!found) failLibrary("EntryPointNotFoundException", name + " in " + library);
     return method->native = found;
@@ -506,6 +516,7 @@ static Sig* newSig(Type* ret, const std::vector<Type*>& params) {
     return sig;
 }
 
+#if !CLR_X86
 // Where Windows wants the arguments of its own calling convention, in the registers that stand for its.
 static Shape foreignShape(const Sig* sig) {
     Shape shape;
@@ -537,6 +548,7 @@ static Shape foreignShape(const Sig* sig) {
     shape.stack = u32(alignUp(std::max(at, 4u) * 8, 16));
     return shape;
 }
+#endif
 
 // The arguments of the method itself, each time as a copy of its own.
 static Value argument(Importer& to, const Importer::Level& own, size_t n) {
@@ -548,26 +560,35 @@ static Value argument(Importer& to, const Importer::Level& own, size_t n) {
 void Importer::callOutside(Sig* sig, std::vector<Value>& arguments, Ins* target) {
     // Code out there keeps no chain of frames, so where it was called from is written down. Only this
     // thread reads that, or one that has stopped it, so nothing has to be waited for.
+#if CLR_X86
+    Ins* const thread = helper(help::currentThread, K_PTR, {});
+#else
     static Place place{Place::Integer, THREAD_REGISTER, M::I64, 0, 0};
     Block* const first = c.blocks[0];
     Ins* const thread = c.make(Op::Param, K::I64);
     thread->ref = &place;
     if (first->first) c.insertBefore(first->first, thread); else c.append(first, thread);
+#endif
     Slot* const crossing = c.newSlot(sizeof(Crossing), 8);
     crossing->exposed = true;
+    // A slot of no size at 0 stands for the frame itself (register 29, ebp).
     Slot* const frame = c.newSlot(0, 8);
     frame->exposed = true;
     frame->offset = 0;
     static const char alias = 0;
-    Ins* const before = load(M::I64, thread, offsetof(Thread, out), &alias, 0);
-    store(M::I64, slotAddress(crossing), offsetof(Crossing, before), before, nullptr, 0);
-    store(M::I64, slotAddress(crossing), offsetof(Crossing, frame), slotAddress(frame), nullptr, 0);
-    store(M::I64, thread, offsetof(Thread, out), slotAddress(crossing), &alias, 0);
+    Ins* const before = load(M_PTR, thread, offsetof(Thread, out), &alias, 0);
+    store(M_PTR, slotAddress(crossing), offsetof(Crossing, before), before, nullptr, 0);
+    store(M_PTR, slotAddress(crossing), offsetof(Crossing, frame), slotAddress(frame), nullptr, 0);
+    store(M_PTR, thread, offsetof(Thread, out), slotAddress(crossing), &alias, 0);
     CallInfo* const info = c.newCall();
     info->managed = false;
     info->how = sys::foreignCall() ? CallInfo::Foreign : CallInfo::Pointer;
+#if CLR_X86
+    emitCall(info, shapeOf(sig, nullptr), sig->ret, arguments, target);
+#else
     emitCall(info, sys::foreignCall() ? foreignShape(sig) : shapeOf(sig, nullptr), sig->ret, arguments, target);
-    store(M::I64, thread, offsetof(Thread, out), before, &alias, 0);
+#endif
+    store(M_PTR, thread, offsetof(Thread, out), before, &alias, 0);
 }
 
 namespace {
@@ -658,21 +679,21 @@ void Importer::importNative(const Outside& outside, Sig* sig, std::vector<Value>
         }
         if (!passing.byref && way == Way::Reference) {
             types.push_back(whole);
-            given.push_back({load(M::I64, addressOf(value), CLR_FIELD(passing.type.cls, "_handle")->offset - 16, nullptr, 0), whole});
+            given.push_back({load(M_PTR, addressOf(value), CLR_EITHER(passing.type.cls, "_handle", "m_handle")->offset - HEADER, nullptr, 0), whole});
             continue;
         }
         // A text is told where it lies: it has an end of its own.
         if (!passing.byref && way == Way::Wide) {
             Slot* const slot = c.newSlot(8, 8);
-            store(M::I64, slotAddress(slot), 0, number(K::I64, 0), nullptr, 0);
+            store(M_PTR, slotAddress(slot), 0, number(K_PTR, 0), nullptr, 0);
             Block *const some = fresh(), *const on = fresh();
-            branch(Cond::Eq, value.ins, number(K::I64, 0), on, some);
+            branch(Cond::Eq, value.ins, number(K_PTR, 0), on, some);
             now = some;
-            store(M::I64, slotAddress(slot), 0, offset(value.ins, STRING_CHARS), nullptr, 0);
+            store(M_PTR, slotAddress(slot), 0, offset(value.ins, STRING_CHARS), nullptr, 0);
             jump(on);
             now = on;
             types.push_back(whole);
-            given.push_back({load(M::I64, slotAddress(slot), 0, nullptr, 0), whole});
+            given.push_back({load(M_PTR, slotAddress(slot), 0, nullptr, 0), whole});
             continue;
         }
         Slot* const native = c.newSlot(u32(alignUp(std::max(passing.type.size, 8u), 8)), 16);
@@ -690,13 +711,14 @@ void Importer::importNative(const Outside& outside, Sig* sig, std::vector<Value>
         helper(give, K::I64, {symbol(SymKind::Raw, const_cast<Passing*>(&passing)), managed, slotAddress(native)});
         after.push_back({&passing, managed, native});
         const u32 size = passing.type.size;
-        if (passing.byref || (way == Way::Struct && size > (sys::foreignCall() ? 8u : 16u))) {
+        // cdecl and stdcall have a struct on the stack as it is, however large.
+        if (passing.byref || (!CLR_X86 && way == Way::Struct && size > (sys::foreignCall() ? 8u : 16u))) {
             types.push_back(whole);
             given.push_back({slotAddress(native), whole});
         } else {
-            for (u32 at = 0; at < size; at += 8) {
+            for (u32 at = 0; at < size; at += sizeof(void*)) {
                 types.push_back(whole);
-                given.push_back({load(M::I64, slotAddress(native), at, nullptr, 0), whole});
+                given.push_back({load(M_PTR, slotAddress(native), at, nullptr, 0), whole});
             }
         }
     }
@@ -724,20 +746,20 @@ void Importer::importNative(const Outside& outside, Sig* sig, std::vector<Value>
     if (gives || !outside.plainResult) result = pop();
     if (!outside.plainResult) {
         helper(checkResult, K::None, {result.ins});
-        if (gives) result = way == Way::Same ? loadValue(sig->ret, slotAddress(answer), 0, nullptr, 0) : Value{load(M::I64, slotAddress(answer), 0, nullptr, 0), whole};
+        if (gives) result = way == Way::Same ? loadValue(sig->ret, slotAddress(answer), 0, nullptr, 0) : Value{load(M_PTR, slotAddress(answer), 0, nullptr, 0), whole};
     }
     Slot* kept = nullptr;
     if (gives && way >= Way::Text) {
-        result = {helper(takeResult, K::I64, {symbol(SymKind::Raw, const_cast<Passing*>(&outside.result)), result.ins}), sig->ret};
+        result = {helper(takeResult, K_PTR, {symbol(SymKind::Raw, const_cast<Passing*>(&outside.result)), result.ins}), sig->ret};
         kept = c.newSlot(8, 8);
         kept->exposed = true;
-        store(M::I64, slotAddress(kept), 0, result.ins, nullptr, 0);
+        store(M_PTR, slotAddress(kept), 0, result.ins, nullptr, 0);
     }
     for (const After& one : after) helper(take, K::None, {symbol(SymKind::Raw, const_cast<Passing*>(one.passing)), one.managed, slotAddress(one.native)});
     if (!gives) return;
     if (way == Way::Flag4 || way == Way::Flag2 || way == Way::Flag1) result = {compare(Cond::Ne, asKind(result.ins, K::I32), number(K::I32, 0)), sig->ret};
     else if (way == Way::Narrow) result = {result.ins, sig->ret};
-    else if (kept) result = {load(M::I64, slotAddress(kept), 0, nullptr, 0), sig->ret};
+    else if (kept) result = {load(M_PTR, slotAddress(kept), 0, nullptr, 0), sig->ret};
     push(result);
 }
 
@@ -753,11 +775,11 @@ bool Importer::importMade(Level& own) {
     if (method->special == Special::Synthetic) {
         (*static_cast<Maker*>(method->extra))(*this, own);
     } else if (method->isPInvoke()) {
-        Ins* target = load(M::I64, symbol(SymKind::MethodPtr, method), offsetof(Method, native), nullptr, 0);
+        Ins* target = load(M_PTR, symbol(SymKind::MethodPtr, method), offsetof(Method, native), nullptr, 0);
         Slot* const slot = c.newSlot(8, 8);
-        store(M::I64, slotAddress(slot), 0, target, nullptr, 0);
-        rarely(Cond::Eq, target, number(K::I64, 0), [&] { store(M::I64, slotAddress(slot), 0, helper(resolveNative, K::I64, {symbol(SymKind::MethodPtr, method)}), nullptr, 0); });
-        target = load(M::I64, slotAddress(slot), 0, nullptr, 0);
+        store(M_PTR, slotAddress(slot), 0, target, nullptr, 0);
+        rarely(Cond::Eq, target, number(K_PTR, 0), [&] { store(M_PTR, slotAddress(slot), 0, helper(resolveNative, K_PTR, {symbol(SymKind::MethodPtr, method)}), nullptr, 0); });
+        target = load(M_PTR, slotAddress(slot), 0, nullptr, 0);
         std::vector<Value> arguments = rest(0);
         importNative(*outsideOf(method), sig, arguments, target);
     } else if (method->isInternal()) {
@@ -771,13 +793,17 @@ bool Importer::importMade(Level& own) {
             for (const Argument& one : own.arguments) types.push_back(one.type);
             // The player names its functions when the game starts, some of them later than others.
             Slot* const slot = c.newSlot(8, 8);
-            Ins* const target = load(M::I64, symbol(SymKind::MethodPtr, method), offsetof(Method, internal), nullptr, 0);
-            store(M::I64, slotAddress(slot), 0, target, nullptr, 0);
-            rarely(Cond::Eq, target, number(K::I64, 0), [&] { store(M::I64, slotAddress(slot), 0, helper(resolveInternal, K::I64, {symbol(SymKind::MethodPtr, method)}), nullptr, 0); });
-            callOutside(newSig(sig->ret, types), arguments, load(M::I64, slotAddress(slot), 0, nullptr, 0));
+            Ins* const target = load(M_PTR, symbol(SymKind::MethodPtr, method), offsetof(Method, internal), nullptr, 0);
+            store(M_PTR, slotAddress(slot), 0, target, nullptr, 0);
+            rarely(Cond::Eq, target, number(K_PTR, 0), [&] { store(M_PTR, slotAddress(slot), 0, helper(resolveInternal, K_PTR, {symbol(SymKind::MethodPtr, method)}), nullptr, 0); });
+            callOutside(newSig(sig->ret, types), arguments, load(M_PTR, slotAddress(slot), 0, nullptr, 0));
         } else {
             call(method, arguments, false);
         }
+    } else if (method->special == Special::DelegateCtor) {
+        // Asked through reflection: the object is there already.
+        std::vector<Value> arguments = rest(0);
+        helper(help::bindDelegate, K::None, {arguments[0].ins, arguments[1].ins, arguments[2].ins});
     } else if (method->special == Special::DelegateBegin || method->special == Special::DelegateEnd) {
         importAsync(own);
     } else if (method->cls->isArray()) {
@@ -828,7 +854,7 @@ Method* openCall(Class* cls, bool virtually) {
         std::vector<Value> arguments;
         for (size_t n = 1; n < own.arguments.size(); n++) arguments.push_back(argument(to, own, n));
         Ins* const self = own.arguments[0].value.ins;
-        Ins* const target = virtually ? to.helper(help::virtualEntry, K::I64, {arguments[0].ins, to.load(M::I64, self, parts().method, nullptr, 0)}) : to.load(M::I64, self, parts().pointer, nullptr, 0);
+        Ins* const target = virtually ? to.helper(help::virtualEntry, K_PTR, {arguments[0].ins, to.load(M_PTR, self, parts().method, nullptr, 0)}) : to.load(M_PTR, self, parts().pointer, nullptr, 0);
         pointerCall(to, newSig(sig->ret, {sig->params.begin(), sig->params.end()}), nullptr, arguments, target, nullptr);
     });
 }
@@ -843,19 +869,19 @@ Method* callAll(Class* cls) {
         if (gives) to.zero(to.slotAddress(result), sig->ret);
         Slot* const at = c.newSlot(4, 4);
         to.store(M::I32, to.slotAddress(at), 0, to.number(K::I32, 0), nullptr, 0);
-        Ins* const list = to.load(M::I64, own.arguments[0].value.ins, parts().all, nullptr, 0);
+        Ins* const list = to.load(M_PTR, own.arguments[0].value.ins, parts().all, nullptr, 0);
         list->flags |= NOT_NULL;
         Ins* const count = to.load(M::I32, list, ARRAY_LENGTH, &aliasLength, 0);
         Block *const again = to.fresh(), *const end = to.fresh();
         to.jump(again);
         to.now = again;
         Ins* const index = to.load(M::I32, to.slotAddress(at), 0, nullptr, 0);
-        Ins* const item = to.emit(Op::Add, K::I64, list, to.emit(Op::Shl, K::I64, to.emit(Op::Sext32, K::I64, index), to.number(K::I64, 3)));
-        Ins* const one = to.load(M::I64, item, ARRAY_DATA, &aliasReferences, 0);
+        Ins* const item = to.emit(Op::Add, K_PTR, list, to.emit(Op::Shl, K_PTR, to.asKind(index, K_PTR), to.number(K_PTR, __builtin_ctz(sizeof(void*)))));
+        Ins* const one = to.load(M_PTR, item, ARRAY_DATA, &aliasReferences, 0);
         one->flags |= NOT_NULL;
         std::vector<Value> arguments{{one, &cls->type}};
         for (size_t n = 1; n < own.arguments.size(); n++) arguments.push_back(argument(to, own, n));
-        pointerCall(to, sig, cls, arguments, to.load(M::I64, one, parts().impl, nullptr, 0), invoke);
+        pointerCall(to, sig, cls, arguments, to.load(M_PTR, one, parts().impl, nullptr, 0), invoke);
         if (gives) to.storeValue(sig->ret, to.slotAddress(result), 0, to.pop(), nullptr, 0);
         Ins* const next = to.emit(Op::Add, K::I32, to.load(M::I32, to.slotAddress(at), 0, nullptr, 0), to.number(K::I32, 1));
         to.store(M::I32, to.slotAddress(at), 0, next, nullptr, 0);
@@ -870,7 +896,7 @@ Method* callFunction(Class* cls) {
     return synthetic("Invoke", cls, invoke->signature(), [invoke](Importer& to, Importer::Level& own) {
         std::vector<Value> arguments;
         for (size_t n = 1; n < own.arguments.size(); n++) arguments.push_back(argument(to, own, n));
-        to.importNative(*outsideOf(invoke), invoke->signature(), arguments, to.load(M::I64, own.arguments[0].value.ins, parts().extra, nullptr, 0));
+        to.importNative(*outsideOf(invoke), invoke->signature(), arguments, to.load(M_PTR, own.arguments[0].value.ins, parts().extra, nullptr, 0));
     });
 }
 
@@ -930,6 +956,11 @@ Object* makeDelegateFrom(Class* cls, Object* target, void* entry) {
     setDelegate(delegate, target, method);
     return delegate;
 }
+void bindDelegate(Object* delegate, Object* target, void* entry) {
+    Method* const method = methodAt(entry);
+    if (!method) clr::raise("ArgumentException", "The address is not that of a method.");
+    setDelegate(delegate, target, method);
+}
 }
 
 Object* delegateFor(void* function, Class* cls) {
@@ -949,19 +980,128 @@ Object* delegateFor(void* function, Class* cls) {
 
 namespace {
 
+#if CLR_X86
+struct Callback { Object* delegate; Method* invoke; const Outside* outside; bool pops; };
+#else
 struct Callback { Object* delegate; Method* invoke; const Outside* outside; Shape shape, foreign; };
+#endif
+
+// What both processors do with a call from outside: the arguments lie in one array, where the collector
+// finds what they point to.
+struct Arriving {
+    std::vector<u32> places;
+    Array* room;
+    void** arguments;
+    explicit Arriving(const Sig* sig) {
+        const size_t count = sig->params.count;
+        u32 size = 0;
+        for (Type* const type : sig->params) { places.push_back(size); size += u32(alignUp(type->byref ? 8 : sizeOf(type), 16)); }
+        room = newArray(known.object, size / sizeof(void*) + count + 1);
+        arguments = room->items<void*>() + size / sizeof(void*);
+    }
+    // `from` is where the value of the other side lies.
+    void take(const Passing& passing, Type* type, size_t n, const void* from) {
+        u8* const to = room->data + places[n];
+        if (passing.byref) {
+            // Told by its address; only what looks different on this side is copied.
+            void* const address = read<void*>(from);
+            if (passing.type.way == Way::Same || !address) { arguments[n] = address; return; }
+            if (passing.in) toManaged(passing.type, to, address);
+            arguments[n] = to;
+            return;
+        }
+        toManaged(passing.type, to, from);
+        const bool direct = !type->cls->valueType;
+        arguments[n] = direct ? read<void*>(to) : to;
+    }
+};
+
+#if CLR_X86
+
+void onCallback(const void* about, const u32* stack, CallbackResult* out) {
+    const Callback* const callback = static_cast<const Callback*>(about);
+    if (!self()) attach();
+    Sig* const sig = callback->invoke->signature();
+    const size_t count = sig->params.count;
+    const NativeType& type = callback->outside->result.type;
+    const bool gives = sig->ret->el != El::Void || sig->ret->byref;
+    // A large struct is written where the hidden first argument points.
+    const bool hidden = gives && !isPlain(sig->ret) && type.size != 1 && type.size != 2 && type.size != 4 && type.size != 8;
+    Arriving in(sig);
+    u32 at = hidden ? 1 : 0;
+    std::vector<u32> where;
+    for (size_t n = 0; n < count; n++) {
+        const Passing& passing = callback->outside->arguments[n];
+        where.push_back(at);
+        in.take(passing, sig->params[n], n, stack + at);
+        at += passing.byref ? 1 : u32(alignUp(passing.type.size, 4) / 4);
+    }
+    *out = {};
+    out->pop = callback->pops ? at * 4 : 0;
+    Object* thrown = nullptr;
+    Object* const result = invoke(callback->invoke, callback->delegate, in.arguments, &thrown);
+    if (thrown) raiseOn(thrown);
+    for (size_t n = 0; n < count; n++) {
+        const Passing& passing = callback->outside->arguments[n];
+        if (!passing.byref || !passing.out || passing.type.way == Way::Same) continue;
+        void* const address = read<void*>(stack + where[n]);
+        if (address) toNative(passing.type, address, in.arguments[n]);
+    }
+    if (!gives) return;
+    if (hidden) {
+        void* const to = read<void*>(stack);
+        if (result) toNative(type, to, result->value());
+        out->whole[0] = stack[0];
+        return;
+    }
+    u64 value = 0;
+    if (!sig->ret->cls->valueType) toNative(type, &value, &result);
+    else if (result) toNative(type, &value, result->value());
+    // A small number is given back whole.
+    if (type.way == Way::Same && sig->ret->cls->valueType) {
+        const El el = sig->ret->cls->storage();
+        if (el == El::I1) value = u64(i64(i8(value)));
+        if (el == El::I2) value = u64(i64(i16(value)));
+    }
+    memcpy(out->whole, &value, 8);
+    const M mem = isPlain(sig->ret) ? memoryOf(sig->ret) : M::I32;
+    if (mem == M::F32) { out->realBytes = 4; out->real = read<float>(&value); }
+    if (mem == M::F64) { out->realBytes = 8; out->real = read<double>(&value); }
+}
+
+// Whether the function takes its arguments off the stack: stdcall, which is what Windows takes a
+// delegate for unless it says cdecl.
+bool popsArguments(Class* cls) {
+    if (cls->definition) cls = cls->definition;
+    Image* const image = cls->image;
+    u32 first, last;
+    attributesOf(image, cls->token, first, last);
+    for (u32 row = first; row < last; row++) {
+        const u32 ctor = decode(Coded::CustomAttributeType, image->get(CUSTOM_ATTRIBUTE, row, column::ATTRIBUTE_TYPE));
+        const char* name = nullptr;
+        if (ctor >> 24 == MEMBER_REF) {
+            const u32 parent = decode(Coded::MemberRefParent, image->get(MEMBER_REF, ctor & 0xFFFFFF, column::MEMBER_CLASS));
+            if (parent >> 24 == TYPE_REF) name = image->text(TYPE_REF, parent & 0xFFFFFF, column::TYPE_REF_NAME);
+        } else if (ctor >> 24 == METHOD_DEF) {
+            if (const Method* const made = methodFromToken(image, ctor, {})) name = made->cls->name;
+        }
+        if (!name || !same(name, "UnmanagedFunctionPointerAttribute")) continue;
+        // A mark of two bytes, then CallingConvention, where 2 is Cdecl.
+        const Blob value = image->blob(CUSTOM_ATTRIBUTE, row, column::ATTRIBUTE_VALUE);
+        return value.size < 6 || read<i32>(value.data + 2) != 2;
+    }
+    return true;
+}
+
+#else
 
 // The registers as they came in, and what is to be given back.
 u64 enterCallback(const Callback* callback, const Shape& shape, u64* whole, double* real, const u8* stack) {
     Thread* const thread = self() ? self() : attach();
     Sig* const sig = callback->invoke->signature();
     const size_t count = sig->params.count;
-    // Everything lies in one array, where the collector finds what it points to.
-    u32 size = 0;
-    std::vector<u32> places;
-    for (Type* const type : sig->params) { places.push_back(size); size += u32(alignUp(type->byref ? 8 : sizeOf(type), 16)); }
-    Array* const room = newArray(known.object, size / 8 + count + 1);
-    void** const arguments = room->items<void*>() + size / 8;
+    Arriving in(sig);
+    void** const arguments = in.arguments;
     for (size_t n = 0; n < count; n++) {
         const Passing& passing = callback->outside->arguments[n];
         const Passed& passed = shape.arguments[n];
@@ -973,19 +1113,7 @@ u64 enterCallback(const Callback* callback, const Shape& shape, u64* whole, doub
             memcpy(reinterpret_cast<u8*>(raw) + part.from, at, passed.how == Passed::Parts ? memorySize(part.mem) : 8);
         }
         if (passed.how == Passed::Address) from = read<const void*>(raw);
-        u8* const to = room->data + places[n];
-        Type* const type = sig->params[n];
-        if (passing.byref) {
-            // Told by its address; only what looks different on this side is copied.
-            void* const address = read<void*>(from);
-            if (passing.type.way == Way::Same || !address) { arguments[n] = address; continue; }
-            if (passing.in) toManaged(passing.type, to, address);
-            arguments[n] = to;
-            continue;
-        }
-        toManaged(passing.type, to, from);
-        const bool direct = !type->cls->valueType;
-        arguments[n] = direct ? read<void*>(to) : to;
+        in.take(passing, sig->params[n], n, from);
     }
     Object* thrown = nullptr;
     Object* const result = invoke(callback->invoke, callback->delegate, arguments, &thrown);
@@ -1030,6 +1158,8 @@ u64 onForeignCallback(const Callback* callback, u64* whole, double* real, const 
     return enterCallback(callback, callback->foreign, whole, real, stack);
 }
 
+#endif
+
 } // namespace
 
 void* functionFor(Object* delegate) {
@@ -1039,6 +1169,8 @@ void* functionFor(Object* delegate) {
     if (found != functions.end()) return found->second;
     Method* const invoke = invokeOf(delegate->cls());
     const Outside* const outside = outsideOf(invoke);
+    for (const Passing& passing : outside->arguments) if (passing.type.way == Way::Unsupported) help::raiseRefused(kept("Cannot marshal " + nameOf(passing.type.cls)));
+#if !CLR_X86
     // Its arguments as the other side gives them.
     const Sig* const sig = invoke->signature();
     std::vector<Type*> types;
@@ -1056,9 +1188,15 @@ void* functionFor(Object* delegate) {
     };
     for (u32 n = 0; n < sig->params.count; n++) types.push_back(outer(outside->arguments[n], sig->params[n]));
     Sig* const other = newSig(sig->ret->el == El::Void && !sig->ret->byref ? sig->ret : outer(outside->result, sig->ret), types);
-    auto* const callback = new Callback{permanent(delegate), invoke, outside, shapeOf(other, nullptr), foreignShape(other)};
+#endif
     // Whoever has the address may call it at any time from now on.
+#if CLR_X86
+    auto* const callback = new Callback{permanent(delegate), invoke, outside, popsArguments(delegate->cls())};
+    void* const function = callbackPiece(callback, reinterpret_cast<void*>(static_cast<CallbackHandler>(&onCallback)), nullptr);
+#else
+    auto* const callback = new Callback{permanent(delegate), invoke, outside, shapeOf(other, nullptr), foreignShape(other)};
     void* const function = callbackPiece(callback, reinterpret_cast<void*>(&onCallback), reinterpret_cast<void*>(&onForeignCallback));
+#endif
     functions[delegate] = function;
     return function;
 }
@@ -1150,7 +1288,7 @@ void Importer::importAsync(Level& own) {
     const u32 count = sig->params.count;
     Class* const objects = arrayOf(known.object);
     needTable(objects);
-    Ins* const array = helper(help::makeArray, K::I64, {symbol(SymKind::ClassPtr, objects), number(K::I64, count)});
+    Ins* const array = helper(help::makeArray, K_PTR, {symbol(SymKind::ClassPtr, objects), number(K::I64, count)});
     array->flags |= NOT_NULL;
     for (u32 n = 0; n < count; n++) {
         Type* const type = sig->params[n];
@@ -1159,17 +1297,17 @@ void Importer::importAsync(Level& own) {
             if (method->special == Special::DelegateEnd) continue;
             value = loadValue(&type->cls->type, value.ins, 0, nullptr, MAY_BE_NULL);
         }
-        Ins* const object = type->cls->valueType ? helper(box, K::I64, {symbol(SymKind::ClassPtr, type->cls), addressOf(value)}) : value.ins;
-        storeValue(&known.object->type, array, ARRAY_DATA + n * 8, {object, &known.object->type}, nullptr, 0);
+        Ins* const object = type->cls->valueType ? helper(box, K_PTR, {symbol(SymKind::ClassPtr, type->cls), addressOf(value)}) : value.ins;
+        storeValue(&known.object->type, array, ARRAY_DATA + n * sizeof(void*), {object, &known.object->type}, nullptr, 0);
     }
     Ins* const self = own.arguments[0].value.ins;
-    if (method->special == Special::DelegateBegin) return push(helper(beginCall, K::I64, {self, array}), sig->ret);
-    Ins* const result = helper(endCall, K::I64, {self, array});
+    if (method->special == Special::DelegateBegin) return push(helper(beginCall, K_PTR, {self, array}), sig->ret);
+    Ins* const result = helper(endCall, K_PTR, {self, array});
     u32 at = 0;
     for (u32 n = 0; n < count; n++) {
         Type* const type = sig->params[n];
         if (!type->byref) continue;
-        Ins* const object = load(M::I64, array, ARRAY_DATA + at++ * 8, nullptr, 0);
+        Ins* const object = load(M_PTR, array, ARRAY_DATA + at++ * sizeof(void*), nullptr, 0);
         if (type->cls->valueType) helper(unboxInto, K::None, {own.arguments[n + 1].value.ins, object, symbol(SymKind::ClassPtr, type->cls)});
         else storeValue(&type->cls->type, own.arguments[n + 1].value.ins, 0, {object, &type->cls->type}, nullptr, MAY_BE_NULL);
     }

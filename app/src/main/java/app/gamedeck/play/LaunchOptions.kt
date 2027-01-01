@@ -94,6 +94,12 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             shown = { settings.controls != Controls.HIDDEN },
         ) { editControls() }
 
+        // In the open, for a game with others does not work without it.
+        rows.toggle(
+            R.drawable.ic_window, R.string.option_full_steam, R.string.option_full_steam_note, { settings.fullSteam },
+            { appId > 0 && settings.steam },
+        ) { save(settings.copy(fullSteam = it)) }
+
         rows.group()
         var fold: View? = null
         fold = rows.action(R.drawable.ic_tune, R.string.advanced, R.string.advanced_note) {

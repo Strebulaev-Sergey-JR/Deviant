@@ -1,5 +1,6 @@
 package app.gamedeck.play
 
+import app.gamedeck.Mods
 import app.gamedeck.local.ImportJob
 import app.gamedeck.local.ImportService
 import app.gamedeck.local.ImportTransfer
@@ -310,7 +311,9 @@ class GameActivity : Activity(), Desktop.Events {
             if (signsIn) {
                 reached(Stage.SIGN_IN)
                 say(getString(R.string.signing_in_steam))
-                light = LightSteam.begin(applicationContext, appId)
+                // A mod may ask Steam for what the game itself never does, such as playing with others,
+                // which only Valve's client can answer: also where there is little memory.
+                if (!settings.fullSteam && Mods.overrides(this, appId) == null) light = LightSteam.begin(applicationContext, appId)
             }
             // Where the light Steam will not do, Valve's client is one stage more.
             stages = stagesWith(opensSteam || besideSteam)
@@ -319,7 +322,7 @@ class GameActivity : Activity(), Desktop.Events {
             // Perhaps this is all being made ready already, while the game downloads.
             fun windows(more: Map<String, String>) = Wine(
                 this,
-                variables() + more,
+                withLoader(variables() + more),
                 store = if (besideSteam || intent.getBooleanExtra(EXTRA_STEAM, false)) Wine.STEAM else appId.toString(),
                 saving = settings.saveMemory,
             )
@@ -329,6 +332,15 @@ class GameActivity : Activity(), Desktop.Events {
                 // Whatever an earlier game left running would hold on to the old desktop.
                 wine.stop()
                 if (!installing) Installation.seal(this)
+                // An update of the game may have put its own files where a mod's were.
+                if (!installing && appId != 0) {
+                    try {
+                        Mods.apply(this, appId)
+                    } catch (e: IOException) {
+                        Log.w(TAG, "the mods of $appId could not all be put in place", e)
+                    }
+                    loader = Mods.overrides(this, appId)
+                }
                 Savings.tidy(this)
                 // The trial of the hosted library, where it is asked for and can be.
                 val why = if (trialHost) SteamHost.whyNot(this, wine) else null
@@ -371,6 +383,14 @@ class GameActivity : Activity(), Desktop.Events {
 
     /** What [CSharp] has for this start, or null for a game without C#. */
     private var engine: CSharp.Launch? = null
+
+    /** A mod loader beside the game's program is let in, for this game. */
+    private fun withLoader(variables: Map<String, String>): Map<String, String> {
+        val loader = loader ?: return variables
+        return variables + ("WINEDLLOVERRIDES" to "${variables["WINEDLLOVERRIDES"] ?: Wine.OVERRIDES};$loader")
+    }
+
+    private var loader: String? = null
 
     private val debuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 

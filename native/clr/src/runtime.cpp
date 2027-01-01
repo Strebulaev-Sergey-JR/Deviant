@@ -26,8 +26,8 @@ VTable* tableOf(Class* cls) {
     if (VTable* const table = cls->table.load(std::memory_order_acquire)) return table;
     if (!needTable(cls) || !needLayout(cls)) return nullptr;
     const size_t count = cls->slots.count;
-    u8* const start = static_cast<u8*>(takeNear(INTERFACE_SLOTS * 8 + sizeof(VTable) + count * 8, 16));
-    auto* const table = reinterpret_cast<VTable*>(start + INTERFACE_SLOTS * 8);
+    u8* const start = static_cast<u8*>(takeNear(INTERFACE_SLOTS * sizeof(void*) + sizeof(VTable) + count * sizeof(void*), 16));
+    auto* const table = reinterpret_cast<VTable*>(start + INTERFACE_SLOTS * sizeof(void*));
     table->cls = cls;
     table->size = cls->isArray() || cls == known.string ? 0 : u32(alignUp(cls->size, 16));
     table->element = cls->element;
@@ -99,7 +99,7 @@ Object* box(Class* cls, const void* value) {
         const Field *there = nullptr, *held = nullptr;
         for (const Field& field : cls->fields) if (!field.isStatic()) (same(field.name, "value") ? held : there) = &field;
         const u8* const at = static_cast<const u8*>(value);
-        return at[there->offset - 16] ? box(cls->arguments[0]->cls, at + held->offset - 16) : nullptr;
+        return at[there->offset - HEADER] ? box(cls->arguments[0]->cls, at + held->offset - HEADER) : nullptr;
     }
     Object* const object = newObject(cls);
     copyValue(object->value(), value, cls);
@@ -193,6 +193,8 @@ Field* fieldOf(Class* cls, const char* name) {
     if (!field || !needLayout(field->parent)) fatal("the class library has no %s.%s", nameOf(cls).c_str(), name);
     return field;
 }
+// Class libraries of different years name the same field in two ways.
+Field* eitherField(Class* cls, const char* name, const char* older) { return fieldOf(cls, findField(cls, name) ? name : older); }
 Method* constructorOf(Class* cls, std::initializer_list<Class*> parameters) {
     if (!needMethods(cls)) return nullptr;
     for (Method* const method : cls->methods) {
@@ -277,9 +279,16 @@ Object* invoke(Method* method, void* self, void** arguments, Object** thrown) {
     if (!sig->params.count && sig->ret->el == El::Void && !sig->ret->byref) {
         // What a player calls the most, for each object in each frame.
         Entering entering;
+#if CLR_X86
+        const u32 object = u32(uintptr_t(self));
+        entering.stack = &object;
+        entering.stackWords = sig->hasThis ? 1 : 0;
+        entering.realBytes = 0;
+#else
         entering.whole[0] = u64(uintptr_t(self));
         entering.stack = nullptr;
         entering.stackWords = 0;
+#endif
         Object* const exception = enter(method, entering, attach());
         if (!exception) return nullptr;
         if (!thrown) raiseOn(exception);
@@ -287,6 +296,24 @@ Object* invoke(Method* method, void* self, void** arguments, Object** thrown) {
         return nullptr;
     }
     const Shape& shape = *shapeOf(method);
+#if CLR_X86
+    Entering entering{};
+    u32 small[32] = {};
+    std::vector<u32> large;
+    const u32 words = shape.stack / 4;
+    if (words > 32) large.resize(words);
+    u32* const stack = words > 32 ? large.data() : small;
+    const auto give = [&](const Passed& passed, const void* value) {
+        const Place& part = passed.parts[0];
+        u32 bits[2] = {};
+        u8* const to = reinterpret_cast<u8*>(stack) + part.offset;
+        if (passed.how == Passed::Inline) { memcpy(to, value, part.size); return; }
+        memcpy(bits, value, memorySize(part.mem));
+        if (part.mem == M::I8) bits[0] = u32(i32(i8(bits[0])));
+        else if (part.mem == M::I16) bits[0] = u32(i32(i16(bits[0])));
+        memcpy(to, bits, memorySize(part.mem) > 4 ? 8 : 4);
+    };
+#else
     Entering entering{};
     u64 small[16] = {};
     std::vector<u64> large;
@@ -313,6 +340,7 @@ Object* invoke(Method* method, void* self, void** arguments, Object** thrown) {
             else memcpy(reinterpret_cast<u8*>(stack) + part.offset, &bits, passed.how == Passed::Parts ? size : 8);
         }
     };
+#endif
     size_t at = 0;
     if (sig->hasThis) give(shape.arguments[at++], &self);
     for (u32 n = 0; n < sig->params.count; n++, at++) {
@@ -330,22 +358,38 @@ Object* invoke(Method* method, void* self, void** arguments, Object** thrown) {
         // It may hold references, so it has to be where the collector looks.
         const u32 size = sizeOf(sig->ret);
         if (size > sizeof(near)) result = static_cast<u8*>(newArray(known.i8, size / 8 + 1)->data + 0);
+#if CLR_X86
+        stack[0] = u32(uintptr_t(result));
+#else
         entering.whole[8] = u64(uintptr_t(result));
+#endif
     }
     entering.stack = stack;
     entering.stackWords = words;
+#if CLR_X86
+    entering.realBytes = !gives || shape.result.how != Passed::Plain ? 0 : shape.result.parts[0].mem == M::F32 ? 4 : shape.result.parts[0].mem == M::F64 ? 8 : 0;
+#endif
     if (Object* const exception = enter(method, entering, attach())) {
-        if (!thrown) { std::vector<u64>().swap(large); raiseOn(exception); }
+        if (!thrown) { decltype(large)().swap(large); raiseOn(exception); }
         *thrown = exception;
         return nullptr;
     }
     if (!gives) return nullptr;
+#if CLR_X86
+    if (shape.result.how != Passed::Address) {
+        const M mem = shape.result.how == Passed::Plain ? shape.result.parts[0].mem : M::I32;
+        if (mem == M::F32) { const float value = float(entering.realResult); memcpy(result, &value, 4); }
+        else if (mem == M::F64) memcpy(result, &entering.realResult, 8);
+        else memcpy(result, entering.wholeResult, shape.result.how == Passed::Plain ? memorySize(mem) : sizeOf(sig->ret));
+    }
+#else
     const Passed& how = shape.result;
     if (how.how != Passed::Address) for (int n = 0; n < how.count; n++) {
         const Place& part = how.parts[n];
         const void* const from = part.where == Place::Floating ? static_cast<const void*>(&entering.realResult[part.number]) : &entering.wholeResult[part.number];
         memcpy(result + part.from, from, memorySize(part.mem));
     }
+#endif
     if (sig->ret->byref) return box(sig->ret->cls, *reinterpret_cast<void**>(result));
     if (sig->ret->el == El::Ptr || sig->ret->el == El::FnPtr) return box(known.i, result);
     if (isReference(sig->ret)) return *reinterpret_cast<Object**>(result);
@@ -385,8 +429,8 @@ Object* invokeBoxed(Method* method, void* self, Array* arguments, Object** throw
                     if (value) {
                         for (const Field& field : cls->fields) {
                             if (field.isStatic()) continue;
-                            if (same(field.name, "value")) memcpy(at + field.offset - 16, value->value(), cls->arguments[0]->cls->valueSize());
-                            else at[field.offset - 16] = 1;
+                            if (same(field.name, "value")) memcpy(at + field.offset - HEADER, value->value(), cls->arguments[0]->cls->valueSize());
+                            else at[field.offset - HEADER] = 1;
                         }
                     }
                     raw[n] = at;
@@ -403,8 +447,8 @@ Object* invokeBoxed(Method* method, void* self, Array* arguments, Object** throw
             u8* const at = cell->data;
             if (value) for (const Field& field : cls->fields) {
                 if (field.isStatic()) continue;
-                if (same(field.name, "value")) memcpy(at + field.offset - 16, value->value(), cls->arguments[0]->cls->valueSize());
-                else at[field.offset - 16] = 1;
+                if (same(field.name, "value")) memcpy(at + field.offset - HEADER, value->value(), cls->arguments[0]->cls->valueSize());
+                else at[field.offset - HEADER] = 1;
             }
             raw[n] = at;
         } else if (cls->valueType) {

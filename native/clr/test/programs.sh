@@ -21,7 +21,7 @@ for source in "$here"/programs/*.cs "$here"/programs/*.il; do
     cp "${source%.cs}.txt" "$work/right"
     right=0
   else
-    timeout 60 mono "$work/$name.exe" > "$work/right" 2> "$work/right.err"
+    LC_ALL=${REFERENCE_LOCALE:-$LC_ALL} timeout 60 mono "$work/$name.exe" > "$work/right" 2> "$work/right.err"
     right=$?
     [ $right -gt 7 ] || [ -s "$work/right.err" ] && { echo "the reference says: $name"; tail -12 "$work/right.err"; }
   fi

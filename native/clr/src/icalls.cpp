@@ -57,8 +57,18 @@ void* find(Method* method, bool* foreign) {
     const size_t given = sig->params.count + (sig->hasThis ? 1 : 0);
     const Guard guard(internalLock);
     *foreign = false;
-    for (const std::string& key : {whole, name}) if (const auto found = own().find(key); found != own().end() && found->second.takes == given) return found->second.function;
-    for (const std::string& key : {whole, name}) if (const auto found = others().find(key); found != others().end()) { *foreign = sys::isForeign(found->second); return const_cast<void*>(found->second); }
+    // Older class libraries name the classes of reflection otherwise, and ask the same of them.
+    static const std::pair<const char*, const char*> older[] = {{"MonoMethod", "RuntimeMethodInfo"}, {"MethodBase", "RuntimeMethodInfo"}, {"MonoCMethod", "RuntimeConstructorInfo"},
+        {"MonoField", "RuntimeFieldInfo"}, {"RtFieldInfo", "RuntimeFieldInfo"}, {"FieldInfo", "RuntimeFieldInfo"}, {"MonoPropertyInfo", "RuntimePropertyInfo"},
+        {"MonoEventInfo", "RuntimeEventInfo"}, {"Assembly", "RuntimeAssembly"}, {"Module", "RuntimeModule"}, {"ParameterInfo", "RuntimeParameterInfo"}};
+    std::vector<std::string> keys{whole, name};
+    for (const auto& [was, is] : older) if (const std::string space = std::string("System.Reflection.") + was; nameOf(from->cls) == space) {
+        const std::string other = std::string("System.Reflection.") + is + "::" + from->name;
+        keys.push_back(other + "(" + parametersOf(sig) + ")");
+        keys.push_back(other);
+    }
+    for (const std::string& key : keys) if (const auto found = own().find(key); found != own().end() && found->second.takes == given) return found->second.function;
+    for (const std::string& key : {whole, name}) if (const auto found = others().find(key); found != others().end()) { *foreign = CLR_X86 || sys::isForeign(found->second); return const_cast<void*>(found->second); }
     return nullptr;
 }
 }
@@ -95,10 +105,10 @@ const u8* initialData(const Field* field, u32* size) {
 
 GrowingList* newList(const std::vector<void*>& items) {
     // One piece, so that giving back the list gives back everything.
-    auto* const list = static_cast<GrowingList*>(sys::allocateNative(sizeof(GrowingList) + items.size() * 8 + 8));
+    auto* const list = static_cast<GrowingList*>(sys::allocateNative(sizeof(GrowingList) + items.size() * sizeof(void*) + 8));
     list->items = reinterpret_cast<void**>(list + 1);
     list->count = u32(items.size());
-    if (!items.empty()) memcpy(list->items, items.data(), items.size() * 8);
+    if (!items.empty()) memcpy(list->items, items.data(), items.size() * sizeof(void*));
     return list;
 }
 
@@ -144,6 +154,8 @@ i64 wholeOf(El el, const void* at) {
         case El::U2: case El::Char: return *static_cast<const u16*>(at);
         case El::I4: return *static_cast<const i32*>(at);
         case El::U4: return *static_cast<const u32*>(at);
+        case El::I: case El::Ptr: case El::FnPtr: return *static_cast<const iptr*>(at);
+        case El::U: return i64(*static_cast<const uptr*>(at));
         default: return *static_cast<const i64*>(at);
     }
 }
@@ -278,7 +290,7 @@ const Internal arrays[] = {
     INTERNAL("System.Runtime.RuntimeImports::Memmove", (void* to, const void* from, u32 count) -> void { memmove(to, from, count); }),
     INTERNAL("System.Runtime.RuntimeImports::Memmove_wbarrier", (void* to, const void* from, u32 count, Type* type) -> void {
         const bool reference = !type->cls->valueType;
-        const u32 size = reference ? 8 : type->cls->valueSize();
+        const u32 size = reference ? u32(sizeof(void*)) : type->cls->valueSize();
         memmove(to, from, size_t(count) * size);
         if (reference || type->cls->hasPointers) shadeRange(to, type->cls, count);
     }),
@@ -391,7 +403,7 @@ i32 hashValues(Object* object, Array** rest) {
         if (isReference(field.type)) { if (Object* const one = *reinterpret_cast<Object**>(at)) all.add(one); return; }
         const El el = field.type->cls->storage();
         if (el == El::Struct || el == El::Inst || el == El::R4 || el == El::R8) { all.add(box(field.type->cls, at)); return; }
-        const i64 value = wholeOf(el == El::I || el == El::U || el == El::Ptr ? El::I8 : el, at);
+        const i64 value = wholeOf(el, at);
         hash ^= u32(value) ^ u32(u64(value) >> 32 & (value < 0 ? 0 : ~0u));
     });
     all.give(rest);
@@ -568,6 +580,10 @@ const Internal system_[] = {
         const std::string text = value ? toUtf8(value, size_t(size)) : "";
         sys::setVariable(toUtf8(name, size_t(length)).c_str(), text.empty() ? nullptr : text.c_str());
     }),
+    INTERNAL("System.Environment::InternalSetEnvironmentVariable(string,string)", (String* name, String* value) -> void {
+        const std::string said = value ? text(value) : "";
+        sys::setVariable(text(name).c_str(), said.empty() ? nullptr : said.c_str());
+    }),
     INTERNAL("System.Environment::FailFast", (String* message, Object*, String*) -> void { fatal("the program ends itself: %s", text(message).c_str()); }),
     INTERNAL("System.Environment::GetIs64BitOperatingSystem", () -> bool { return true; }),
     INTERNAL("System.Environment::get_ProcessorCount", () -> i32 { return sys::cores(); }),
@@ -587,7 +603,7 @@ const Internal system_[] = {
     INTERNAL("Microsoft.Win32.NativeMethods::GetCurrentProcessId", () -> i32 { return sys::processId(); }),
     INTERNAL("System.CLRConfig::CheckThrowUnobservedTaskExceptions", () -> bool { return false; }),
     INTERNAL("System.Runtime.Versioning.VersioningHelper::GetRuntimeId", () -> i32 { return 1; }),
-    INTERNAL("System.Runtime.InteropServices.RuntimeInformation::GetRuntimeArchitecture", () -> Object* { return newString(sys::WINDOWS ? "x86-64" : "arm64"); }),
+    INTERNAL("System.Runtime.InteropServices.RuntimeInformation::GetRuntimeArchitecture", () -> Object* { return newString(CLR_X86 ? "x86" : sys::WINDOWS ? "x86-64" : "arm64"); }),
     INTERNAL("System.Runtime.InteropServices.RuntimeInformation::GetOSName", () -> Object* { return newString(sys::WINDOWS ? "windows" : "linux"); }),
     INTERNAL("System.Diagnostics.Debugger::IsAttached_internal", () -> bool { return false; }),
     INTERNAL("System.Diagnostics.Debugger::IsLogging", () -> bool { return false; }),
@@ -601,9 +617,11 @@ const Internal system_[] = {
     INTERNAL("System.Security.SecurityManager::set_SecurityEnabled", (bool) -> void {}),
     INTERNAL("System.Security.Policy.Evidence::IsAuthenticodePresent", (Object*) -> bool { return false; }),
     INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngOpen", () -> bool { return true; }),
-    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngInitialize", (const u8*, i64) -> i64 { return 1; }),
-    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngGetBytes", (i64 handle, u8* out, i64 count) -> i64 { sys::random(out, size_t(count)); return handle; }),
-    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngClose", (i64) -> void {}),
+    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngInitialize", (const u8*, iptr) -> iptr { return 1; }),
+    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngGetBytes", (iptr handle, u8* out, iptr count) -> iptr { sys::random(out, size_t(count)); return handle; }),
+    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngInitialize(byte[])", (Array*) -> iptr { return 1; }),
+    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngGetBytes(intptr,byte[])", (iptr handle, Array* out) -> iptr { sys::random(out->data, out->length); return handle; }),
+    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngClose", (iptr) -> void {}),
     // 3 is UTF-8. Of Windows the library wants the name, and only when it says so.
     INTERNAL("System.Text.EncodingHelper::InternalCodePage", (i32* page) -> Object* {
         const bool named = *page;
@@ -656,6 +674,7 @@ const Internal system_[] = {
         if (handle) setHandleTarget(handle, value); else handle = newHandle(value, Hold::Strong);
     }),
     INTERNAL("System.AppDomain::LoadAssembly", (Object*, String* name, Object*, bool, void*) -> Object* { return loadNamed(text(name), true, callerOf(2)); }),
+    INTERNAL("System.AppDomain::LoadAssembly(string,System.Security.Policy.Evidence,bool)", (Object*, String* name, Object*, bool) -> Object* { return loadNamed(text(name), true, callerOf(2)); }),
     INTERNAL("System.AppDomain::LoadAssemblyRaw", (Object*, Array* data, Array*, Object*, bool) -> Object* {
         std::string why;
         Image* const image = openImage(data->data, data->length, true, "", &why);
@@ -666,6 +685,7 @@ const Internal system_[] = {
     }),
     INTERNAL("System.AppDomain::DoUnhandledException", (Object*, Object* exception) -> void { note("an exception nobody took: %s", nameOf(exception->cls()).c_str()); }),
     INTERNAL("System.Reflection.Assembly::LoadFrom", (String* path, bool, void*) -> Object* { if (!path) raiseNull("assemblyFile"); return loadPath(text(path)); }),
+    INTERNAL("System.Reflection.Assembly::LoadFrom(string,bool)", (String* path, bool) -> Object* { if (!path) raiseNull("assemblyFile"); return loadPath(text(path)); }),
     INTERNAL("System.Reflection.Assembly::LoadFile_internal", (String* path, void*) -> Object* { if (!path) raiseNull("assemblyFile"); return loadPath(text(path)); }),
     INTERNAL("System.Reflection.Assembly::load_with_partial_name", (String* name, Object*) -> Object* { return loadNamed(text(name), false, callerOf(1)); }),
     INTERNAL("System.Reflection.Assembly::GetEntryAssembly", () -> Object* { return entryAssembly ? assemblyObject(entryAssembly) : nullptr; }),

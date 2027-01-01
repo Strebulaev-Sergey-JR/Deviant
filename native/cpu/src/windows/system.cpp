@@ -158,19 +158,48 @@ uint64_t freeMemory() {
     return uint64_t(now[11]) * 4096;
 }
 
+// Waiting here is never with RtlWaitOnAddress. That sleeps on the one alert that each thread has, which the
+// program's own waits sleep on too: one that has noted down it waits, and on its way to sleep comes upon a lock of
+// ours, would have its wake taken by this wait, and sleep for good. So there are semaphores of our own, one for
+// all the addresses that fall together. A wake is for all of them, and everybody who waits looks again.
+namespace {
+
+struct Bell { HANDLE semaphore; LONG waiting; };
+constinit Bell bells[64] = {};
+Bell& bellOf(const uint32_t* value) { return bells[(reinterpret_cast<uintptr_t>(value) >> 2) % 64]; }
+
+// Made when it is first waited on. Nothing if there is no room for one.
+HANDLE semaphoreOf(Bell& bell) {
+    if (HANDLE const known = __atomic_load_n(&bell.semaphore, __ATOMIC_ACQUIRE)) return known;
+    HANDLE made = nullptr, other = nullptr;
+    if (NtCreateSemaphore(&made, SEMAPHORE_ALL_ACCESS, nullptr, 0, 0x7FFFFFFF)) return nullptr;
+    if (__atomic_compare_exchange_n(&bell.semaphore, &other, made, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return made;
+    NtClose(made);
+    return other;
+}
+
+}  // namespace
+
 void waitWhile(const uint32_t* value, uint32_t is, uint32_t longest) {
     LARGE_INTEGER time;
     time.QuadPart = -10000 * int64_t(longest);  // so long from now
-    if (!RtlDllShutdownInProgress()) {
-        RtlWaitOnAddress(value, &is, 4, &time);
-    } else if (__atomic_load_n(value, __ATOMIC_ACQUIRE) == is) {
-        // This thread is not going to be over meanwhile.
-        time.QuadPart = -10000;
-        NtWaitForSingleObject(nt::THREAD, FALSE, &time);
+    Bell& bell = bellOf(value);
+    HANDLE const semaphore = semaphoreOf(bell);
+    __atomic_add_fetch(&bell.waiting, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(value, __ATOMIC_SEQ_CST) == is) {
+        if (!semaphore) time.QuadPart = -10000;
+        NtWaitForSingleObject(semaphore ? semaphore : nt::THREAD, FALSE, &time);
+    }
+    __atomic_sub_fetch(&bell.waiting, 1, __ATOMIC_SEQ_CST);
+}
+void wakeAll(const uint32_t* value) {
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    Bell& bell = bellOf(value);
+    if (const LONG waiting = __atomic_load_n(&bell.waiting, __ATOMIC_SEQ_CST)) {
+        if (HANDLE const semaphore = __atomic_load_n(&bell.semaphore, __ATOMIC_ACQUIRE)) NtReleaseSemaphore(semaphore, waiting, nullptr);
     }
 }
-void wake(const uint32_t* value) { if (!RtlDllShutdownInProgress()) RtlWakeAddressSingle(value); }
-void wakeAll(const uint32_t* value) { if (!RtlDllShutdownInProgress()) RtlWakeAddressAll(value); }
+void wake(const uint32_t* value) { wakeAll(value); }
 
 namespace {
 

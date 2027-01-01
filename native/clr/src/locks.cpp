@@ -12,8 +12,15 @@ namespace clr {
 namespace {
 
 // The lowest two bits tell: 0 nobody holds it, 1 the number of times and the thread, 2 a monitor.
-constexpr u64 THIN = 1, FAT = 2, KIND = 3, ONE = 4;
-u64 thin(u32 owner, u32 times) { return u64(owner) << 32 | u64(times) << 2 | THIN; }
+// The word is as wide as an address: the thread is in its upper half, the number of times in the lower.
+constexpr uptr THIN = 1, FAT = 2, KIND = 3, ONE = 4;
+constexpr u32 HALF = sizeof(uptr) * 4;
+constexpr uptr LOW = (uptr(1) << HALF) - 1;
+constexpr u32 MOST_MONITORS = CLR_X86 ? 1 << 18 : 1 << 20;
+bool fits(u32 owner) { return owner <= LOW; }      // in 32 bits a later thread always takes a monitor
+uptr thin(u32 owner, u32 times) { return uptr(owner) << HALF | uptr(times) << 2 | THIN; }
+u32 ownerIn(uptr word) { return u32(word >> HALF); }
+u32 timesIn(uptr word) { return u32((word & LOW) >> 2); }
 
 struct Waiter {
     Waiter* next = nullptr;
@@ -36,30 +43,30 @@ std::vector<Monitor*> monitors;
 Monitor* unused;
 
 Monitor* monitorOf(Object* object) {
-    u64 word = object->lock.load(std::memory_order_acquire);
+    uptr word = object->lock.load(std::memory_order_acquire);
     if ((word & KIND) == FAT) return monitors[word >> 2];
     const std::lock_guard guard(tableLock);
     // The table may move while others read it, so it has room for all there can be.
-    if (monitors.capacity() < 1 << 20) monitors.reserve(1 << 20);
+    if (monitors.capacity() < MOST_MONITORS) monitors.reserve(MOST_MONITORS);
     word = object->lock.load(std::memory_order_acquire);
     if ((word & KIND) == FAT) return monitors[word >> 2];
     Monitor* monitor = unused;
-    u64 number;
+    u32 number;
     if (monitor) {
-        number = u64(monitor->owner);        // where it lies is kept there while nobody uses it
+        number = monitor->owner;                    // where it lies is kept there while nobody uses it
         unused = monitor->next;
     } else {
-        if (monitors.size() == 1 << 20) fatal("there are too many locks");
+        if (monitors.size() == MOST_MONITORS) fatal("there are too many locks");
         monitor = new Monitor();
-        number = monitors.size();
+        number = u32(monitors.size());
         monitors.push_back(monitor);
     }
     monitor->next = nullptr;
     monitor->object = object;
     do {
-        monitor->owner = (word & KIND) == THIN ? u32(word >> 32) : 0;
-        monitor->times = (word & KIND) == THIN ? u32(word) >> 2 : 0;
-    } while (!object->lock.compare_exchange_weak(word, number << 2 | FAT, std::memory_order_acq_rel));
+        monitor->owner = (word & KIND) == THIN ? ownerIn(word) : 0;
+        monitor->times = (word & KIND) == THIN ? timesIn(word) : 0;
+    } while (!object->lock.compare_exchange_weak(word, uptr(number) << 2 | FAT, std::memory_order_acq_rel));
     return monitor;
 }
 
@@ -84,13 +91,13 @@ void checkInterrupted(Thread* thread) {
 bool enter(Object* object, i32 milliseconds) {
     Thread* const thread = self();
     const u32 own = thread->id;
-    u64 word = object->lock.load(std::memory_order_relaxed);
+    uptr word = object->lock.load(std::memory_order_relaxed);
     for (int turn = 0; turn < 64; turn++) {
-        if (!word) {
+        if (!word && fits(own)) {
             if (object->lock.compare_exchange_weak(word, thin(own, 1), std::memory_order_acquire)) return true;
-        } else if ((word & KIND) == THIN && u32(word >> 32) == own && u32(word) < 0xFFFFFFF0) {
+        } else if ((word & KIND) == THIN && ownerIn(word) == own && (word & LOW) < LOW - 0xF) {
             if (object->lock.compare_exchange_weak(word, word + ONE, std::memory_order_acquire)) return true;
-        } else if ((word & KIND) == FAT) {
+        } else if ((word & KIND) == FAT || !word) {
             break;
         } else {
             // Most are held for a moment only.
@@ -125,10 +132,10 @@ bool enter(Object* object, i32 milliseconds) {
 
 bool leave(Object* object) {
     const u32 own = self()->id;
-    u64 word = object->lock.load(std::memory_order_relaxed);
+    uptr word = object->lock.load(std::memory_order_relaxed);
     while ((word & KIND) == THIN) {
-        if (u32(word >> 32) != own) return false;
-        const u64 next = u32(word) >> 2 > 1 ? word - ONE : 0;
+        if (ownerIn(word) != own) return false;
+        const uptr next = timesIn(word) > 1 ? word - ONE : 0;
         if (object->lock.compare_exchange_weak(word, next, std::memory_order_release)) return true;
     }
     if (!word) return false;
@@ -143,14 +150,14 @@ bool leave(Object* object) {
 
 bool holds(Object* object) {
     const u32 own = self()->id;
-    const u64 word = object->lock.load();
-    if ((word & KIND) != FAT) return (word & KIND) == THIN && u32(word >> 32) == own;
+    const uptr word = object->lock.load();
+    if ((word & KIND) != FAT) return (word & KIND) == THIN && ownerIn(word) == own;
     Monitor* const monitor = monitorOf(object);
     const std::lock_guard guard(monitor->mutex);
     return monitor->owner == own;
 }
 bool isLocked(Object* object) {
-    const u64 word = object->lock.load();
+    const uptr word = object->lock.load();
     if ((word & KIND) != FAT) return word != 0;
     Monitor* const monitor = monitorOf(object);
     const std::lock_guard guard(monitor->mutex);

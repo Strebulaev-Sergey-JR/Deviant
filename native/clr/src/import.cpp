@@ -22,6 +22,8 @@ const void* aliasOf(M mem) {
 
 static K stackKind(const Type* type) { return isPlain(type) ? kindOf(memoryOf(type)) : K::None; }
 static bool small(M mem) { return mem < M::I32; }
+// IntPtr and UIntPtr where they are as wide as an int32: they stay themselves all the same.
+static bool nativeInt(const Type* type) { return K_PTR == K::I32 && !type->byref && (type->el == El::I || type->el == El::U); }
 static Op widening(M mem) { return mem == M::I8 ? Op::Sext8 : mem == M::U8 ? Op::Zext8 : mem == M::I16 ? Op::Sext16 : Op::Zext16; }
 
 // ---- Small pieces
@@ -36,7 +38,7 @@ Ins* Importer::place(Ins* ins) {
 Ins* Importer::emit(Op op, K kind, Ins* a, Ins* b, Ins* d) { return place(simplify(c, c.make(op, kind, a, b, d))); }
 
 Ins* Importer::symbol(SymKind kind, void* of, i64 plus) {
-    Ins* const ins = c.make(Op::Sym, K::I64);
+    Ins* const ins = c.make(Op::Sym, K_PTR);
     ins->sym = kind;
     ins->ref = of;
     ins->imm = plus;
@@ -45,14 +47,14 @@ Ins* Importer::symbol(SymKind kind, void* of, i64 plus) {
 }
 
 Ins* Importer::slotAddress(Slot* slot, i64 plus) {
-    Ins* const ins = c.make(Op::SlotAddr, K::I64);
+    Ins* const ins = c.make(Op::SlotAddr, K_PTR);
     ins->ref = slot;
     ins->imm = plus;
     ins->flags |= NOT_NULL;
     return place(ins);
 }
 
-Ins* Importer::offset(Ins* address, i64 by) { return by ? emit(Op::Add, K::I64, address, number(K::I64, by)) : address; }
+Ins* Importer::offset(Ins* address, i64 by) { return by ? emit(Op::Add, K_PTR, address, number(K_PTR, by)) : address; }
 
 // Moves what is added to an address into the access itself.
 static void fold(Ins*& address, i64& by) {
@@ -229,18 +231,28 @@ Ins* Importer::help(void* function, K ret, std::initializer_list<Ins*> arguments
     Ins* const ins = c.make(Op::Call, ret);
     ins->call = info;
     ins->list = c.newList();
+    const auto memoryFor = [](K kind) { return kind == K::I32 ? M::I32 : kind == K::I64 ? M::I64 : kind == K::F32 ? M::F32 : M::F64; };
+#if !CLR_X86
     u8 integers = 0, floats = 0;
+#endif
     for (Ins* const argument : arguments) {
         ins->list->push_back(place(argument));
         Place at{};
+        at.mem = memoryFor(argument->kind);
+#if CLR_X86
+        // cdecl: each takes its own width, so the kinds are those of the function's parameters.
+        at.where = Place::Stack;
+        at.offset = info->stack;
+        info->stack += u32(alignUp(memorySize(at.mem), 4));
+#else
         at.where = isFloat(argument->kind) ? Place::Floating : Place::Integer;
         at.number = isFloat(argument->kind) ? floats++ : integers++;
-        at.mem = argument->kind == K::I32 ? M::I32 : argument->kind == K::I64 ? M::I64 : argument->kind == K::F32 ? M::F32 : M::F64;
+#endif
         info->places.push_back(at);
     }
     if (ret != K::None) {
         info->results.push_back(ins);
-        info->resultPlaces.push_back({isFloat(ret) ? Place::Floating : Place::Integer, 0, M::I64, 0, 0});
+        info->resultPlaces.push_back({isFloat(ret) ? Place::Floating : Place::Integer, 0, CLR_X86 ? memoryFor(ret) : M::I64, 0, 0});
     }
     place(ins);
     if (!returns) {
@@ -339,7 +351,7 @@ bool Importer::run() {
         std::vector<Ins*> parts;
         for (int k = 0; k < passed.count; k++) {
             const Place& at = passed.parts[k];
-            Ins* const part = c.make(Op::Param, passed.how == Passed::Address ? K::I64 : kindOf(at.mem));
+            Ins* const part = c.make(Op::Param, passed.how == Passed::Address || passed.how == Passed::Inline ? K_PTR : kindOf(at.mem));
             part->ref = const_cast<Place*>(&at);
             c.append(now, part);
             parts.push_back(part);
@@ -351,7 +363,7 @@ bool Importer::run() {
             argument.value = {value, passed.type};
         } else {
             argument.slot = temporary(passed.type);
-            if (passed.how == Passed::Address) {
+            if (passed.how == Passed::Address || passed.how == Passed::Inline) {
                 Ins* const copy = c.make(Op::Copy, K::None, slotAddress(argument.slot), parts[0]);
                 copy->ref = passed.type->cls;
                 place(copy);
@@ -363,19 +375,23 @@ bool Importer::run() {
         root.arguments.push_back(argument);
     }
     if (shape.result.how == Passed::Address) {
-        Ins* const where = c.make(Op::Param, K::I64);
+        Ins* const where = c.make(Op::Param, K_PTR);
+#if CLR_X86
+        where->ref = const_cast<Place*>(&shape.result.parts[0]);
+#else
         static Place eight{Place::Integer, 8, M::I64, 0, 0};
         where->ref = &eight;
+#endif
         c.append(now, where);
         root.answer = {where, sig->ret};
     }
     Class* const cls = root.method->cls;
-    if ((root.method->isStatic() || root.method->isCtor()) && !(cls->flags & flag::BEFORE_FIELD_INIT) && !root.method->isCctor() && !root.written) initClass(cls);
+    if ((root.method->isStatic() || root.method->isCtor() || cls->valueType) && !(cls->flags & flag::BEFORE_FIELD_INIT) && !root.method->isCctor() && !root.written) initClass(cls);
     if (root.method->impl & flag::SYNCHRONIZED) {
         root.monitor = c.newSlot(8, 8);
         root.monitor->exposed = true;
         Ins* const object = root.method->isStatic() ? symbol(SymKind::TypeObject, cls) : root.arguments[0].value.ins;
-        store(M::I64, slotAddress(root.monitor), 0, object, nullptr, 0);
+        store(M_PTR, slotAddress(root.monitor), 0, object, nullptr, 0);
         helper(help::lock, K::None, {object});
     }
     if (made ? !importMade(root) : !importBody(root)) return false;
@@ -561,17 +577,17 @@ void Importer::importHandlers(i32 number) {
         Handler* const handler = c.handlers[size_t(index)];
         const auto begin = [&](Block* block, u32 at, bool hasException) {
             now = block;
-            Ins* const entry = c.make(Op::HandlerEntry, hasException ? K::I64 : K::None);
+            Ins* const entry = c.make(Op::HandlerEntry, hasException ? K_PTR : K::None);
             entry->ref = handler;
             entry->flags = hasException ? NOT_NULL : 0;
             c.append(now, entry);
             stack.clear();
             if (hasException) {
-                store(M::I64, slotAddress(handler->exception), 0, entry, nullptr, 0);
+                store(M_PTR, slotAddress(handler->exception), 0, entry, nullptr, 0);
                 push(entry, handler->type ? &handler->type->type : &known.object->type);
             }
             if (at >= level->body.size) {  // of a synchronized method
-                helper(help::unlock, K::None, {load(M::I64, slotAddress(level->monitor), 0, nullptr, 0)});
+                helper(help::unlock, K::None, {load(M_PTR, slotAddress(level->monitor), 0, nullptr, 0)});
                 handler->leave = now;
                 c.append(now, c.make(Op::EndFinally, K::None));
                 now->last->ref = handler;
@@ -597,7 +613,7 @@ void Importer::leaveStack(Point& point) {
             Type* type = value.type;
             // Numbers are kept as wide as they are on the stack.
             if (!value.isStruct() && !isReference(type) && !type->byref && type->el != El::Ptr) {
-                type = value.ins->kind == K::I32 ? &known.i4->type : value.ins->kind == K::I64 ? (type->el == El::I || type->el == El::U ? type : &known.i8->type) : value.ins->kind == K::F32 ? &known.r4->type : &known.r8->type;
+                type = value.ins->kind == K::I32 ? (nativeInt(type) ? type : &known.i4->type) : value.ins->kind == K::I64 ? (type->el == El::I || type->el == El::U ? type : &known.i8->type) : value.ins->kind == K::F32 ? &known.r4->type : &known.r8->type;
             }
             point.stack.push_back({temporary(type), type});
         }
@@ -691,7 +707,7 @@ void Importer::importReturn(u32) {
     }
     if (level->monitor) {
         if (gives && !value.isStruct()) value.ins = convert(value, ret);
-        helper(help::unlock, K::None, {load(M::I64, slotAddress(level->monitor), 0, nullptr, 0)});
+        helper(help::unlock, K::None, {load(M_PTR, slotAddress(level->monitor), 0, nullptr, 0)});
     }
     Ins* const end = c.make(Op::Return, K::None);
     end->list = c.newList();
@@ -735,8 +751,27 @@ void Importer::importLeave(u32 at, u32 target) {
             c.link(now, handler->entry);
             now = on;
         }
+        // Out of a finally or fault block the only way is its end. HarmonyX writes a leave there when
+        // it copies a method with a fault block, an iterator's: the engine runs that block while an
+        // exception is on its way, and the exception has to go on from it.
+        for (Handler* const handler : c.handlers) {
+            const Clause& clause = handler->clause;
+            if ((clause.kind != CLAUSE_FINALLY && clause.kind != CLAUSE_FAULT) || !(clause.handlerStart <= at && at < clause.handlerEnd) || (clause.handlerStart <= target && target < clause.handlerEnd)) continue;
+            return endHandler(handler);
+        }
     }
     enter(target, at);
+}
+
+void Importer::endHandler(Handler* handler) {
+    if (!handler->leave) {
+        handler->leave = fresh();
+        Ins* const end = c.make(Op::EndFinally, K::None);
+        end->ref = handler;
+        c.append(handler->leave, end);
+    }
+    stack.clear();
+    jump(handler->leave);
 }
 
 // ---- One instruction
@@ -770,12 +805,12 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
     };
     const auto loadIndirect = [&](Type* type) {
         const Value from = pop();
-        push(loadValue(type, asKind(from.isStruct() ? convert(from, &known.i->type) : from.ins, K::I64, false), 0, nullptr, access()));
+        push(loadValue(type, asKind(from.isStruct() ? convert(from, &known.i->type) : from.ins, K_PTR, false), 0, nullptr, access()));
     };
     const auto storeIndirect = [&](Type* type) {
         const Value value = pop();
         const Value to = pop();
-        storeValue(type, asKind(to.isStruct() ? convert(to, &known.i->type) : to.ins, K::I64, false), 0, value, nullptr, access());
+        storeValue(type, asKind(to.isStruct() ? convert(to, &known.i->type) : to.ins, K_PTR, false), 0, value, nullptr, access());
     };
 
     if (op >= LDARG_0 && op <= LDARG_3) argument(op - LDARG_0);
@@ -798,7 +833,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             push(slotAddress(own.locals[size_t(ins.number)]), &own.localTypes[size_t(ins.number)]->cls->byref);
             break;
         case STLOC_S: case STLOC: setLocal(ins.number); break;
-        case LDNULL: push(number(K::I64, 0), &known.object->type); break;
+        case LDNULL: push(number(K_PTR, 0), &known.object->type); break;
         case LDC_I4_S: case LDC_I4: push(number(K::I32, ins.number), &known.i4->type); break;
         case LDC_I8: push(number(K::I64, ins.number), &known.i8->type); break;
         case LDC_R4: push(number(K::F32, ins.number), &known.r4->type); break;
@@ -912,7 +947,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
         }
         case LDSTR: {
             if (own.written) {
-                Ins* const text = number(K::I64, i64(uintptr_t(own.written->object(u32(ins.number)))));
+                Ins* const text = number(K_PTR, i64(uintptr_t(own.written->object(u32(ins.number)))));
                 push(text, &known.string->type);
                 break;
             }
@@ -947,7 +982,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             Handler* inner = nullptr;
             for (Handler* const handler : c.handlers) if (!inner && handler->clause.handlerStart <= ins.at && ins.at < handler->clause.handlerEnd && handler->clause.kind != CLAUSE_FINALLY && handler->clause.kind != CLAUSE_FAULT) inner = handler;
             if (!inner || own.outer) return unsupported("rethrow outside of a handler");
-            helper(help::raiseAgain, K::None, {load(M::I64, slotAddress(inner->exception), 0, nullptr, 0)}, false);
+            helper(help::raiseAgain, K::None, {load(M_PTR, slotAddress(inner->exception), 0, nullptr, 0)}, false);
             return true;
         }
         case LDFLD: case LDFLDA: loadField(u32(ins.number), op == LDFLDA); ordered = 0; break;
@@ -958,7 +993,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             if (!element) return true;
             Class* const cls = arrayOf(element);
             needLayout(cls);
-            Ins* const array = helper(help::makeArray, K::I64, {symbol(SymKind::ClassPtr, cls), asKind(pop().ins, K::I64)});
+            Ins* const array = helper(help::makeArray, K_PTR, {symbol(SymKind::ClassPtr, cls), asKind(pop().ins, K::I64)});
             array->flags |= NOT_NULL;
             array->exact = cls;
             push(array, &cls->type);
@@ -981,12 +1016,12 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
         case LDELEM_I4: loadElement(&known.i4->type, M::I32); break;
         case LDELEM_U4: loadElement(&known.u4->type, M::I32); break;
         case LDELEM_I8: loadElement(&known.i8->type, M::I64); break;
-        case LDELEM_I: loadElement(&known.i->type, M::I64); break;
+        case LDELEM_I: loadElement(&known.i->type, M_PTR); break;
         case LDELEM_R4: loadElement(&known.r4->type, M::F32); break;
         case LDELEM_R8: loadElement(&known.r8->type, M::F64); break;
         case LDELEM_REF: {
             Type* const array = stack.size() > 1 ? stack[stack.size() - 2].type : nullptr;
-            loadElement(array && array->el == El::SzArray && isReference(&array->cls->element->type) ? &array->cls->element->type : &known.object->type, M::I64);
+            loadElement(array && array->el == El::SzArray && isReference(&array->cls->element->type) ? &array->cls->element->type : &known.object->type, M_PTR);
             break;
         }
         case LDELEM: if (Class* const cls = classAt(ins.number)) loadElement(&cls->type, isPlain(&cls->type) ? memoryOf(&cls->type) : M::I64); break;
@@ -994,10 +1029,10 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
         case STELEM_I2: storeElement(&known.i2->type, M::I16); break;
         case STELEM_I4: storeElement(&known.i4->type, M::I32); break;
         case STELEM_I8: storeElement(&known.i8->type, M::I64); break;
-        case STELEM_I: storeElement(&known.i->type, M::I64); break;
+        case STELEM_I: storeElement(&known.i->type, M_PTR); break;
         case STELEM_R4: storeElement(&known.r4->type, M::F32); break;
         case STELEM_R8: storeElement(&known.r8->type, M::F64); break;
-        case STELEM_REF: storeElement(&known.object->type, M::I64); break;
+        case STELEM_REF: storeElement(&known.object->type, M_PTR); break;
         case STELEM: if (Class* const cls = classAt(ins.number)) storeElement(&cls->type, isPlain(&cls->type) ? memoryOf(&cls->type) : M::I64); break;
         case CKFINITE: {
             const Value value = pop();
@@ -1011,14 +1046,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             Handler* inner = nullptr;
             for (Handler* const handler : c.handlers) if (!inner && handler->clause.handlerStart <= ins.at && ins.at < handler->clause.handlerEnd) inner = handler;
             if (!inner || own.outer) return unsupported("endfinally outside of a handler");
-            if (!inner->leave) {
-                inner->leave = fresh();
-                Ins* const end = c.make(Op::EndFinally, K::None);
-                end->ref = inner;
-                c.append(inner->leave, end);
-            }
-            stack.clear();
-            jump(inner->leave);
+            endHandler(inner);
             return true;
         }
         case ENDFILTER: {
@@ -1044,14 +1072,14 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             Method* const method = methodFor(own, u32(ins.number));
             if (!method) { missingHere(); return true; }
             Ins* const object = pop().ins;
-            push(helper(help::virtualEntry, K::I64, {object, symbol(SymKind::MethodPtr, method)}), &known.i->type);
+            push(helper(help::virtualEntry, K_PTR, {object, symbol(SymKind::MethodPtr, method)}), &known.i->type);
             break;
         }
         case LOCALLOC: {
             if (own.outer) return unsupported("memory of its own on the stack");
             c.usesStack = true;
-            Ins* const size = asKind(pop().ins, K::I64, false);
-            Ins* const at = place(c.make(Op::LocAlloc, K::I64, size));
+            Ins* const size = asKind(pop().ins, K_PTR, false);
+            Ins* const at = place(c.make(Op::LocAlloc, K_PTR, size));
             at->flags |= NOT_NULL;
             push(at, &pointerTo(&known.u1->type)->type);
             break;
@@ -1082,9 +1110,9 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             if (!cls) return true;
             Slot* const slot = temporary(&known.typedRef->type);
             Ins* const at = slotAddress(slot);
-            store(M::I64, at, 0, symbol(SymKind::TypePtr, cls), nullptr, 0);
-            store(M::I64, at, 8, pop().ins, nullptr, 0);
-            store(M::I64, at, 16, symbol(SymKind::ClassPtr, cls), nullptr, 0);
+            store(M_PTR, at, 0, symbol(SymKind::TypePtr, cls), nullptr, 0);
+            store(M_PTR, at, sizeof(void*), pop().ins, nullptr, 0);
+            store(M_PTR, at, 2 * sizeof(void*), symbol(SymKind::ClassPtr, cls), nullptr, 0);
             push({nullptr, &known.typedRef->type, slot});
             break;
         }
@@ -1092,16 +1120,16 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             Class* const cls = classAt(ins.number);
             if (!cls) return true;
             Ins* const from = addressOf(pop());
-            Ins* const held = load(M::I64, from, 16, nullptr, 0);
+            Ins* const held = load(M_PTR, from, 2 * sizeof(void*), nullptr, 0);
             rarely(Cond::Ne, held, symbol(SymKind::ClassPtr, cls), [&] {
-                helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("InvalidCastException")), number(K::I64, 0)}, false);
+                helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("InvalidCastException")), number(K_PTR, 0)}, false);
             });
-            push(load(M::I64, from, 8, nullptr, 0), &cls->byref);
+            push(load(M_PTR, from, sizeof(void*), nullptr, 0), &cls->byref);
             break;
         }
         case REFANYTYPE: {
             Slot* const slot = temporary(&known.runtimeTypeHandle->type);
-            store(M::I64, slotAddress(slot), 0, load(M::I64, addressOf(pop()), 0, nullptr, 0), nullptr, 0);
+            store(M_PTR, slotAddress(slot), 0, load(M_PTR, addressOf(pop()), 0, nullptr, 0), nullptr, 0);
             push({nullptr, &known.runtimeTypeHandle->type, slot});
             break;
         }
@@ -1118,10 +1146,11 @@ void Importer::binary(u16 op) {
     const K kind = std::max(left.ins->kind, right.ins->kind);
     Ins *a = asKind(left.ins, kind), *b = asKind(right.ins, kind);
     // Addresses stay addresses.
+    Type* const whole = nativeInt(left.type) ? left.type : nativeInt(right.type) ? right.type : &known.i4->type;
     Type* type = left.type->byref || left.type->el == El::Ptr ? left.type : right.type->byref || right.type->el == El::Ptr ? right.type :
-        kind == K::I32 ? &known.i4->type : kind == K::I64 ? (left.ins->kind == K::I64 ? left.type : right.type) : kind == K::F32 ? &known.r4->type : &known.r8->type;
+        kind == K::I32 ? whole : kind == K::I64 ? (left.ins->kind == K::I64 ? left.type : right.type) : kind == K::F32 ? &known.r4->type : &known.r8->type;
     if (left.type->byref && right.type->byref) type = &known.i->type;
-    if (kind == K::I64 && isReference(type)) type = &known.i->type;
+    if (kind == K_PTR && isReference(type)) type = &known.i->type;
     if (isFloat(kind)) {
         switch (op) {
             case ADD: push(emit(Op::FAdd, kind, a, b), type); return;
@@ -1188,9 +1217,9 @@ void Importer::conversion(u16 op) {
         case CONV_I4: return push(asKind(a, K::I32), &known.i4->type);
         case CONV_U4: return push(real ? emit(Op::Trunc, K::I32, emit(Op::FToInt, K::I64, a)) : asKind(a, K::I32), &known.u4->type);
         case CONV_I8: return push(asKind(a, K::I64), &known.i8->type);
-        case CONV_I: return push(asKind(a, K::I64), value.type->byref || value.type->el == El::Ptr ? value.type : &known.i->type);
+        case CONV_I: return push(asKind(a, K_PTR), value.type->byref || value.type->el == El::Ptr ? value.type : &known.i->type);
         case CONV_U8: return push(real ? emit(Op::FToUInt, K::I64, a) : asKind(a, K::I64, false), &known.u8->type);
-        case CONV_U: return push(real ? emit(Op::FToUInt, K::I64, a) : asKind(a, K::I64, false), value.type->byref || value.type->el == El::Ptr ? value.type : &known.u->type);
+        case CONV_U: return push(real ? emit(Op::FToUInt, K_PTR, a) : asKind(a, K_PTR, false), value.type->byref || value.type->el == El::Ptr ? value.type : &known.u->type);
         case CONV_R4: return push(asKind(a, K::F32), &known.r4->type);
         case CONV_R8: return push(asKind(a, K::F64), &known.r8->type);
         case CONV_R_UN: return push(real ? asKind(a, K::F64) : emit(Op::UIntToF, K::F64, a), &known.r8->type);
@@ -1208,8 +1237,8 @@ void Importer::conversion(u16 op) {
             case CONV_OVF_U4: case CONV_OVF_U4_UN: return {&known.u4->type, 0, UINT32_MAX};
             case CONV_OVF_I8: case CONV_OVF_I8_UN: return {&known.i8->type, INT64_MIN, INT64_MAX};
             case CONV_OVF_U8: case CONV_OVF_U8_UN: return {&known.u8->type, 0, UINT64_MAX};
-            case CONV_OVF_I: case CONV_OVF_I_UN: return {&known.i->type, INT64_MIN, INT64_MAX};
-            default: return {&known.u->type, 0, UINT64_MAX};
+            case CONV_OVF_I: case CONV_OVF_I_UN: return {&known.i->type, INTPTR_MIN, INTPTR_MAX};
+            default: return {&known.u->type, 0, UINTPTR_MAX};
         }
     }();
     bool isUnsigned = op >= CONV_OVF_I1_UN && op <= CONV_OVF_U_UN;
@@ -1278,14 +1307,14 @@ void Importer::loadField(u32 token, bool address) {
     if (field->isStatic()) return staticField(token, address ? LDSFLDA : LDSFLD);
     u32 at = field->offset;
     if (from.isStruct()) {
-        if (address) { push(slotAddress(from.slot, at - 16), &field->type->cls->byref); return; }
-        push(loadValue(field->type, slotAddress(from.slot), at - 16, nullptr, 0));
+        if (address) { push(slotAddress(from.slot, at - HEADER), &field->type->cls->byref); return; }
+        push(loadValue(field->type, slotAddress(from.slot), at - HEADER, nullptr, 0));
         return;
     }
-    if (from.type->byref || from.type->el == El::Ptr || from.type->el == El::I || from.type->el == El::U || field->parent->valueType) at -= 16;
-    Ins* const object = asKind(from.ins, K::I64, false);
+    if (from.type->byref || from.type->el == El::Ptr || from.type->el == El::I || from.type->el == El::U || field->parent->valueType) at -= HEADER;
+    Ins* const object = asKind(from.ins, K_PTR, false);
     if (address) {
-        if (at >= 16 || !from.type->byref) nullCheck(object);
+        if (at >= HEADER || !from.type->byref) nullCheck(object);
         Ins* const place = offset(object, at);
         place->flags |= object->flags & (NOT_NULL | FRESH);
         push(place, &field->type->cls->byref);
@@ -1306,9 +1335,9 @@ void Importer::storeField(u32 token) {
     }
     const Value value = pop(), to = pop();
     u32 at = field->offset;
-    if (to.isStruct()) return storeValue(field->type, slotAddress(to.slot), at - 16, value, nullptr, 0);
-    if (to.type->byref || to.type->el == El::Ptr || to.type->el == El::I || to.type->el == El::U || field->parent->valueType) at -= 16;
-    Ins* const object = asKind(to.ins, K::I64, false);
+    if (to.isStruct()) return storeValue(field->type, slotAddress(to.slot), at - HEADER, value, nullptr, 0);
+    if (to.type->byref || to.type->el == El::Ptr || to.type->el == El::I || to.type->el == El::U || field->parent->valueType) at -= HEADER;
+    Ins* const object = asKind(to.ins, K_PTR, false);
     if (at > 0x8000) nullCheck(object);
     storeValue(field->type, object, at, value, aliasOf(field, to.type), u8(MAY_BE_NULL | ordered | (object->flags & FRESH)));
 }
@@ -1319,8 +1348,9 @@ void Importer::staticField(u32 token, u16 op) {
     if (!field->isStatic() || field->isLiteral()) { unsupported("a field that is no static one"); return; }
     Class* const cls = field->parent;
     const Method* const method = level->method;
-    // The first static method or constructor of a class that asks for it has done this already.
-    if (cls != method->cls || (cls->flags & flag::BEFORE_FIELD_INIT)) initClass(cls);
+    // A static method or constructor of a class that asks for it has done this on its way in. An instance method
+    // may be the first of all: an object can be made without a constructor, a struct needs none.
+    if (cls != method->cls || (cls->flags & flag::BEFORE_FIELD_INIT) || !(method->isStatic() || method->isCtor() || cls->valueType)) initClass(cls);
     if (op == LDSFLD && !c.ahead && cls->init.load() == Init::Done && (field->flags & 0x20) && !field->perThread && isPlain(field->type) && !isReference(field->type)) {
         // Written once, and that has happened.
         const u8* const at = staticsOf(cls) + field->offset;
@@ -1339,7 +1369,7 @@ void Importer::staticField(u32 token, u16 op) {
     }
     Ins* place;
     if (field->perThread) {
-        place = helper(help::perThread, K::I64, {symbol(SymKind::FieldPtr, field)});
+        place = helper(help::perThread, K_PTR, {symbol(SymKind::FieldPtr, field)});
         place->flags |= NOT_NULL;
     } else {
         staticsOf(cls);
@@ -1367,11 +1397,11 @@ Ins* Importer::elementAddress(const Value& array, const Value& index, u32 size, 
     items->flags |= NOT_NULL;
     if (plain) {
         *shift = u8(__builtin_ctz(size));
-        *scaled = which;
+        *scaled = K_PTR == K::I32 ? asKind(which, K_PTR) : which;
         return items;
     }
-    Ins* const wide = which->kind == K::I64 ? which : emit(Op::Zext32, K::I64, which);
-    Ins* const at = emit(Op::Add, K::I64, items, emit(Op::Mul, K::I64, wide, number(K::I64, size)));
+    Ins* const wide = asKind(which, K_PTR, false);
+    Ins* const at = emit(Op::Add, K_PTR, items, emit(Op::Mul, K_PTR, wide, number(K_PTR, size)));
     at->flags |= NOT_NULL;
     return at;
 }
@@ -1434,7 +1464,7 @@ void Importer::elementPointer(Class* cls) {
 // ---- Objects
 
 Ins* Importer::newObject(Class* cls) {
-    Ins* const object = c.make(Op::New, K::I64);
+    Ins* const object = c.make(Op::New, K_PTR);
     object->ref = cls;
     object->flags = NOT_NULL | FRESH;
     object->exact = cls;
@@ -1446,18 +1476,18 @@ void Importer::importBox(Class* cls) {
     if (isReference(&cls->type)) return;
     const Value value = pop();
     if (cls->nullable) {
-        Ins* const object = helper(help::boxNullable, K::I64, {symbol(SymKind::ClassPtr, cls), addressOf(value)});
+        Ins* const object = helper(help::boxNullable, K_PTR, {symbol(SymKind::ClassPtr, cls), addressOf(value)});
         return push(object, &known.object->type);
     }
     Ins* const object = newObject(cls);
-    storeValue(&cls->type, object, 16, value, nullptr, FRESH);
+    storeValue(&cls->type, object, HEADER, value, nullptr, FRESH);
     push(object, &known.object->type);
 }
 
 Ins* Importer::unboxAddress(const Value& object, Class* cls) {
-    Ins* const table = load(M::I64, object.ins, 0, &aliasTable, MAY_BE_NULL);
-    rarely(Cond::Ne, table, symbol(SymKind::Table, cls), [&] { helper(help::unbox, K::I64, {object.ins, symbol(SymKind::ClassPtr, cls)}); });
-    Ins* const at = offset(object.ins, 16);
+    Ins* const table = load(M_PTR, object.ins, 0, &aliasTable, MAY_BE_NULL);
+    rarely(Cond::Ne, table, symbol(SymKind::Table, cls), [&] { helper(help::unbox, K_PTR, {object.ins, symbol(SymKind::ClassPtr, cls)}); });
+    Ins* const at = offset(object.ins, HEADER);
     at->flags |= NOT_NULL;
     return at;
 }
@@ -1488,20 +1518,20 @@ void Importer::castTo(Class* cls, bool soft) {
     const bool exact = direct && ((cls->flags & flag::SEALED_TYPE) || cls->valueType);
     Block *const join = fresh(), *const look = fresh(), *const slow = fresh(!soft);
     Slot* const result = soft ? c.newSlot(8, 8, &known.object->type) : nullptr;
-    if (soft) store(M::I64, slotAddress(result), 0, object, nullptr, 0);
-    branch(Cond::Eq, object, number(K::I64, 0), join, look);
+    if (soft) store(M_PTR, slotAddress(result), 0, object, nullptr, 0);
+    branch(Cond::Eq, object, number(K_PTR, 0), join, look);
     now = look;
     if (!usable || cls->isInterface() || (cls->flags & flag::ABSTRACT_TYPE)) jump(slow);
-    else branch(Cond::Eq, load(M::I64, object, 0, &aliasTable, 0), symbol(SymKind::Table, cls), join, slow);
+    else branch(Cond::Eq, load(M_PTR, object, 0, &aliasTable, 0), symbol(SymKind::Table, cls), join, slow);
     now = slow;
     if (soft) {
-        store(M::I64, slotAddress(result), 0, exact ? number(K::I64, 0) : helper(help::isInstance, K::I64, {object, symbol(SymKind::ClassPtr, cls)}), nullptr, 0);
+        store(M_PTR, slotAddress(result), 0, exact ? number(K_PTR, 0) : helper(help::isInstance, K_PTR, {object, symbol(SymKind::ClassPtr, cls)}), nullptr, 0);
     } else {
-        helper(help::cast, K::I64, {object, symbol(SymKind::ClassPtr, cls)});
+        helper(help::cast, K_PTR, {object, symbol(SymKind::ClassPtr, cls)});
     }
     if (now) jump(join);
     now = join;
-    push(soft ? load(M::I64, slotAddress(result), 0, nullptr, 0) : object, type);
+    push(soft ? load(M_PTR, slotAddress(result), 0, nullptr, 0) : object, type);
 }
 
 void Importer::token(u32 token) {
@@ -1546,7 +1576,7 @@ void Importer::token(u32 token) {
     value.type = &cls->type;
     value.slot = temporary(value.type);
     const SymKind kind = isField ? SymKind::FieldPtr : cls == known.runtimeMethodHandle ? SymKind::MethodPtr : SymKind::TypePtr;
-    store(M::I64, slotAddress(value.slot), 0, value.token ? symbol(kind, value.token->cls, value.token->byref) : symbol(kind, handle), nullptr, 0);
+    store(M_PTR, slotAddress(value.slot), 0, value.token ? symbol(kind, value.token->cls, value.token->byref) : symbol(kind, handle), nullptr, 0);
     push(value);
 }
 

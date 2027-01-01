@@ -205,6 +205,8 @@
     <string name="option_arguments">Başlatma seçenekleri</string>
     <string name="option_steam">Oyunda Steam özellikleri</string>
     <string name="option_steam_note">Başarımlar, bulut, çevrimiçi oyun</string>
+    <string name="option_full_steam">Tam Steam istemcisi</string>
+    <string name="option_full_steam_note">Başkalarıyla oynamak için. Daha fazla bellek kullanır</string>
     <string name="option_steam_host">Penceresiz Steam (deneme)</string>
     <string name="option_steam_host_note">Tüm istemci yerine yalnızca Valve\'ın kitaplığı. Steam Bulut\'taki kayıtlar eşitlenmez.</string>
     <string name="reset">Sıfırla</string>
@@ -879,4 +881,20 @@
     <string name="survey_ready">Toplanan sayfa: %1$d / %2$d, %3$s. Gönderilecek her şey aşağıda.</string>
     <string name="survey_nothing">Hiçbir sayfa toplanamadı. İnterneti kontrol edip yeniden deneyin.</string>
     <string name="survey_talking">Önce aramayı bitirin.</string>
+    <string name="mods">Modlar</string>
+    <string name="mods_note">Zip dosyasından oyuna değişiklik ekle</string>
+    <string name="mods_none">Henüz mod yok. Modun zip dosyasını bu telefona kaydedin, sonra buradan ekleyin.</string>
+    <string name="mods_add">Dosyadan ekle</string>
+    <string name="mods_on">%1$s: açık</string>
+    <string name="mods_off">%1$s: kapalı</string>
+    <string name="mods_turn_on">Aç</string>
+    <string name="mods_turn_off">Kapat</string>
+    <string name="mods_remove">Kaldır</string>
+    <string name="mods_working">Mod üzerinde çalışılıyor…</string>
+    <string name="mods_done">Tamam. Modlar oyun başlarken etkin olur.</string>
+    <string name="mods_failed">Mod değiştirilemedi.</string>
+    <string name="mods_not_archive">Bu dosya mod olarak açılamıyor. Bir zip dosyası seçin.</string>
+    <string name="mods_needs_loader">Bu mod, BepInEx gibi bir mod yükleyici gerektiriyor. Önce yükleyiciyi ekleyin veya içinde bulunan bir dosya seçin.</string>
+    <string name="mods_empty">Bu dosyada eklenecek bir şey yok.</string>
+    <string name="mods_64bit">Bu oyun 64 bit. Oyunun kodunu değiştiren modlar henüz çalışmıyor ve oyunu kapatabilir.</string>
 </resources>

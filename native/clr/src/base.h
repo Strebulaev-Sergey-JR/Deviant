@@ -22,6 +22,17 @@ using i16 = int16_t;
 using i32 = int32_t;
 using i64 = int64_t;
 using char16 = char16_t;
+using uptr = uintptr_t;                  // a number as wide as an address
+using iptr = intptr_t;
+
+// 32-bit games (PE, i686) get an engine of their own with a simple backend for x86; see backend.h.
+#if defined(__i386__)
+#define CLR_X86 1
+#else
+#define CLR_X86 0
+#endif
+// What is in front of the fields of every object: the table and the word of its lock.
+constexpr u32 HEADER = 2 * sizeof(void*);
 
 template <class T> struct Span {
     T* data = nullptr;

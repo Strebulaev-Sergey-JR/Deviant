@@ -209,6 +209,8 @@
     <string name="option_arguments">Launch arguments</string>
     <string name="option_steam">Steam features in game</string>
     <string name="option_steam_note">Achievements, cloud saves, online play</string>
+    <string name="option_full_steam">Full Steam client</string>
+    <string name="option_full_steam_note">For playing with others. Takes more memory</string>
     <string name="option_steam_host">Steam without its window (trial)</string>
     <string name="option_steam_host_note">Valve\'s library alone, in place of the whole client. Saves in the Steam Cloud are not synced.</string>
     <string name="reset">Reset</string>
@@ -895,4 +897,20 @@
     <string name="survey_ready">Pages collected: %1$d of %2$d, %3$s. Below is everything that will be sent.</string>
     <string name="survey_nothing">No page could be collected. Check the internet and try again.</string>
     <string name="survey_talking">End the call first.</string>
+    <string name="mods">Mods</string>
+    <string name="mods_note">Add changes to the game from a zip file</string>
+    <string name="mods_none">No mods yet. Put the mod\'s zip file on this phone, then add it here.</string>
+    <string name="mods_add">Add from a file</string>
+    <string name="mods_on">%1$s: on</string>
+    <string name="mods_off">%1$s: off</string>
+    <string name="mods_turn_on">Turn on</string>
+    <string name="mods_turn_off">Turn off</string>
+    <string name="mods_remove">Remove</string>
+    <string name="mods_working">Working on the mod…</string>
+    <string name="mods_done">Done. Mods take effect when the game starts.</string>
+    <string name="mods_failed">The mod could not be changed.</string>
+    <string name="mods_not_archive">This file cannot be opened as a mod. Pick a zip file.</string>
+    <string name="mods_needs_loader">This mod needs a mod loader, such as BepInEx. Add the loader first, or pick a file that has it inside.</string>
+    <string name="mods_empty">There is nothing to add in this file.</string>
+    <string name="mods_64bit">This game is 64-bit. Mods that change the game\'s code do not work in it yet and may close it.</string>
 </resources>

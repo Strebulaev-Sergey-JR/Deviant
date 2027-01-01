@@ -105,6 +105,9 @@ class GamePage(
             opens = false,
             shown = { installed() && !isOwn() },
         ) { game?.let(::lookForUpdate) }
+        rows.action(R.drawable.ic_plus, R.string.mods, note = R.string.mods_note, shown = installed) {
+            game?.let { ModsDialog.show(activity, it.appId, it.name) }
+        }
         rows.action(R.drawable.ic_badge, R.string.achievements, value = { awards }, shown = ::steam) {
             game?.let { activity.showAchievements(it.appId, it.name, ::look) }
         }

@@ -205,6 +205,8 @@
     <string name="option_arguments">Options de lancement</string>
     <string name="option_steam">Fonctions Steam en jeu</string>
     <string name="option_steam_note">Succès, cloud, jeu en ligne</string>
+    <string name="option_full_steam">Client Steam complet</string>
+    <string name="option_full_steam_note">Pour jouer à plusieurs. Prend plus de mémoire</string>
     <string name="option_steam_host">Steam sans fenêtre (essai)</string>
     <string name="option_steam_host_note">La bibliothèque de Valve seule, au lieu de tout le client. Les sauvegardes du Steam Cloud ne sont pas synchronisées.</string>
     <string name="reset">Réinitialiser</string>
@@ -879,4 +881,20 @@
     <string name="survey_ready">Pages collectées : %1$d sur %2$d, %3$s. Voici tout ce qui sera envoyé.</string>
     <string name="survey_nothing">Aucune page n’a pu être collectée. Vérifiez internet et réessayez.</string>
     <string name="survey_talking">Terminez d’abord l’appel.</string>
+    <string name="mods">Mods</string>
+    <string name="mods_note">Ajouter des modifications au jeu depuis un fichier zip</string>
+    <string name="mods_none">Pas encore de mods. Placez le fichier zip du mod sur ce téléphone, puis ajoutez-le ici.</string>
+    <string name="mods_add">Ajouter depuis un fichier</string>
+    <string name="mods_on">%1$s : activé</string>
+    <string name="mods_off">%1$s : désactivé</string>
+    <string name="mods_turn_on">Activer</string>
+    <string name="mods_turn_off">Désactiver</string>
+    <string name="mods_remove">Supprimer</string>
+    <string name="mods_working">Traitement du mod…</string>
+    <string name="mods_done">Terminé. Les mods prennent effet au lancement du jeu.</string>
+    <string name="mods_failed">Impossible de modifier le mod.</string>
+    <string name="mods_not_archive">Ce fichier ne peut pas être ouvert comme mod. Choisissez un fichier zip.</string>
+    <string name="mods_needs_loader">Ce mod a besoin d\'un chargeur de mods, comme BepInEx. Ajoutez d\'abord le chargeur, ou choisissez un fichier qui le contient.</string>
+    <string name="mods_empty">Il n\'y a rien à ajouter dans ce fichier.</string>
+    <string name="mods_64bit">Ce jeu est en 64 bits. Les mods qui modifient le code du jeu n\'y fonctionnent pas encore et peuvent le fermer.</string>
 </resources>

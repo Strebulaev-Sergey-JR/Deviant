@@ -205,6 +205,8 @@
     <string name="option_arguments">起動オプション</string>
     <string name="option_steam">ゲーム内の Steam 機能</string>
     <string name="option_steam_note">実績、クラウド、オンラインプレイ</string>
+    <string name="option_full_steam">完全版 Steam クライアント</string>
+    <string name="option_full_steam_note">他の人と遊ぶために必要です。メモリを多く使います</string>
     <string name="option_steam_host">ウィンドウなしの Steam（試験）</string>
     <string name="option_steam_host_note">クライアント全体の代わりに Valve のライブラリのみを使います。Steam クラウドのセーブは同期されません。</string>
     <string name="reset">リセット</string>
@@ -879,4 +881,20 @@
     <string name="survey_ready">収集したページ: %2$d中%1$d、%3$s。以下が送信されるすべてです。</string>
     <string name="survey_nothing">ページを収集できませんでした。インターネットを確認してもう一度お試しください。</string>
     <string name="survey_talking">先に通話を終了してください。</string>
+    <string name="mods">MOD</string>
+    <string name="mods_note">zipファイルからゲームに変更を追加</string>
+    <string name="mods_none">MODはまだありません。MODのzipファイルをこのスマートフォンに保存して、ここで追加してください。</string>
+    <string name="mods_add">ファイルから追加</string>
+    <string name="mods_on">%1$s: オン</string>
+    <string name="mods_off">%1$s: オフ</string>
+    <string name="mods_turn_on">オンにする</string>
+    <string name="mods_turn_off">オフにする</string>
+    <string name="mods_remove">削除</string>
+    <string name="mods_working">MODを処理しています…</string>
+    <string name="mods_done">完了しました。MODはゲームの起動時に反映されます。</string>
+    <string name="mods_failed">MODを変更できませんでした。</string>
+    <string name="mods_not_archive">このファイルはMODとして開けません。zipファイルを選んでください。</string>
+    <string name="mods_needs_loader">このMODにはBepInExなどのMODローダーが必要です。先にローダーを追加するか、ローダーが含まれるファイルを選んでください。</string>
+    <string name="mods_empty">このファイルには追加できるものがありません。</string>
+    <string name="mods_64bit">このゲームは64ビットです。ゲームのコードを変更するMODはまだ動作せず、ゲームが終了することがあります。</string>
 </resources>

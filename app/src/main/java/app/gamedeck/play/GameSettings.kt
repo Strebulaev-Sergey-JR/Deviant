@@ -98,6 +98,8 @@ data class GameSettings(
     val smallTextures: Boolean = true,
     /** Start the Steam client first, for a game that asks for it. */
     val steam: Boolean = true,
+    /** Valve's own client in place of the light Steam, for playing with others. */
+    val fullSteam: Boolean = false,
     /** A trial: Valve's client library in place of the whole client, see [SteamHost]. */
     val steamHost: Boolean = false,
 ) {
@@ -121,6 +123,7 @@ data class GameSettings(
             .put("showFps", showFps)
             .put("showMemory", showMemory)
             .put("startSteam", steam)
+            .put("fullSteam", fullSteam)
             .put("steamHost", steamHost)
             .put("textures", textures.name)
             .put("avx", avx)
@@ -172,6 +175,7 @@ data class GameSettings(
                 showFps = json.optBoolean("showFps"),
                 showMemory = json.optBoolean("showMemory"),
                 steam = json.optBoolean("startSteam", true),
+                fullSteam = json.optBoolean("fullSteam"),
                 steamHost = json.optBoolean("steamHost"),
                 textures = json.one("textures", d.textures),
                 avx = json.optBoolean("avx"),
