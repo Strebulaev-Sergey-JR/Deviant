@@ -475,7 +475,7 @@
     <string name="chat_section_groups">グループチャット</string>
     <string name="chat_invisible">非表示</string>
     <string name="chat_status">ステータス</string>
-    <string name="chat_notify">メッセージの通知</string>
+    <string name="chat_notify">新着メッセージの通知</string>
     <string name="chat_notify_note">接続を保つため、バッテリーを少し多く使います</string>
     <string name="chat_popups">ゲーム上にメッセージを表示</string>
     <string name="chat_voice_input">音声入力</string>
@@ -709,7 +709,7 @@
     <string name="achievement_share">プレイヤーの %1$s%% が解除</string>
     <string name="achievements_hidden_more">非公開があと %1$d 件</string>
     <string name="update_progress">ダウンロード中: %1$d%%</string>
-    <string name="notifications_row">通知</string>
+    <string name="notifications_row">アプリの通知</string>
     <string name="notifications_row_note">メッセージ、通話、ダウンロード</string>
     <string name="report_problem_note">開発者に説明とレポートを送る</string>
     <string name="sign_in_checking">サインインを確認中…</string>
@@ -897,4 +897,13 @@
     <string name="mods_needs_loader">このMODにはBepInExなどのMODローダーが必要です。先にローダーを追加するか、ローダーが含まれるファイルを選んでください。</string>
     <string name="mods_empty">このファイルには追加できるものがありません。</string>
     <string name="mods_64bit">このゲームは64ビットです。ゲームのコードを変更するMODはまだ動作せず、ゲームが終了することがあります。</string>
+    <string name="mods_remove_question">MOD「%s」を端末から削除しますか？</string>
+    <string name="cancel_download_question">%s のダウンロードを中止しますか？ ダウンロード済みの分はゲームを削除するまで残ります。</string>
+    <string name="keep_downloading">ダウンロードを続ける</string>
+    <string name="try_anyway">それでも試す</string>
+    <string name="quit_short">終了</string>
+    <string name="open_in_library">ライブラリで開く</string>
+    <string name="share_apps">ほかのアプリ</string>
+    <string name="add_cover">カバーを追加</string>
+    <string name="game_says">ゲームからのメッセージ</string>
 </resources>

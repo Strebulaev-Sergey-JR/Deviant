@@ -475,7 +475,7 @@
     <string name="chat_section_groups">Групові чати</string>
     <string name="chat_invisible">Невидимий</string>
     <string name="chat_status">Статус</string>
-    <string name="chat_notify">Сповіщення про повідомлення</string>
+    <string name="chat_notify">Сповіщення про нові повідомлення</string>
     <string name="chat_notify_note">Залишається на зв’язку й трохи більше витрачає батарею</string>
     <string name="chat_popups">Повідомлення поверх гри</string>
     <string name="chat_voice_input">Диктувати</string>
@@ -709,7 +709,7 @@
     <string name="achievement_share">є в %1$s%% гравців</string>
     <string name="achievements_hidden_more">Ще прихованих: %1$d</string>
     <string name="update_progress">Завантажуємо: %1$d%%</string>
-    <string name="notifications_row">Сповіщення</string>
+    <string name="notifications_row">Сповіщення застосунку</string>
     <string name="notifications_row_note">Повідомлення, дзвінки та завантаження</string>
     <string name="report_problem_note">Надіслати розробникам опис і звіт</string>
     <string name="sign_in_checking">Перевіряємо вхід…</string>
@@ -897,4 +897,13 @@
     <string name="mods_needs_loader">Цьому моду потрібен завантажувач модів, наприклад BepInEx. Спершу додайте завантажувач або виберіть файл, де він уже є.</string>
     <string name="mods_empty">У цьому файлі нічого додавати.</string>
     <string name="mods_64bit">Це 64-бітна гра. Моди, що змінюють код гри, у ній поки не працюють і можуть її закрити.</string>
+    <string name="mods_remove_question">Видалити мод «%s» з телефона?</string>
+    <string name="cancel_download_question">Скасувати завантаження %s? Уже завантажене залишиться, доки ви не видалите гру.</string>
+    <string name="keep_downloading">Завантажувати далі</string>
+    <string name="try_anyway">Усе одно спробувати</string>
+    <string name="quit_short">Вийти</string>
+    <string name="open_in_library">Відкрити в бібліотеці</string>
+    <string name="share_apps">Інший застосунок</string>
+    <string name="add_cover">Додати обкладинку</string>
+    <string name="game_says">Повідомлення від гри</string>
 </resources>

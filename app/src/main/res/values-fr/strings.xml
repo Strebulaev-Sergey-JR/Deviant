@@ -475,7 +475,7 @@
     <string name="chat_section_groups">Discussions de groupe</string>
     <string name="chat_invisible">Invisible</string>
     <string name="chat_status">Statut</string>
-    <string name="chat_notify">Notifications de messages</string>
+    <string name="chat_notify">Alertes de nouveaux messages</string>
     <string name="chat_notify_note">Reste connecté et consomme un peu plus de batterie</string>
     <string name="chat_popups">Messages par-dessus le jeu</string>
     <string name="chat_voice_input">Dicter</string>
@@ -709,7 +709,7 @@
     <string name="achievement_share">%1$s%% des joueurs l\'ont</string>
     <string name="achievements_hidden_more">Autres masqués : %1$d</string>
     <string name="update_progress">Téléchargement : %1$d%%</string>
-    <string name="notifications_row">Notifications</string>
+    <string name="notifications_row">Notifications de l’application</string>
     <string name="notifications_row_note">Messages, appels et téléchargements</string>
     <string name="report_problem_note">Envoyer aux développeurs un message et un rapport</string>
     <string name="sign_in_checking">Vérification de la connexion…</string>
@@ -897,4 +897,13 @@
     <string name="mods_needs_loader">Ce mod a besoin d\'un chargeur de mods, comme BepInEx. Ajoutez d\'abord le chargeur, ou choisissez un fichier qui le contient.</string>
     <string name="mods_empty">Il n\'y a rien à ajouter dans ce fichier.</string>
     <string name="mods_64bit">Ce jeu est en 64 bits. Les mods qui modifient le code du jeu n\'y fonctionnent pas encore et peuvent le fermer.</string>
+    <string name="mods_remove_question">Supprimer le mod « %s » du téléphone ?</string>
+    <string name="cancel_download_question">Annuler le téléchargement de %s ? Ce qui est déjà là reste jusqu’à la suppression du jeu.</string>
+    <string name="keep_downloading">Continuer le téléchargement</string>
+    <string name="try_anyway">Essayer quand même</string>
+    <string name="quit_short">Quitter</string>
+    <string name="open_in_library">Ouvrir dans la bibliothèque</string>
+    <string name="share_apps">Autre application</string>
+    <string name="add_cover">Ajouter une jaquette</string>
+    <string name="game_says">Message du jeu</string>
 </resources>

@@ -8,7 +8,7 @@
     <LinearLayout
         android:id="@+id/header"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="56dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
@@ -48,6 +48,14 @@
             android:layout_marginStart="10dp"
             android:contentDescription="@string/refresh"
             android:src="@drawable/ic_refresh" />
+
+        <!-- A game of the player's own, from any file. -->
+        <ImageButton
+            android:id="@+id/add_game"
+            style="@style/Round"
+            android:layout_marginStart="10dp"
+            android:contentDescription="@string/own_add"
+            android:src="@drawable/ic_plus" />
     </LinearLayout>
 
     <FrameLayout

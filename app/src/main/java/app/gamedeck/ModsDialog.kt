@@ -39,10 +39,13 @@ object ModsDialog {
                 change(activity, appId, name) { Mods.turn(activity.applicationContext, appId, mod.id, !mod.on) }
             }
             .setNeutralButton(R.string.mods_remove) { _, _ ->
-                change(activity, appId, name) { Mods.remove(activity.applicationContext, appId, mod.id) }
+                val question = activity.getString(R.string.mods_remove_question, mod.name)
+                activity.ask(question, R.string.mods_remove, danger = true) {
+                    change(activity, appId, name) { Mods.remove(activity.applicationContext, appId, mod.id) }
+                }
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .showFullscreen()
+            .showFullscreen(AlertDialog.BUTTON_NEUTRAL)
     }
 
     private fun pick(activity: Activity, appId: Int) {

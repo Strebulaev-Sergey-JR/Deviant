@@ -448,7 +448,7 @@ language() {
     say "signing in"
     on am start -W -n $package/.SignInActivity >/dev/null; sleep 6; shot a-stores
     steam_signin 6 && shot a-signin
-    tap use_password && shot b-password
+    drag up; tap use_password && shot b-password
     screen 2340x1080 420; shot x-password-sideways
     on am force-stop $package; on am start -W -n $package/.SignInActivity >/dev/null; sleep 5; steam_signin 5 && shot x-signin-sideways
 

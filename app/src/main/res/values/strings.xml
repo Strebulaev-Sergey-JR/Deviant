@@ -480,7 +480,7 @@
     <string name="chat_section_groups">Group chats</string>
     <string name="chat_invisible">Invisible</string>
     <string name="chat_status">Status</string>
-    <string name="chat_notify">Message notifications</string>
+    <string name="chat_notify">New message alerts</string>
     <string name="chat_notify_note">Stays connected and uses a little more battery</string>
     <string name="chat_popups">Messages over the game</string>
     <string name="chat_voice_input">Dictate</string>
@@ -714,7 +714,7 @@
     <string name="achievement_share">%1$s%% of players have it</string>
     <string name="achievements_hidden_more">%1$d more hidden</string>
     <string name="update_progress">Downloading: %1$d%%</string>
-    <string name="notifications_row">Notifications</string>
+    <string name="notifications_row">App notifications</string>
     <string name="notifications_row_note">Messages, calls and downloads</string>
     <string name="report_problem_note">Send the developers your words and a report</string>
     <string name="sign_in_checking">Checking the sign-in…</string>
@@ -913,4 +913,13 @@
     <string name="mods_needs_loader">This mod needs a mod loader, such as BepInEx. Add the loader first, or pick a file that has it inside.</string>
     <string name="mods_empty">There is nothing to add in this file.</string>
     <string name="mods_64bit">This game is 64-bit. Mods that change the game\'s code do not work in it yet and may close it.</string>
+    <string name="mods_remove_question">Remove the mod “%s” from the phone?</string>
+    <string name="cancel_download_question">Cancel the download of %s? What is already here stays until you delete the game.</string>
+    <string name="keep_downloading">Keep downloading</string>
+    <string name="try_anyway">Try anyway</string>
+    <string name="quit_short">Quit</string>
+    <string name="open_in_library">Open in library</string>
+    <string name="share_apps">Another app</string>
+    <string name="add_cover">Add a cover</string>
+    <string name="game_says">A message from the game</string>
 </resources>

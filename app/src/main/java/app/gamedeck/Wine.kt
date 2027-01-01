@@ -318,8 +318,9 @@ class Wine(
             "LANG" to "en_US.UTF-8",
             "LC_ALL" to "en_US.UTF-8",
             // Which libraries of its own a program loaded says what it is made with, for a report.
+            // "+msgbox" writes the words of a message box, which the app says again: see WindowsMessages.
             // Tracing more than that, Vulkan's calls above all, would slow the game it describes.
-            "WINEDEBUG" to "fixme-all,+loaddll",
+            "WINEDEBUG" to "fixme-all,+loaddll,+msgbox",
             // Turnip says in Android's log how far it got in starting up.
             "TU_DEBUG" to "startup",
             // Proton would hand Steam's own libraries over to a Linux Steam, which a phone has not got.

@@ -118,7 +118,7 @@
                     android:layout_weight="1"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
-                    android:text="@string/in_library"
+                    android:text="@string/open_in_library"
                     android:textSize="14sp"
                     android:visibility="gone" />
 
@@ -141,17 +141,6 @@
                     android:padding="13dp"
                     android:src="@drawable/ic_share"
                     android:tooltipText="@string/store_share" />
-
-                <ImageButton
-                    android:id="@+id/product_send"
-                    style="@style/Round"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="8dp"
-                    android:contentDescription="@string/store_send_friend"
-                    android:padding="13dp"
-                    android:src="@drawable/ic_send"
-                    android:tooltipText="@string/store_send_friend" />
             </LinearLayout>
 
             <app.gamedeck.SidewaysScroll

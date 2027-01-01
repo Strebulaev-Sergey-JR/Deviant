@@ -310,7 +310,7 @@ class Wishlist(page: SteamPage) : ItemList(page) {
     }
 
     private fun remove(item: Item) {
-        page.activity.ask(page.activity.getString(R.string.wish_remove_question, item.name), R.string.wish_remove) {
+        page.activity.ask(page.activity.getString(R.string.wish_remove_question, item.name), R.string.wish_remove, danger = true) {
             page.ask({ page.api.wish(item.appId, false) }) { result ->
                 result.onSuccess {
                     page.wishes++

@@ -475,7 +475,7 @@
     <string name="chat_section_groups">그룹 채팅</string>
     <string name="chat_invisible">오프라인으로 표시</string>
     <string name="chat_status">상태</string>
-    <string name="chat_notify">메시지 알림</string>
+    <string name="chat_notify">새 메시지 알림</string>
     <string name="chat_notify_note">연결을 유지하며 배터리를 조금 더 사용합니다</string>
     <string name="chat_popups">게임 위에 메시지 표시</string>
     <string name="chat_voice_input">음성 입력</string>
@@ -709,7 +709,7 @@
     <string name="achievement_share">플레이어의 %1$s%%가 달성</string>
     <string name="achievements_hidden_more">숨겨진 도전 과제 %1$d개 더</string>
     <string name="update_progress">다운로드 중: %1$d%%</string>
-    <string name="notifications_row">알림</string>
+    <string name="notifications_row">앱 알림</string>
     <string name="notifications_row_note">메시지, 통화, 다운로드</string>
     <string name="report_problem_note">개발자에게 설명과 보고서 보내기</string>
     <string name="sign_in_checking">로그인 확인 중…</string>
@@ -897,4 +897,13 @@
     <string name="mods_needs_loader">이 모드에는 BepInEx 같은 모드 로더가 필요합니다. 로더를 먼저 추가하거나 로더가 들어 있는 파일을 선택하세요.</string>
     <string name="mods_empty">이 파일에는 추가할 것이 없습니다.</string>
     <string name="mods_64bit">이 게임은 64비트입니다. 게임 코드를 바꾸는 모드는 아직 작동하지 않으며 게임이 종료될 수 있습니다.</string>
+    <string name="mods_remove_question">모드 “%s”을(를) 휴대전화에서 삭제할까요?</string>
+    <string name="cancel_download_question">%s 다운로드를 취소할까요? 이미 받은 부분은 게임을 삭제할 때까지 남습니다.</string>
+    <string name="keep_downloading">계속 다운로드</string>
+    <string name="try_anyway">그래도 시도</string>
+    <string name="quit_short">종료</string>
+    <string name="open_in_library">라이브러리에서 열기</string>
+    <string name="share_apps">다른 앱</string>
+    <string name="add_cover">표지 추가</string>
+    <string name="game_says">게임에서 보낸 메시지</string>
 </resources>

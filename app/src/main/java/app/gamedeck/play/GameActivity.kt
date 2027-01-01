@@ -709,10 +709,13 @@ class GameActivity : Activity(), Desktop.Events {
     private fun watch() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
         val began = SystemClock.elapsedRealtime()
+        // An installer asks its questions in boxes of its own.
+        val messages = if (installing) null else WindowsMessages(wine.log)
         while (true) {
             val seconds = (SystemClock.elapsedRealtime() - began) / 1000
             count()
             LogFile.trim(wine.log)
+            messages?.news()?.let { runOnUiThread { showWindowsMessage(it) } }
             if (paused) {
                 // Android does not say so to a game that it keeps running in the background.
                 if (!visible && !rested && Memory.runningOut(this)) runOnUiThread(::rest)
@@ -973,7 +976,7 @@ class GameActivity : Activity(), Desktop.Events {
             .setMessage(R.string.cancel_start_question)
             .setPositiveButton(R.string.call_off_start) { _, _ -> cancelStart() }
             .setNegativeButton(R.string.keep_starting, null)
-            .showFullscreen()
+            .showFullscreen(AlertDialog.BUTTON_POSITIVE)
     }
 
     /** Lets the player move the buttons, over the game as it goes on. */
@@ -1191,14 +1194,15 @@ class GameActivity : Activity(), Desktop.Events {
         }
         view.findViewById<View>(R.id.failed_details).apply {
             setOnClickListener {
-                visibility = View.GONE
                 val details = view.findViewById<TextView>(R.id.failed_log)
+                val open = details.visibility != View.VISIBLE
                 details.text = "$raw\n\n$log".trim()
-                details.visibility = View.VISIBLE
+                details.visibility = if (open) View.VISIBLE else View.GONE
+                (this as Button).setText(if (open) R.string.hide_details else R.string.details)
             }
         }
         root.addView(view)
-        view.findViewById<View>(if (appId != 0) R.id.failed_again else R.id.failed_close).requestFocus()
+        view.findViewById<View>(R.id.failed_send).requestFocus()
     }
 
     /**

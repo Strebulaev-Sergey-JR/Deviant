@@ -60,12 +60,12 @@ class SignInActivity : Activity() {
         }
         val rows = Rows(view(R.id.choice_rows))
         rows.group()
-        rows.action(R.drawable.ic_store, R.string.store_name_steam) {
+        rows.action(Store.STEAM.icon, R.string.store_name_steam) {
             steam = true
             SignIn.attach(this, ::render)
         }
         for ((store, name) in listOf(Store.EPIC to R.string.store_name_epic, Store.GOG to R.string.store_name_gog)) {
-            rows.action(R.drawable.ic_store, name) { startActivityForResult(StoreSignInActivity.intent(this, store), STORE_SIGN_IN) }
+            rows.action(store.icon, name) { startActivityForResult(StoreSignInActivity.intent(this, store), STORE_SIGN_IN) }
         }
         // Games from the player's own files need no account.
         rows.action(R.drawable.ic_library, R.string.store_name_local) {

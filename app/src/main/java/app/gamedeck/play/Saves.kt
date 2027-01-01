@@ -19,6 +19,7 @@ import app.gamedeck.light.Clash
 import app.gamedeck.light.SaveSync
 import app.gamedeck.showFullscreen
 import app.gamedeck.size
+import app.gamedeck.themed
 import java.io.IOException
 import java.text.DateFormat
 import java.util.Calendar
@@ -158,6 +159,15 @@ fun Activity.chooseSaves(game: String, clash: Clash, later: () -> Unit = {}, cho
         // A stray touch or swipe is no answer.
         .setCancelable(false)
         .showFullscreen()
+        .run {
+            // Either answer writes over the other saves: the newer one stands out, not always the phone's.
+            fun paint(which: Int, newer: Boolean) = getButton(which).run {
+                setBackgroundResource(if (newer) R.drawable.bg_button else R.drawable.bg_button_second)
+                setTextColor(context.themed(if (newer) R.attr.onAccent else R.attr.text))
+            }
+            paint(AlertDialog.BUTTON_POSITIVE, clash.mineTime > clash.theirTime)
+            paint(AlertDialog.BUTTON_NEGATIVE, clash.theirTime > clash.mineTime)
+        }
 }
 
 /**

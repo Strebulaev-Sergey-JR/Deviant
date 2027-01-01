@@ -197,7 +197,8 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
         AlertDialog.Builder(activity)
             .setMessage(R.string.own_torrent_mobile)
             .setPositiveButton(R.string.use_mobile_data) { _, _ -> then(true) }
-            .setNegativeButton(R.string.own_torrent_wifi) { _, _ -> then(false) }
+            .setNeutralButton(R.string.own_torrent_wifi) { _, _ -> then(false) }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> give() }
             .setOnCancelListener { give() }
             .showFullscreen()
     }

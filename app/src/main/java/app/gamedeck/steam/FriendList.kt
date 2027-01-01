@@ -331,7 +331,7 @@ class FriendList(private val host: FriendsHost, private val chat: Talks) {
         )
     }
 
-    private fun remove(friend: Friend) = activity.ask(activity.getString(R.string.chat_remove_ask, friend.name), R.string.chat_remove) {
+    private fun remove(friend: Friend) = activity.ask(activity.getString(R.string.chat_remove_ask, friend.name), R.string.chat_remove, danger = true) {
         chat.remove(friend.id) { result ->
             result.onSuccess { load() }.onFailure { activity.toast(host.describe(it)) }
         }
