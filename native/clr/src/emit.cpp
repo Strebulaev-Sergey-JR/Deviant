@@ -851,6 +851,9 @@ struct Emitter {
             word |= jump.isShort ? (u32(by >> 2) & 0x7FFFF) << 5 : u32(by >> 2) & 0x3FFFFFF;
         }
         for (const Table& table : tables) a.words[table.at / 4] = labels[table.label] - table.from;
+        // A mod loader writes a jump of four instructions over the beginning of a method, which may
+        // not reach into the next one.
+        while (a.here() < 16) a.brk(0);
         return finish();
     }
 

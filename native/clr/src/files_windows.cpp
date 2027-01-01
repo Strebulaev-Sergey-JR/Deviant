@@ -125,7 +125,14 @@ bool lock(Handle file, i64 from, i64 count, bool on, i32* error) {
     const DWORD low = DWORD(from), high = DWORD(u64(from) >> 32), many = DWORD(count), more = DWORD(u64(count) >> 32);
     return result(on ? LockFile(HANDLE(file), low, high, many, more) : UnlockFile(HANDLE(file), low, high, many, more), error);
 }
-Handle standard(int which) { return Handle(GetStdHandle(which == 0 ? STD_INPUT_HANDLE : which == 1 ? STD_OUTPUT_HANDLE : STD_ERROR_HANDLE)); }
+Handle standard(int which) {
+    const HANDLE one = GetStdHandle(which == 0 ? STD_INPUT_HANDLE : which == 1 ? STD_OUTPUT_HANDLE : STD_ERROR_HANDLE);
+    if (one && one != INVALID_HANDLE_VALUE) return Handle(one);
+    // A program with a window has none, and the class library fails on that when Console is first
+    // touched. What is written to nowhere gets lost, and nothing is there to be read.
+    static const HANDLE nowhere = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    return Handle(nowhere);
+}
 bool pipe(Handle* read, Handle* write, i32* error) {
     SECURITY_ATTRIBUTES kept{sizeof(kept), nullptr, TRUE};
     HANDLE in, out;
