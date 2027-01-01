@@ -25,6 +25,8 @@ class Facts(
     val order: Boolean,
     /** Every program that could be the game, the biggest first. */
     val programs: List<String>,
+    /** The protection of discs it carries, see [DiscProtection]. */
+    val disc: String?,
 ) {
     companion object {
         private fun file(context: Context, appId: Int) = File(context.filesDir, "games/$appId.look")
@@ -37,7 +39,7 @@ class Facts(
             if (completed != 0L) {
                 file(context, appId).writeText(
                     JSONObject().put("version", VERSION).put("completed", completed).put("guard", facts.guard).put("steam", facts.steam)
-                        .put("order", facts.order).put("programs", JSONArray(facts.programs)).toString(),
+                        .put("order", facts.order).put("programs", JSONArray(facts.programs)).put("disc", facts.disc).toString(),
                 )
             }
             return facts
@@ -50,6 +52,7 @@ class Facts(
                 Facts(
                     if (json.has("guard")) json.getString("guard") else null,
                     json.getBoolean("steam"), json.getBoolean("order"), List(programs.length(), programs::getString),
+                    if (json.has("disc")) json.getString("disc") else null,
                 )
             }
         } catch (e: Exception) {
@@ -60,6 +63,7 @@ class Facts(
             var guard: String? = null
             var steam = false
             var order = false
+            var disc: String? = null
             val programs = ArrayList<Pair<String, Long>>()
             if (root.isDirectory) Files.walkFileTree(root.toPath(), object : SimpleFileVisitor<Path>() {
                 override fun preVisitDirectory(folder: Path, about: BasicFileAttributes): FileVisitResult {
@@ -72,17 +76,21 @@ class Facts(
                     val name = at.fileName.toString()
                     if (guard == null) guard = AntiCheat.named(name)
                     if (!order) order = Programs.needsOrder(path)
-                    if (Programs.likely(path)) programs += path to about.size()
+                    if (disc == null) disc = DiscProtection.named(name)
+                    if (Programs.likely(path)) {
+                        programs += path to about.size()
+                        if (disc == null) disc = DiscProtection.inside(at.toFile())
+                    }
                     if (!steam) steam = SteamClient.wants(at.toFile())
                     return FileVisitResult.CONTINUE
                 }
 
                 override fun visitFileFailed(at: Path, why: IOException) = FileVisitResult.CONTINUE
             })
-            return Facts(guard, steam, order, programs.sortedByDescending { it.second }.map { it.first })
+            return Facts(guard, steam, order, programs.sortedByDescending { it.second }.map { it.first }, disc)
         }
 
         /** Raise when any of them is found in another way. */
-        private const val VERSION = 1
+        private const val VERSION = 2
     }
 }

@@ -28,6 +28,10 @@ import app.gamedeck.local.LocalLibrary
 import app.gamedeck.local.OwnFlow
 import app.gamedeck.local.OwnRules
 import app.gamedeck.play.AntiCheat
+import app.gamedeck.play.GameSettings
+import app.gamedeck.play.SteamChoice
+import app.gamedeck.play.Programs
+import app.gamedeck.play.Facts
 import app.gamedeck.play.GameActivity
 import app.gamedeck.play.LaunchOptions
 import app.gamedeck.play.Report
@@ -802,19 +806,45 @@ class ShellActivity : Activity() {
         // Looks through the game's folders, which takes a moment for a large one.
         Thread {
             val guard = AntiCheat.found(applicationContext, game.appId)
+            val disc = Facts.of(applicationContext, game.appId).disc
+            val offline = if (guard == null) null else Programs.offline(applicationContext, game.appId)
+            val others = SteamChoice.asks(applicationContext, game.appId)
             runOnUiThread {
-                when {
-                    isFinishing || isDestroyed -> Unit
-                    guard == null -> start(game, join)
-                    else -> ask(getString(R.string.anti_cheat_warning, game.name, guard, StoreIds.store(game.appId).label(this)), R.string.play_anyway, guard) { start(game, join) }
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                fun steam(offline: Boolean) =
+                    if (others && !offline) askWhichSteam(game) { start(game, join, offline) } else start(game, join, offline)
+                fun guarded() {
+                    if (guard == null) return steam(false)
+                    val warning = getString(R.string.anti_cheat_warning, game.name, guard, StoreIds.store(game.appId).label(this))
+                    if (offline == null) return ask(warning, R.string.play_anyway, guard) { steam(false) }
+                    AlertDialog.Builder(this).setTitle(guard).setMessage(warning)
+                        .setPositiveButton(R.string.play_offline) { _, _ -> steam(true) }
+                        .setNeutralButton(R.string.play_anyway) { _, _ -> steam(false) }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .showFullscreen()
                 }
+                if (disc == null) guarded() else ask(getString(R.string.disc_protection_warning, game.name, disc), R.string.play_anyway, disc) { guarded() }
             }
         }.start()
     }
 
-    private fun start(game: Game, join: String) {
+    /** On a phone with little memory Valve's client is the player's choice, not the app's. */
+    private fun askWhichSteam(game: Game, start: () -> Unit) {
+        AlertDialog.Builder(this).setTitle(game.name).setMessage(R.string.with_others_question)
+            .setPositiveButton(R.string.with_others_full) { _, _ ->
+                GameSettings.load(this, game.appId).copy(fullSteam = true).save(this, game.appId)
+                start()
+            }
+            .setNegativeButton(R.string.with_others_alone) { _, _ ->
+                SteamChoice.playsAlone(this, game.appId)
+                start()
+            }
+            .showFullscreen()
+    }
+
+    private fun start(game: Game, join: String, offline: Boolean = false) {
         makeRoom(game.appId)
-        GameActivity.play(this, game, join)
+        GameActivity.play(this, game, join, offline)
     }
 
     /** A game asked for on its page in the store: the game's own screen shows how it goes. */

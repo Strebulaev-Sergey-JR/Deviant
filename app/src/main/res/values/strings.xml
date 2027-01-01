@@ -913,4 +913,14 @@
     <string name="mods_needs_loader">This mod needs a mod loader, such as BepInEx. Add the loader first, or pick a file that has it inside.</string>
     <string name="mods_empty">There is nothing to add in this file.</string>
     <string name="mods_64bit">This game is 64-bit. Mods that change the game\'s code do not work in it yet and may close it.</string>
+    <string name="installing_extras">Installing what the game needs. This is done once.</string>
+    <string name="needs_full_steam">Playing with others needs the full Steam client. Restart the game with it?</string>
+    <string name="needs_full_steam_little">Playing with others needs the full Steam client. On this phone it may close other apps or even restart the phone. Restart the game with it?</string>
+    <string name="restart_now">Restart</string>
+    <string name="game_hung">The game stopped responding. The next start goes without fast thread synchronisation. Restart now?</string>
+    <string name="disc_protection_warning">%1$s is protected by %2$s, a disc protection that needs a Windows driver. A phone has none, so the game will most likely not start.</string>
+    <string name="play_offline">Start offline</string>
+    <string name="with_others_question">This game is played with others through Steam, which needs the full Steam client. On this phone it may close other apps or even restart the phone.</string>
+    <string name="with_others_full">Use full Steam</string>
+    <string name="with_others_alone">Play alone</string>
 </resources>

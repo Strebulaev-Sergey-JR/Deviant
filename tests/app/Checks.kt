@@ -126,7 +126,7 @@ private fun requirements() {
 private fun suspects() {
     val none = emptySet<Own>()
     val all = setOf(STEAM)
-    same("a game that goes well", starts(none), List(8) { none } to Suspects(cleared = all))
+    same("a game that goes well", starts(none), List(8) { none } to Suspects(cleared = Own.entries.toSet()))
     val (without, known) = starts(all)
     same("what is left out", without, List(8) { if (it == 0) none else all })
     same("who stays out", known.without, all)

@@ -40,8 +40,8 @@ class GogContent private constructor(override val files: List<ContentFile>, priv
         /** Where GOG's setup files go, which are no part of the game. */
         const val SUPPORT = "__support"
 
-        /** Microsoft's installers, which the runtime already has what they would bring, as with Steam's. */
-        private val COVERED = listOf("MSVC", "DirectX", "dotNet", "XNA")
+        /** Microsoft's installers of what the runtime already has, as with Steam's. */
+        private val COVERED = listOf("MSVC", "DirectX")
 
         fun load(context: Context, id: String): GogContent {
             val build = build(id)

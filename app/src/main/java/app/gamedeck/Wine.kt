@@ -270,6 +270,15 @@ class Wine(
         }
     }
 
+    /** Waits until no Windows program runs any more, for at most so long. */
+    fun settle(seconds: Long) {
+        try {
+            server(seconds, "-w")
+        } catch (e: IOException) {
+            // Whatever still runs is ended by [stop].
+        }
+    }
+
     private val loader get() = File(runtime, "lib/wine/aarch64-unix/wine").path
 
     private fun server(seconds: Long, argument: String) =

@@ -897,4 +897,14 @@
     <string name="mods_needs_loader">Цьому моду потрібен завантажувач модів, наприклад BepInEx. Спершу додайте завантажувач або виберіть файл, де він уже є.</string>
     <string name="mods_empty">У цьому файлі нічого додавати.</string>
     <string name="mods_64bit">Це 64-бітна гра. Моди, що змінюють код гри, у ній поки не працюють і можуть її закрити.</string>
+    <string name="installing_extras">Встановлюється те, що потрібно грі. Це робиться один раз.</string>
+    <string name="needs_full_steam">Для гри з іншими потрібен повний клієнт Steam. Перезапустити гру з ним?</string>
+    <string name="needs_full_steam_little">Для гри з іншими потрібен повний клієнт Steam. На цьому телефоні він може закрити інші програми або навіть перезавантажити телефон. Перезапустити гру з ним?</string>
+    <string name="restart_now">Перезапустити</string>
+    <string name="game_hung">Гра перестала відповідати. Під час наступного запуску швидку синхронізацію потоків буде вимкнено. Перезапустити зараз?</string>
+    <string name="disc_protection_warning">%1$s захищена %2$s — дисковим захистом, якому потрібен драйвер Windows. На телефоні його немає, тому гра, найімовірніше, не запуститься.</string>
+    <string name="play_offline">Запустити офлайн</string>
+    <string name="with_others_question">У цю гру грають з іншими через Steam, а для цього потрібен повний клієнт Steam. На цьому телефоні він може закрити інші програми або навіть перезавантажити телефон.</string>
+    <string name="with_others_full">Повний Steam</string>
+    <string name="with_others_alone">Грати самому</string>
 </resources>

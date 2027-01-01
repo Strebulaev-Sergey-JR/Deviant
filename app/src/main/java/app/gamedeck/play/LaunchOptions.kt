@@ -201,9 +201,16 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
     /** The parts of the app's own that this game goes without, though the player has left the choice to it. */
     private fun switchedOff(): List<String> {
         val without = parts().without
-        fun says(name: Int, instead: String) = "${activity.getString(name)}: $instead"
+        fun says(part: Own, changes: Boolean, name: Int, instead: () -> String) =
+            if (part in without && changes) "${activity.getString(name)}: ${instead()}" else null
         return listOfNotNull(
-            says(R.string.option_steam, activity.getString(R.string.valve_client)).takeIf { Own.STEAM in without && settings.steam },
+            says(Own.STEAM, settings.steam, R.string.option_steam) { activity.getString(R.string.valve_client) },
+            says(Own.AVX, !settings.avx, R.string.option_avx) { activity.getString(R.string.on) },
+            says(Own.FAST_SYNC, settings.fastSync, R.string.option_fast_sync) { activity.getString(R.string.off) },
+            says(Own.TRANSLATION, settings.fastTranslation, R.string.option_fast_translation) { activity.getString(R.string.off) },
+            says(Own.RESOLUTION, settings.screen == Screen.AUTO, R.string.option_screen) {
+                activity.resources.getStringArray(R.array.screens)[Screen.LOW.ordinal]
+            },
         )
     }
 

@@ -905,4 +905,14 @@
     <string name="mods_needs_loader">Этому моду нужен загрузчик модов, например BepInEx. Сначала добавьте загрузчик или выберите файл, где он уже есть.</string>
     <string name="mods_empty">В этом файле нечего добавлять.</string>
     <string name="mods_64bit">Это 64-битная игра. Моды, меняющие код игры, в ней пока не работают и могут её закрыть.</string>
+    <string name="installing_extras">Устанавливается то, что нужно игре. Это делается один раз.</string>
+    <string name="needs_full_steam">Для игры с другими нужен полный клиент Steam. Перезапустить игру с ним?</string>
+    <string name="needs_full_steam_little">Для игры с другими нужен полный клиент Steam. На этом телефоне он может закрыть другие приложения или даже перезагрузить телефон. Перезапустить игру с ним?</string>
+    <string name="restart_now">Перезапустить</string>
+    <string name="game_hung">Игра перестала отвечать. При следующем запуске быстрая синхронизация потоков будет отключена. Перезапустить сейчас?</string>
+    <string name="disc_protection_warning">%1$s защищена %2$s — дисковой защитой, которой нужен драйвер Windows. На телефоне его нет, поэтому игра, скорее всего, не запустится.</string>
+    <string name="play_offline">Запустить офлайн</string>
+    <string name="with_others_question">В эту игру играют с другими через Steam, а для этого нужен полный клиент Steam. На этом телефоне он может закрыть другие приложения или даже перезагрузить телефон.</string>
+    <string name="with_others_full">Полный Steam</string>
+    <string name="with_others_alone">Играть одному</string>
 </resources>

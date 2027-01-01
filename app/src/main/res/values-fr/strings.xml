@@ -897,4 +897,14 @@
     <string name="mods_needs_loader">Ce mod a besoin d\'un chargeur de mods, comme BepInEx. Ajoutez d\'abord le chargeur, ou choisissez un fichier qui le contient.</string>
     <string name="mods_empty">Il n\'y a rien à ajouter dans ce fichier.</string>
     <string name="mods_64bit">Ce jeu est en 64 bits. Les mods qui modifient le code du jeu n\'y fonctionnent pas encore et peuvent le fermer.</string>
+    <string name="installing_extras">Installation de ce dont le jeu a besoin. Cela se fait une seule fois.</string>
+    <string name="needs_full_steam">Pour jouer avec d’autres, le client Steam complet est nécessaire. Redémarrer le jeu avec lui ?</string>
+    <string name="needs_full_steam_little">Pour jouer avec d’autres, le client Steam complet est nécessaire. Sur ce téléphone, il peut fermer d’autres applis ou même redémarrer le téléphone. Redémarrer le jeu avec lui ?</string>
+    <string name="restart_now">Redémarrer</string>
+    <string name="game_hung">Le jeu ne répond plus. Au prochain lancement, la synchronisation rapide des threads sera désactivée. Redémarrer maintenant ?</string>
+    <string name="disc_protection_warning">%1$s est protégé par %2$s, une protection de disque qui exige un pilote Windows. Un téléphone n’en a pas : le jeu ne démarrera très probablement pas.</string>
+    <string name="play_offline">Lancer hors ligne</string>
+    <string name="with_others_question">Ce jeu se joue avec d’autres via Steam, ce qui demande le client Steam complet. Sur ce téléphone, il peut fermer d’autres applis ou même redémarrer le téléphone.</string>
+    <string name="with_others_full">Steam complet</string>
+    <string name="with_others_alone">Jouer seul</string>
 </resources>
