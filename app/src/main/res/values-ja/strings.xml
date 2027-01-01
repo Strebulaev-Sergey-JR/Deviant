@@ -999,4 +999,14 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="installing_extras">ゲームに必要なものをインストールしています。これは一度だけです。</string>
+    <string name="needs_full_steam">他の人と遊ぶにはSteamの完全版クライアントが必要です。これを使ってゲームを再起動しますか？</string>
+    <string name="needs_full_steam_little">他の人と遊ぶにはSteamの完全版クライアントが必要です。このスマートフォンでは、他のアプリが閉じたり、端末が再起動したりすることがあります。これを使ってゲームを再起動しますか？</string>
+    <string name="restart_now">再起動</string>
+    <string name="game_hung">ゲームが応答しなくなりました。次回の起動では高速スレッド同期を使いません。今すぐ再起動しますか？</string>
+    <string name="disc_protection_warning">%1$sは%2$sで保護されています。これはWindowsのドライバーが必要なディスク保護です。スマートフォンにはないため、ゲームはおそらく起動しません。</string>
+    <string name="play_offline">オフラインで起動</string>
+    <string name="with_others_question">このゲームはSteamを通じて他の人と遊ぶもので、Steamの完全版クライアントが必要です。このスマートフォンでは、他のアプリが閉じたり、端末が再起動したりすることがあります。</string>
+    <string name="with_others_full">完全版Steamを使う</string>
+    <string name="with_others_alone">一人で遊ぶ</string>
 </resources>

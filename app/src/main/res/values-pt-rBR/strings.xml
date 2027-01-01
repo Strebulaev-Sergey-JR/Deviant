@@ -999,4 +999,14 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="installing_extras">Instalando o que o jogo precisa. Isso é feito uma vez.</string>
+    <string name="needs_full_steam">Para jogar com outras pessoas é preciso o cliente completo do Steam. Reiniciar o jogo com ele?</string>
+    <string name="needs_full_steam_little">Para jogar com outras pessoas é preciso o cliente completo do Steam. Neste celular ele pode fechar outros apps ou até reiniciar o celular. Reiniciar o jogo com ele?</string>
+    <string name="restart_now">Reiniciar</string>
+    <string name="game_hung">O jogo parou de responder. Na próxima vez ele abre sem a sincronização rápida de threads. Reiniciar agora?</string>
+    <string name="disc_protection_warning">%1$s é protegido por %2$s, uma proteção de disco que precisa de um driver do Windows. Um celular não o tem, então o jogo provavelmente não vai abrir.</string>
+    <string name="play_offline">Iniciar offline</string>
+    <string name="with_others_question">Neste jogo se joga com outras pessoas pelo Steam, e para isso é preciso o cliente completo do Steam. Neste celular ele pode fechar outros apps ou até reiniciar o celular.</string>
+    <string name="with_others_full">Steam completo</string>
+    <string name="with_others_alone">Jogar sozinho</string>
 </resources>

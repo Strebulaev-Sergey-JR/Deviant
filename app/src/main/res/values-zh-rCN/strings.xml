@@ -999,4 +999,14 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="installing_extras">正在安装游戏所需的组件，只需一次。</string>
+    <string name="needs_full_steam">与他人联机需要完整的 Steam 客户端。要使用它重新启动游戏吗？</string>
+    <string name="needs_full_steam_little">与他人联机需要完整的 Steam 客户端。在这部手机上，它可能会关闭其他应用，甚至让手机重启。要使用它重新启动游戏吗？</string>
+    <string name="restart_now">重新启动</string>
+    <string name="game_hung">游戏停止响应。下次启动时将不使用快速线程同步。现在重新启动吗？</string>
+    <string name="disc_protection_warning">%1$s 使用 %2$s 保护，这种光盘保护需要 Windows 驱动程序。手机上没有该驱动，游戏很可能无法启动。</string>
+    <string name="play_offline">离线启动</string>
+    <string name="with_others_question">这款游戏通过 Steam 与他人联机，需要完整的 Steam 客户端。在这部手机上，它可能会关闭其他应用，甚至让手机重启。</string>
+    <string name="with_others_full">使用完整版 Steam</string>
+    <string name="with_others_alone">单人游玩</string>
 </resources>

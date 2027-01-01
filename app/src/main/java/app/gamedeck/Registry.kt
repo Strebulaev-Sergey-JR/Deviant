@@ -37,6 +37,14 @@ class Registry(private val file: File) {
             ?.run { substring(1, length - 1).replace("\\\\", "\\") }
     }
 
+    /** The number at [name] of [key], or 0 if there is none. */
+    fun number(key: String, name: String?): Int {
+        val start = find(key)
+        if (start < 0) return 0
+        return lines.subList(start, end(start)).firstOrNull { it.startsWith(label(name), ignoreCase = true) }
+            ?.substring(label(name).length)?.removePrefix("dword:")?.toLongOrNull(16)?.toInt() ?: 0
+    }
+
     fun set(key: String, name: String?, words: String) = write(key, name, quoted(words))
 
     fun set(key: String, name: String?, number: Int) = write(key, name, "dword:%08x".format(number))
@@ -76,6 +84,16 @@ class Registry(private val file: File) {
     }
 
     private companion object {
-        fun quoted(words: String) = "\"" + words.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        /** As Wine writes words: what is beyond plain letters by its number. */
+        fun quoted(words: String) = buildString {
+            append('"')
+            for (letter in words) when {
+                letter == '\\' || letter == '"' -> append('\\').append(letter)
+                letter == '\n' -> append("\\n")
+                letter.code < 32 || letter.code > 126 -> append("\\x").append("%04x".format(letter.code))
+                else -> append(letter)
+            }
+            append('"')
+        }
     }
 }

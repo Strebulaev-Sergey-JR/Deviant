@@ -16,7 +16,7 @@ import java.io.IOException
 import kotlin.math.abs
 
 /**
- * Whether Deviant's light Steam runs a game. A game that comes to nothing with it does without, see
+ * Which of Deviant's own parts and usual choices a game runs with. One that comes to nothing does without, see
  * [Suspects], until the app is updated: an update may be just what that game was waiting for.
  */
 object Parts {
@@ -71,8 +71,14 @@ object Parts {
      * Watches a run of a game. [light] is whether the light Steam is in it, [waits] whether Valve's
      * client starts first, [engine] whether our engine for C# runs it, see [CSharp].
      */
-    fun begin(context: Context, appId: Int, light: Boolean, waits: Boolean, engine: Boolean) =
-        Trial(context, appId, if (light) setOf(Own.STEAM) else emptySet(), waits, engine)
+    fun begin(context: Context, appId: Int, took: Set<Own>, waits: Boolean, engine: Boolean) =
+        Trial(context, appId, took, waits, engine)
+
+    /** The game stopped answering with the fast synchronisation: it goes without from the next start on. */
+    fun hung(context: Context, appId: Int) {
+        val known = known(context, appId)
+        learned(context, appId, known.copy(out = known.out + Own.FAST_SYNC, cleared = known.cleared - Own.FAST_SYNC, cameToNothing = true))
+    }
 
     private fun runs(context: Context, appId: Int) = File(folder(context), "$appId.ran")
 
@@ -265,6 +271,13 @@ class Trial(
         black = false
         if (since > 0) since = System.currentTimeMillis()
         write()
+    }
+
+    /** What came of this run has been noted by [Parts.hung]. */
+    @Synchronized
+    fun hung() {
+        over = true
+        Parts.trial(context).delete()
     }
 
     /** The game's programs are gone, and nobody has asked for that. */

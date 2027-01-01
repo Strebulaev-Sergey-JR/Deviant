@@ -67,6 +67,7 @@ import app.gamedeck.Wine
 import app.gamedeck.goFullscreen
 import app.gamedeck.notice
 import app.gamedeck.px
+import app.gamedeck.ask
 import app.gamedeck.showFullscreen
 import app.gamedeck.steam.ChatAlerts
 import app.gamedeck.steam.ChatWatch
@@ -313,7 +314,7 @@ class GameActivity : Activity(), Desktop.Events {
                 say(getString(R.string.signing_in_steam))
                 // A mod may ask Steam for what the game itself never does, such as playing with others,
                 // which only Valve's client can answer: also where there is little memory.
-                if (!settings.fullSteam && Mods.overrides(this, appId) == null) light = LightSteam.begin(applicationContext, appId)
+                if (!settings.fullSteam && !Mods.loaded(this, appId)) light = LightSteam.begin(applicationContext, appId)
             }
             // Where the light Steam will not do, Valve's client is one stage more.
             stages = stagesWith(opensSteam || besideSteam)
@@ -369,6 +370,15 @@ class GameActivity : Activity(), Desktop.Events {
             writeNameServers()
             if (appId > 0) Games.dropInstallers(this, appId)
             if (cancelled) return
+            // What Steam itself would do before the first start.
+            if (appId > 0 && !installing && !intent.getBooleanExtra(EXTRA_STEAM, false)) {
+                try {
+                    InstallScripts.run(this, wine, appId) { say(getString(R.string.installing_extras)) }
+                } catch (e: IOException) {
+                    Log.w(TAG, "the install scripts of $appId could not be carried out", e)
+                }
+            }
+            if (cancelled) return
             // What a store other than Steam needs done, and what it gives the program.
             if (appId < 0) storeArguments = StoreLaunch.prepare(this, wine, appId)
             if (cancelled) return
@@ -401,9 +411,9 @@ class GameActivity : Activity(), Desktop.Events {
         // A start with ours puts its own word in this one's place.
         variables["WINEDLLOVERRIDES"] = "${Wine.OVERRIDES};*mono-2.0-bdwgc=;*mono="
         variables["WINE_ANDROID_RESOLV_CONF"] = File(filesDir, "wine/resolv.conf").path
-        if (!settings.fastSync) variables["WINEFSYNC"] = "0"
+        if (!settings.fastSync || without(Own.FAST_SYNC)) variables["WINEFSYNC"] = "0"
         if (settings.fastCores) fastCores()?.let { variables["WINE_CPU_TOPOLOGY"] = it }
-        if (settings.avx) variables["GAMEDECK_CPU_AVX"] = "1"
+        if (settings.avx || without(Own.AVX)) variables["GAMEDECK_CPU_AVX"] = "1"
         if (outOfOrder && !besideSteam) variables += FAST_TRANSLATION
         if (settings.shortQueue) {
             variables["GAMEDECK_SHORT_QUEUE"] = "1"
@@ -435,7 +445,21 @@ class GameActivity : Activity(), Desktop.Events {
         return variables
     }
 
-    private val outOfOrder by lazy { settings.fastTranslation && !Facts.of(this, appId).order }
+    private val outOfOrder by lazy {
+        settings.fastTranslation && !without(Own.TRANSLATION) && !Facts.of(this, appId).order
+    }
+
+    /** Whether this start leaves [part] out after a start that came to nothing, see [Parts]. */
+    private fun without(part: Own) = ::parts.isInitialized && part in parts.without
+
+    /** What this start has of what may be left out next time. */
+    private fun took(): Set<Own> = listOfNotNull(
+        Own.STEAM.takeIf { light != null },
+        Own.AVX.takeIf { !settings.avx },
+        Own.FAST_SYNC.takeIf { settings.fastSync },
+        Own.TRANSLATION.takeIf { outOfOrder },
+        Own.RESOLUTION.takeIf { settings.screen == Screen.AUTO && autoScreen(this) != Screen.LOW },
+    ).filterNot(::without).toSet()
 
     /** Deviant's own light Steam, for a game that it can answer. */
     private var light: LightSteam? = null
@@ -458,7 +482,7 @@ class GameActivity : Activity(), Desktop.Events {
             SteamClient.install(this, wine, ::say)
             return SteamClient.open(this, wine, signIn()) to wine.prefix
         }
-        val start = Programs.choose(this, appId, settings)?.let {
+        val start = Programs.choose(this, appId, settings, intent.getBooleanExtra(EXTRA_OFFLINE, false))?.let {
             val fast = fastest()?.size ?: Runtime.getRuntime().availableProcessors()
             val arguments = "${it.arguments} ${intent.getStringExtra(EXTRA_JOIN).orEmpty()}".trim()
             var said = Unity.arguments(it.program, arguments, fast, quiet = !parts.cameToNothing && !Pace.detailed(this))
@@ -545,7 +569,8 @@ class GameActivity : Activity(), Desktop.Events {
         val (width, height) = screenSize()
         // Few lines, so that an installer's buttons are large enough to be hit.
         if (installing) return (INSTALL_LINES.toFloat() * width / height / 8).roundToInt() * 8 to INSTALL_LINES
-        return pictureSize(width, height, settings.screen, Phone.olderChip)
+        val picture = if (settings.screen == Screen.AUTO && without(Own.RESOLUTION)) Screen.LOW else settings.screen
+        return pictureSize(width, height, picture, Phone.olderChip)
     }
 
     private val rate by lazy { Rate(this, settings.frameLimit) }
@@ -602,7 +627,7 @@ class GameActivity : Activity(), Desktop.Events {
         Flight.record(applicationContext)
         // Steam's own window and the programs of the tests are no game to judge the parts by.
         if (appId != 0 && !installing && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
-            trial = Parts.begin(this, appId, light != null, steamStarts, engine != null)
+            trial = Parts.begin(this, appId, took(), steamStarts, engine != null)
             if (!visible) trial?.left()
         }
         Thread({
@@ -724,6 +749,7 @@ class GameActivity : Activity(), Desktop.Events {
             LogFile.trim(wine.log)
             messages?.news()?.let { runOnUiThread { showWindowsMessage(it) } }
             if (paused) {
+                hang.rest()
                 // Android does not say so to a game that it keeps running in the background.
                 if (!visible && !rested && Memory.runningOut(this)) runOnUiThread(::rest)
             } else {
@@ -734,6 +760,16 @@ class GameActivity : Activity(), Desktop.Events {
                 presses.news()?.let { Report.pressed(this, it) }
                 if (rate.look()) runOnUiThread(::askForRate)
                 browser?.look(programs, steamState() == "signed")
+                if (!offeredClient && light?.wantsClient == true) {
+                    offeredClient = true
+                    runOnUiThread(::offerClient)
+                }
+                if (trial?.sawPicture == true && !steamStarts && took().contains(Own.FAST_SYNC) && hang.look(SystemClock.elapsedRealtime(), programs)) {
+                    Parts.hung(this, appId)
+                    trial?.hung()
+                    trial = null
+                    runOnUiThread { offerRestart(R.string.game_hung) }
+                }
                 trial?.look(SystemClock.elapsedRealtime())
                 // What a game draws, and not just any window: that may be one that says why it does not start.
                 if (trial?.wantsPicture == true) runOnUiThread { desktop?.let { trial?.lookAt(it) } }
@@ -742,6 +778,38 @@ class GameActivity : Activity(), Desktop.Events {
             val settled = seconds > SETTLED_AFTER && browser?.settled != false
             Thread.sleep(if (settled) SELDOM else OFTEN)
         }
+    }
+
+    private val hang = Hang()
+    private var offeredClient = false
+
+    /** The game asked for what only Valve's client can answer. */
+    private fun offerClient() {
+        if (isDestroyed || cancelled) return
+        val words = if (Memory.little(this)) R.string.needs_full_steam_little else R.string.needs_full_steam
+        ask(getString(words), R.string.restart_now) {
+            settings.copy(fullSteam = true).save(this, appId)
+            restart()
+        }
+    }
+
+    private fun offerRestart(words: Int) {
+        if (isDestroyed || cancelled) return
+        ask(getString(words), R.string.restart_now, done = ::restart)
+    }
+
+    /** Ends the game and has the app start it anew. */
+    private fun restart() {
+        trial?.left()
+        trial = null
+        calledOff()
+        waiting(R.string.closing)
+        Thread {
+            wine.stop()
+            light?.finish()
+            Thread.sleep(EXIT_GRACE)
+            runOnUiThread { backToApp(ShellActivity.PLAY) }
+        }.start()
     }
 
     /** From when the time on screen has not been counted yet, or 0 while the game is not on it. */
@@ -1296,6 +1364,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         Pace.touched(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) hang.pressed()
         return super.dispatchTouchEvent(event)
     }
 
@@ -1306,6 +1375,7 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) hang.pressed()
         // With the start failed the controller presses the buttons of the screen that says so.
         if (covered || failed) return super.dispatchKeyEvent(event)
         if (gamepads?.key(event) == true) {
@@ -1544,6 +1614,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_LOOK = "look"
         private const val EXTRA_SCREEN = "screen"
         private const val EXTRA_JOIN = "join"
+        private const val EXTRA_OFFLINE = "offline"
         private const val EXTRA_INSTALL = "install"
         private const val EXTRA_INSTALL_ARGUMENTS = "install_arguments"
         private const val MSIEXEC = "C:\\windows\\system32\\msiexec.exe"
@@ -1620,9 +1691,9 @@ class GameActivity : Activity(), Desktop.Events {
             .runningAppProcesses.orEmpty().any { it.processName.endsWith(":game") }
 
         /** [join] is what the game is also started with to get into a friend's. */
-        fun play(context: Context, game: Game, join: String = "") = context.startActivity(
+        fun play(context: Context, game: Game, join: String = "", offline: Boolean = false) = context.startActivity(
             intent(context, game.name).putExtra(EXTRA_APP, game.appId).putExtra(EXTRA_ART, Images.splashAddress(game))
-                .putExtra(EXTRA_JOIN, join),
+                .putExtra(EXTRA_JOIN, join).putExtra(EXTRA_OFFLINE, offline),
         )
 
         /** Runs the installer of the game that is being added. */

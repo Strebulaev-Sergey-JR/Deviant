@@ -999,4 +999,14 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="installing_extras">Oyunun ihtiyaç duydukları kuruluyor. Bu bir kez yapılır.</string>
+    <string name="needs_full_steam">Başkalarıyla oynamak için tam Steam istemcisi gerekir. Oyun onunla yeniden başlatılsın mı?</string>
+    <string name="needs_full_steam_little">Başkalarıyla oynamak için tam Steam istemcisi gerekir. Bu telefonda diğer uygulamaları kapatabilir, hatta telefonu yeniden başlatabilir. Oyun onunla yeniden başlatılsın mı?</string>
+    <string name="restart_now">Yeniden başlat</string>
+    <string name="game_hung">Oyun yanıt vermiyor. Sonraki başlatmada hızlı iş parçacığı eşitlemesi kullanılmayacak. Şimdi yeniden başlatılsın mı?</string>
+    <string name="disc_protection_warning">%1$s, Windows sürücüsü gerektiren bir disk koruması olan %2$s ile korunuyor. Telefonda bu sürücü olmadığı için oyun büyük olasılıkla açılmayacak.</string>
+    <string name="play_offline">Çevrimdışı başlat</string>
+    <string name="with_others_question">Bu oyun Steam üzerinden başkalarıyla oynanır ve bunun için tam Steam istemcisi gerekir. Bu telefonda diğer uygulamaları kapatabilir, hatta telefonu yeniden başlatabilir.</string>
+    <string name="with_others_full">Tam Steam kullan</string>
+    <string name="with_others_alone">Tek başına oyna</string>
 </resources>

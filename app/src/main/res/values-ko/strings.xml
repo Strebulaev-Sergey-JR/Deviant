@@ -999,4 +999,14 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="installing_extras">게임에 필요한 것을 설치하고 있습니다. 한 번만 진행됩니다.</string>
+    <string name="needs_full_steam">다른 사람과 플레이하려면 전체 Steam 클라이언트가 필요합니다. 이 클라이언트로 게임을 다시 시작할까요?</string>
+    <string name="needs_full_steam_little">다른 사람과 플레이하려면 전체 Steam 클라이언트가 필요합니다. 이 휴대폰에서는 다른 앱이 종료되거나 휴대폰이 다시 시작될 수도 있습니다. 이 클라이언트로 게임을 다시 시작할까요?</string>
+    <string name="restart_now">다시 시작</string>
+    <string name="game_hung">게임이 응답하지 않습니다. 다음 실행부터는 빠른 스레드 동기화를 사용하지 않습니다. 지금 다시 시작할까요?</string>
+    <string name="disc_protection_warning">%1$s은(는) Windows 드라이버가 필요한 디스크 보호 방식인 %2$s(으)로 보호됩니다. 휴대폰에는 이 드라이버가 없어 게임이 실행되지 않을 가능성이 높습니다.</string>
+    <string name="play_offline">오프라인으로 시작</string>
+    <string name="with_others_question">이 게임은 Steam을 통해 다른 사람과 플레이하며, 그러려면 전체 Steam 클라이언트가 필요합니다. 이 휴대폰에서는 다른 앱이 종료되거나 휴대폰이 다시 시작될 수도 있습니다.</string>
+    <string name="with_others_full">전체 Steam 사용</string>
+    <string name="with_others_alone">혼자 플레이</string>
 </resources>

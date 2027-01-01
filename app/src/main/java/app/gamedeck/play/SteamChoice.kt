@@ -5,6 +5,7 @@ import app.gamedeck.ContentFile
 import app.gamedeck.GameContent
 import app.gamedeck.Games
 import app.gamedeck.Memory
+import app.gamedeck.Mods
 import app.gamedeck.Session
 import app.gamedeck.SessionStore
 import app.gamedeck.SteamLink
@@ -66,6 +67,25 @@ object SteamChoice {
         // it: there a game keeps the light one also where it asked for more, at the cost of playing
         // with others.
         return known.optString("why").isEmpty() && (known.strings("missed").isEmpty() || Memory.little(context))
+    }
+
+    private fun alone(context: Context, appId: Int) = File(context.filesDir, "games/$appId.alone")
+
+    /**
+     * Whether to ask before a start which Steam a game gets: one played with others, on a phone whose
+     * memory is too little for Valve's client to be chosen by itself. Not for the main thread.
+     */
+    fun asks(context: Context, appId: Int): Boolean {
+        if (appId <= 0 || !Memory.little(context) || alone(context, appId).isFile) return false
+        val settings = GameSettings.load(context, appId)
+        if (!settings.steam || settings.fullSteam || !Facts.of(context, appId).steam || Mods.loaded(context, appId)) return false
+        return SteamFacts.load(context, appId)?.withOthers == true ||
+            known(context, appId)?.strings("missed")?.any { Needs.critical(it) } == true
+    }
+
+    /** The player plays this game without others, and is not asked again. */
+    fun playsAlone(context: Context, appId: Int) {
+        alone(context, appId).writeText("")
     }
 
     /** Whether any game on the phone has to have Valve's client. Of one that is not all there nobody knows. */

@@ -63,8 +63,13 @@ object Programs {
     class Start(val program: File, val arguments: String, val folder: File)
 
     /** What the settings say, else what Steam would start on Windows, else the likeliest program. */
-    fun choose(context: Context, appId: Int, settings: GameSettings): Start? {
+    fun choose(context: Context, appId: Int, settings: GameSettings, offline: Boolean = false): Start? {
         val root = Games.folder(context, appId)
+        if (offline) offline(context, appId)?.let { option ->
+            val program = resolve(root, option.program) ?: return@let
+            val folder = resolve(root, option.folder)?.takeIf { it.isDirectory && option.folder.isNotEmpty() }
+            return Start(program, option.arguments, folder ?: program.parentFile ?: root)
+        }
         val listed = options(context, appId)
             .filter { it.system.isEmpty() || "windows" in it.system }
             .filter { it.beta.isEmpty() }
@@ -82,11 +87,45 @@ object Programs {
                 return Start(program, settings.arguments.ifEmpty { option?.arguments.orEmpty() }, program.parentFile ?: root)
             }
         }
-        val start = listed.firstNotNullOfOrNull(::start)
-            ?: Facts.of(context, appId).programs.firstOrNull()?.let { File(root, it) }?.let { Start(it, "", it.parentFile ?: root) }
+        // A launcher whose window cannot be shown is passed over for the game itself, where there is one.
+        val start = listed.firstNotNullOfOrNull { option -> start(option)?.takeUnless { blank(it.program) } }
+            ?: listed.firstNotNullOfOrNull(::start)?.let { launcher ->
+                val other = if (!blank(launcher.program)) null else Facts.of(context, appId).programs
+                    .firstOrNull { "launch" !in it.substringAfterLast('/').lowercase() }
+                    ?.let { File(root, it) }?.let { Start(it, "", it.parentFile ?: root) }
+                other ?: launcher
+            }
+            ?: Facts.of(context, appId).programs.map { File(root, it) }.let { all -> all.firstOrNull { !blank(it) } ?: all.firstOrNull() }
+                ?.let { Start(it, "", it.parentFile ?: root) }
             ?: return null
         return if (settings.arguments.isEmpty()) start else Start(start.program, settings.arguments, start.folder)
     }
+
+    /**
+     * Whether a program is a launcher whose window would stay empty or not open: one made with .NET or
+     * out of web pages, and neither of these is here.
+     */
+    private fun blank(program: File): Boolean {
+        if ("launch" !in program.name.lowercase()) return false
+        val beside = program.parentFile?.list().orEmpty().mapTo(HashSet()) { it.lowercase() }
+        return WEB.any { it in beside } || File(program.parentFile, "resources/app.asar").isFile || Pe.of(program)?.managed == true
+    }
+
+    private val WEB = listOf("libcef.dll", "webview2loader.dll", "nw.dll")
+
+    /** A way of starting that the developer lists for playing without the net and its anti-cheat, or null. */
+    fun offline(context: Context, appId: Int): LaunchOption? {
+        val root = Games.folder(context, appId)
+        return options(context, appId).firstOrNull {
+            (it.system.isEmpty() || "windows" in it.system) && it.beta.isEmpty() &&
+                OFFLINE.containsMatchIn("${it.arguments} ${it.description}") && resolve(root, it.program)?.isFile == true
+        }
+    }
+
+    private val OFFLINE = Regex(
+        """no-?eac|no-?easyanticheat|no-?battl?eye|without (easy )?anti-?cheat|without (eac|battleye)|anti-?cheat (disabled|off)|offline""",
+        RegexOption.IGNORE_CASE,
+    )
 
     /** Whether a file of a game, by its path in it, could be the game. */
     fun likely(path: String): Boolean =

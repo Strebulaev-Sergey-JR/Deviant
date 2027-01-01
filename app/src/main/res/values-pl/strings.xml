@@ -999,4 +999,14 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="installing_extras">Instalowanie tego, czego potrzebuje gra. Dzieje się to tylko raz.</string>
+    <string name="needs_full_steam">Do gry z innymi potrzebny jest pełny klient Steam. Uruchomić grę ponownie z nim?</string>
+    <string name="needs_full_steam_little">Do gry z innymi potrzebny jest pełny klient Steam. Na tym telefonie może on zamknąć inne aplikacje, a nawet uruchomić telefon ponownie. Uruchomić grę ponownie z nim?</string>
+    <string name="restart_now">Uruchom ponownie</string>
+    <string name="game_hung">Gra przestała odpowiadać. Przy następnym uruchomieniu szybka synchronizacja wątków będzie wyłączona. Uruchomić ponownie teraz?</string>
+    <string name="disc_protection_warning">Gra %1$s jest chroniona przez %2$s, zabezpieczenie płyt wymagające sterownika Windows. Telefon go nie ma, więc gra najpewniej się nie uruchomi.</string>
+    <string name="play_offline">Uruchom offline</string>
+    <string name="with_others_question">W tę grę gra się z innymi przez Steam, a do tego potrzebny jest pełny klient Steam. Na tym telefonie może on zamknąć inne aplikacje, a nawet uruchomić telefon ponownie.</string>
+    <string name="with_others_full">Pełny Steam</string>
+    <string name="with_others_alone">Graj samemu</string>
 </resources>

@@ -999,4 +999,14 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="installing_extras">Instalando lo que necesita el juego. Solo se hace una vez.</string>
+    <string name="needs_full_steam">Para jugar con otros hace falta el cliente completo de Steam. ¿Reiniciar el juego con él?</string>
+    <string name="needs_full_steam_little">Para jugar con otros hace falta el cliente completo de Steam. En este teléfono puede cerrar otras apps o incluso reiniciar el teléfono. ¿Reiniciar el juego con él?</string>
+    <string name="restart_now">Reiniciar</string>
+    <string name="game_hung">El juego ha dejado de responder. El próximo inicio irá sin la sincronización rápida de hilos. ¿Reiniciar ahora?</string>
+    <string name="disc_protection_warning">%1$s está protegido con %2$s, una protección de disco que necesita un controlador de Windows. Un teléfono no lo tiene, así que lo más probable es que el juego no arranque.</string>
+    <string name="play_offline">Iniciar sin conexión</string>
+    <string name="with_others_question">En este juego se juega con otros a través de Steam, y para eso hace falta el cliente completo de Steam. En este teléfono puede cerrar otras apps o incluso reiniciar el teléfono.</string>
+    <string name="with_others_full">Steam completo</string>
+    <string name="with_others_alone">Jugar solo</string>
 </resources>

@@ -1,7 +1,16 @@
 package app.gamedeck.play
 
 /** Deviant's own parts that a game may not get on with, in the order in which they are doubted. */
-enum class Own { STEAM }
+enum class Own {
+    STEAM,
+    /** A processor that does not tell of AVX: leaving it out lets the game find it. */
+    AVX,
+    FAST_SYNC,
+    /** The faster translation, where the player has turned it on. */
+    TRANSLATION,
+    /** The resolution that the app chooses: leaving it out draws fewer points. */
+    RESOLUTION,
+}
 
 /**
  * Finds out which of Deviant's own parts a game does not get on with. After a start that came to

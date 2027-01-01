@@ -27,7 +27,7 @@ object Course {
     private val ELSEWHERE = setOf("taken", "saved", "disk")
 
     /** Programs that are beside every game. */
-    private val BESIDE = setOf("explorer.exe", "services.exe", "winedevice.exe", "plugplay.exe", "rpcss.exe", "svchost.exe", "conhost.exe", "gamedeck-wait.exe", "steam.exe", "steamservice.exe", "steamwebhelper.exe")
+    internal val BESIDE = setOf("explorer.exe", "services.exe", "winedevice.exe", "plugplay.exe", "rpcss.exe", "svchost.exe", "conhost.exe", "gamedeck-wait.exe", "steam.exe", "steamservice.exe", "steamwebhelper.exe")
 
     /** Counters of a program that only grow, of which what was added since the last look is told. */
     private class Seen(val pid: Int, val at: Long, val faults: Long, val read: Long, val disk: Long, val ticks: Long, val wrote: Long, val busy: Long)
