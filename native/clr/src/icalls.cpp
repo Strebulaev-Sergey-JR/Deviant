@@ -67,8 +67,10 @@ void* find(Method* method, bool* foreign) {
     if (nameOf(from->cls) == "System.MonoType") for (const char* const is : {"System.RuntimeType::", "System.RuntimeTypeHandle::"}) keys.push_back(is + std::string(from->name));
     for (const auto& [was, is] : older) if (const std::string space = std::string("System.Reflection.") + was; nameOf(from->cls) == space) {
         const std::string other = std::string("System.Reflection.") + is + "::" + from->name;
-        keys.push_back(other + "(" + parametersOf(sig) + ")");
-        keys.push_back(other);
+        // The libraries of Unity 2019 ask by such names what newer ones ask, and lay the answer out as
+        // those do. What is written down under the old name itself is for the library of old players.
+        const auto at = known.mono2 ? keys.end() : keys.begin();
+        keys.insert(at, {other + "(" + parametersOf(sig) + ")", other});
     }
     for (const std::string& key : keys) if (const auto found = own().find(key); found != own().end() && found->second.takes == given) return found->second.function;
     for (const std::string& key : {whole, name}) if (const auto found = others().find(key); found != others().end()) { *foreign = CLR_X86 || sys::isForeign(found->second); return const_cast<void*>(found->second); }
