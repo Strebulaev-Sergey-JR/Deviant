@@ -84,6 +84,11 @@ abstract class CSharp : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val script: RegularFileProperty
 
+    /** Packs the class library for programs of the .NET Framework. */
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val library: RegularFileProperty
+
     @get:OutputDirectory
     abstract val output: DirectoryProperty
 
@@ -92,15 +97,18 @@ abstract class CSharp : DefaultTask() {
 
     @TaskAction
     fun build() {
+        commands.exec { commandLine(library.get().asFile.path, output.file("clr/net.zip").get().asFile.path) }
         commands.exec { commandLine(script.get().asFile.path, "windows", temporaryDir.path) }
         // The rest of what it makes is for tests.
-        for (name in listOf("mono-2.0-bdwgc.dll", "clr-prepare.exe")) {
+        for (name in listOf("mono-2.0-bdwgc.dll", "clr-prepare.exe", "mscoree.dll")) {
             temporaryDir.resolve(name).copyTo(output.file("clr/$name").get().asFile, overwrite = true)
         }
         // The engine of 32-bit games.
         val x86 = temporaryDir.resolve("i386")
         commands.exec { commandLine(script.get().asFile.path, "windows32", x86.path) }
-        x86.resolve("mono-2.0-bdwgc.dll").copyTo(output.file("clr/i386/mono-2.0-bdwgc.dll").get().asFile, overwrite = true)
+        for (name in listOf("mono-2.0-bdwgc.dll", "mscoree.dll")) {
+            x86.resolve(name).copyTo(output.file("clr/i386/$name").get().asFile, overwrite = true)
+        }
     }
 }
 
@@ -148,6 +156,7 @@ val windowsPrograms = tasks.register<WindowsPrograms>("windowsPrograms") {
 val csharp = tasks.register<CSharp>("csharp") {
     sources.set(file("../native/clr"))
     script.set(file("../tools/clr.sh"))
+    library.set(file("../tools/net.sh"))
     mustRunAfter(direct3d, translator, windowsPrograms)
 }
 

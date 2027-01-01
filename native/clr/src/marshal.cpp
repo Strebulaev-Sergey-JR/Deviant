@@ -17,7 +17,7 @@ namespace {
 
 enum Unmanaged : u32 {
     BOOL = 2, I1 = 3, U1 = 4, I2 = 5, U2 = 6, I4 = 7, U4 = 8, I8 = 9, U8 = 10, R4 = 11, R8 = 12, BSTR = 19, LPSTR = 20, LPWSTR = 21, LPTSTR = 22,
-    BYVALTSTR = 23, STRUCT = 27, BYVALARRAY = 30, SYSINT = 31, SYSUINT = 32, TBSTR = 36, VARIANT_BOOL = 37, FUNCTION = 38, LPARRAY = 42,
+    BYVALTSTR = 23, STRUCT = 27, BYVALARRAY = 30, SYSINT = 31, SYSUINT = 32, TBSTR = 36, VARIANT_BOOL = 37, FUNCTION = 38, AS_ANY = 40, LPARRAY = 42,
     LPSTRUCT = 43, LPUTF8STR = 48, NOTHING = 0x50,
 };
 
@@ -49,6 +49,9 @@ NativeType nativeOf(Image* image, Type* type, Blob spec, bool wide, bool inside)
         if (!layout) return {Way::Unsupported, POINTER, POINTER, cls};
         return {layout->same ? Way::Same : Way::Struct, layout->size, layout->align, cls};
     }
+    // What is declared as anything at all, as the last argument of CreateWindowEx is by Windows Forms:
+    // nothing, or a thing with fields in order, by its address.
+    if (cls == known.object && !inside && (said == NOTHING || said == AS_ANY)) return {Way::Object, POINTER, POINTER, cls};
     if (cls == known.string) {
         switch (said) {
             case BYVALTSTR: { const u32 count = reader.number(); return {wide ? Way::WideFixed : Way::Fixed, count * (wide ? 2 : 1), wide ? 2u : 1u, cls, count}; }

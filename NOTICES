@@ -85,6 +85,30 @@ OpenGL (Mesa) native/opengl: shaders-are-kept.patch and disk_cache_file.c
 All of it is at https://github.com/Strebulaev-Sergey-JR/Deviant; each patch says at its head what it
 changes. runtime.yml also changes how some parts are compiled, and leaves DXVK and FEX out.
 
+In the APK, for programs of the .NET Framework: the class library of wine-mono 11.3.0, unchanged, without
+its compilers and web servers (tools/net.sh says which files). Source code of all of it, with the full
+text of every licence: https://dl.winehq.org/wine/wine-mono/11.3.0/wine-mono-11.3.0-src.tar.xz
+
+Mono class library, with Windows Forms and System.Drawing      MIT License
+  Copyright (c) .NET Foundation and Contributors, Xamarin, Microsoft and the Mono authors
+  https://gitlab.winehq.org/mono/mono/-/blob/main/LICENSE (parts under Apache-2.0, MS-PL and BSD as named there)
+FNA, in the place of Microsoft XNA                             Microsoft Public License (Ms-PL), with MIT parts
+  Copyright (c) 2009-2027 Ethan Lee and the MonoGame Team. https://github.com/FNA-XNA/FNA/blob/master/licenses/LICENSE
+FNA3D, FAudio                                                  zlib License
+  Copyright (c) 2020-2027 Ethan Lee. https://github.com/FNA-XNA/FNA3D and https://github.com/FNA-XNA/FAudio
+SDL 3                                                          zlib License
+  Copyright (c) 1997-2027 Sam Lantinga. https://github.com/libsdl-org/SDL/blob/main/LICENSE.txt
+FNAMF, and wine-mono's own additions (Microsoft.DirectX among them)
+  https://gitlab.winehq.org/mono/wine-mono (see the licence files there and in the source archive)
+MonoPosixHelper                                                MIT License (Mono)
+
+The Microsoft Public License, under which FNA is given: any use of the software accepts it. It grants a
+worldwide, royalty-free licence of copyright and of the contributors' patents to use, change and
+distribute the software. No licence to names or trademarks is granted; patent claims against a
+contributor end its patent licence; all notices are to be kept; source is distributed only under this
+licence, compiled forms only under a licence that complies with it; and it comes "as is", without
+warranties. Full text: https://opensource.org/license/ms-pl-html
+
 The Steam client is not distributed by Deviant: the app downloads Valve's installer from Valve's servers
 when the player asks for it.
 
