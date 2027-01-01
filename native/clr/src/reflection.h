@@ -16,6 +16,8 @@ Object* propertyObject(Property* property, Class* asked = nullptr);
 Object* eventObject(Event* event, Class* asked = nullptr);
 Object* assemblyObject(Assembly* assembly);
 Object* moduleObject(Assembly* assembly);
+// For an assembly whose objects the program has made itself.
+void adoptObject(const void* of, const void* asked, Object* object);
 Array* parameterObjects(Method* method, Object* member);
 
 Type* typeFrom(Object* object);

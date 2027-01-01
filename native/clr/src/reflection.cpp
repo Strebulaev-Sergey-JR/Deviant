@@ -1,3 +1,4 @@
+#include "emitted.h"
 #include "reflection.h"
 
 #include <map>
@@ -235,7 +236,8 @@ Object* typeObject(Type* type) {
 Type* typeFrom(Object* object) {
     if (!object) return nullptr;
     if (!isInstance(object, known.type)) raise("ArgumentException", "Type must be a type provided by the runtime.");
-    return get<Type*>(object, CLR_FIELD(known.type, "_impl"));
+    Type* const type = get<Type*>(object, CLR_FIELD(known.type, "_impl"));
+    return type ? type : emittedType(object);
 }
 
 Object* methodObject(Method* method, Class* asked) {
@@ -262,7 +264,11 @@ Object* fieldObject(Field* field, Class* asked) {
         return object;
     });
 }
-Field* fieldFrom(Object* object) { return object ? get<Field*>(object, fieldOf(object->cls(), "fhandle")) : nullptr; }
+Field* fieldFrom(Object* object) {
+    if (!object) return nullptr;
+    // A FieldBuilder names what it has become otherwise.
+    return get<Field*>(object, fieldOf(object->cls(), same(object->cls()->name, "FieldBuilder") ? "handle" : "fhandle"));
+}
 
 Object* propertyObject(Property* property, Class* asked) {
     if (!asked) asked = property->parent;
@@ -293,6 +299,10 @@ Object* assemblyObject(Assembly* assembly) {
         assembly->object = object;
         return object;
     });
+}
+void adoptObject(const void* of, const void* asked, Object* object) {
+    const Guard guard(objectLock);
+    objects[{of, asked}] = permanent(object);
 }
 Assembly* assemblyFrom(Object* object) { return object ? get<Assembly*>(object, fieldOf(object->cls(), "_mono_assembly")) : nullptr; }
 

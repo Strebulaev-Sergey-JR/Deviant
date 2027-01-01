@@ -126,6 +126,8 @@ struct Class {
     u8 rank = 0;                   // of an array that is not a plain one
     bool valueType = false, enumType = false, delegate = false, nullable = false, open = false;
     bool hasFinalizer = false, blittable = false;
+    bool emitted = false;          // made from a TypeBuilder, no rows of a file tell of it
+    Span<Class*> emittedInterfaces;
     bool untold = false;            // a value with bytes that no field tells of, as a fixed buffer has
 
     Class* definition = nullptr;   // List`1 for a List<int>
@@ -204,6 +206,11 @@ extern Known known;
 extern std::recursive_mutex typeLock;
 extern Arena typeArena;                  // only with the lock
 const char* kept(const std::string& text);
+// A class that holds nothing yet, and how large a number of one of the plain kinds is. Only with the lock.
+Class* newClass();
+u32 primitiveSize(El el);
+// Says of a method without code what the engine does in its place, as for delegates.
+void markSpecial(Class* cls, Method* method);
 
 void* takeNear(size_t size, size_t align = 8);
 size_t nearUsed();

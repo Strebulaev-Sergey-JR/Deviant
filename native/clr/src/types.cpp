@@ -35,6 +35,8 @@ std::vector<Class*> allClasses;
 
 template <class T> T* near() { return new (takeNear(sizeof(T), alignof(T))) T(); }
 
+} // namespace
+
 Class* newClass() {
     Class* const cls = near<Class>();
     cls->type.cls = cls->byref.cls = cls;
@@ -42,6 +44,8 @@ Class* newClass() {
     allClasses.push_back(cls);
     return cls;
 }
+
+namespace {
 
 void setElement(Class* cls, El el) { cls->type.el = cls->byref.el = el; }
 
@@ -126,10 +130,14 @@ const Primitive primitives[] = {
     {"Double", El::R8, 8}, {"IntPtr", El::I, sizeof(void*)}, {"UIntPtr", El::U, sizeof(void*)}, {"TypedReference", El::TypedRef, 0},
 };
 
+} // namespace
+
 u32 primitiveSize(El el) {
     for (const Primitive& primitive : primitives) if (primitive.el == el) return primitive.size;
     return 0;
 }
+
+namespace {
 
 void addPointer(std::vector<u32>& words, u32 offset) { words.push_back(offset / u32(sizeof(void*))); }
 
@@ -325,6 +333,8 @@ bool variantMatch(Class* from, Class* to) {
 }
 
 } // namespace
+
+void markSpecial(Class* cls, Method* method) { method->special = specialOf(cls, method); }
 
 const char* missing() { return lost.c_str(); }
 
@@ -1081,6 +1091,10 @@ bool needTable(Class* cls) {
             addInterface(interfaces, interface);
         }
     }
+    for (Class* const interface : cls->emittedInterfaces) {
+        declared.push_back(interface);
+        addInterface(interfaces, interface);
+    }
     if (cls->type.el == El::Var || cls->type.el == El::MVar) {
         readConstraints(cls);
         for (Class* const constraint : cls->constraints) if (constraint->isInterface()) addInterface(interfaces, constraint);
@@ -1145,6 +1159,13 @@ bool needTable(Class* cls) {
                 needTable(declaration->cls);
                 if (declaration->slot >= 0 && size_t(declaration->slot) < slots.size()) slots[size_t(declaration->slot)] = body;
             }
+        }
+    }
+    if (cls->emitted && cls->overrides) {
+        for (const auto& [declaration, body] : *cls->overrides) {
+            if (declaration->cls->isInterface()) continue;
+            needTable(declaration->cls);
+            if (declaration->slot >= 0 && size_t(declaration->slot) < slots.size()) slots[size_t(declaration->slot)] = body;
         }
     }
     cls->slots = typeArena.copy(slots);

@@ -386,7 +386,7 @@ bool Importer::run() {
         root.answer = {where, sig->ret};
     }
     Class* const cls = root.method->cls;
-    if ((root.method->isStatic() || root.method->isCtor() || cls->valueType) && !(cls->flags & flag::BEFORE_FIELD_INIT) && !root.method->isCctor() && !root.written) initClass(cls);
+    if ((root.method->isStatic() || root.method->isCtor() || cls->valueType) && !(cls->flags & flag::BEFORE_FIELD_INIT) && !root.method->isCctor() && !(root.written && root.written->ownCode)) initClass(cls);
     if (root.method->impl & flag::SYNCHRONIZED) {
         root.monitor = c.newSlot(8, 8);
         root.monitor->exposed = true;
