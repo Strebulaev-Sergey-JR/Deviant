@@ -1009,4 +1009,5 @@
     <string name="with_others_question">这款游戏通过 Steam 与他人联机，需要完整的 Steam 客户端。在这部手机上，它可能会关闭其他应用，甚至让手机重启。</string>
     <string name="with_others_full">使用完整版 Steam</string>
     <string name="with_others_alone">单人游玩</string>
+    <string name="failed_sixteen_bit">这是为 Windows 3.1 编写的 16 位程序，无法在手机上运行。</string>
 </resources>

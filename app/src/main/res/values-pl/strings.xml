@@ -1009,4 +1009,5 @@
     <string name="with_others_question">W tę grę gra się z innymi przez Steam, a do tego potrzebny jest pełny klient Steam. Na tym telefonie może on zamknąć inne aplikacje, a nawet uruchomić telefon ponownie.</string>
     <string name="with_others_full">Pełny Steam</string>
     <string name="with_others_alone">Graj samemu</string>
+    <string name="failed_sixteen_bit">To 16-bitowy program dla systemu Windows 3.1. Nie da się go uruchomić na telefonie.</string>
 </resources>

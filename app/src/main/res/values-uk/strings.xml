@@ -1009,4 +1009,5 @@
     <string name="with_others_question">У цю гру грають з іншими через Steam, а для цього потрібен повний клієнт Steam. На цьому телефоні він може закрити інші програми або навіть перезавантажити телефон.</string>
     <string name="with_others_full">Повний Steam</string>
     <string name="with_others_alone">Грати самому</string>
+    <string name="failed_sixteen_bit">Це 16-бітна програма для Windows 3.1. На телефоні вона працювати не може.</string>
 </resources>

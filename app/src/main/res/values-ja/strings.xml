@@ -1009,4 +1009,5 @@
     <string name="with_others_question">このゲームはSteamを通じて他の人と遊ぶもので、Steamの完全版クライアントが必要です。このスマートフォンでは、他のアプリが閉じたり、端末が再起動したりすることがあります。</string>
     <string name="with_others_full">完全版Steamを使う</string>
     <string name="with_others_alone">一人で遊ぶ</string>
+    <string name="failed_sixteen_bit">これは Windows 3.1 向けの 16 ビットプログラムです。スマートフォンでは動作しません。</string>
 </resources>

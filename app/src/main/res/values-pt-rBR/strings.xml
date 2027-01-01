@@ -1009,4 +1009,5 @@
     <string name="with_others_question">Neste jogo se joga com outras pessoas pelo Steam, e para isso é preciso o cliente completo do Steam. Neste celular ele pode fechar outros apps ou até reiniciar o celular.</string>
     <string name="with_others_full">Steam completo</string>
     <string name="with_others_alone">Jogar sozinho</string>
+    <string name="failed_sixteen_bit">Este é um programa de 16 bits feito para o Windows 3.1. Ele não funciona em um celular.</string>
 </resources>

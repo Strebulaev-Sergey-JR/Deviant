@@ -1009,4 +1009,5 @@
     <string name="with_others_question">이 게임은 Steam을 통해 다른 사람과 플레이하며, 그러려면 전체 Steam 클라이언트가 필요합니다. 이 휴대폰에서는 다른 앱이 종료되거나 휴대폰이 다시 시작될 수도 있습니다.</string>
     <string name="with_others_full">전체 Steam 사용</string>
     <string name="with_others_alone">혼자 플레이</string>
+    <string name="failed_sixteen_bit">Windows 3.1용으로 만든 16비트 프로그램입니다. 휴대전화에서는 실행할 수 없습니다.</string>
 </resources>

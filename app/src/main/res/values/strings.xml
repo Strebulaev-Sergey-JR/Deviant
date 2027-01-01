@@ -1025,4 +1025,5 @@
     <string name="with_others_question">This game is played with others through Steam, which needs the full Steam client. On this phone it may close other apps or even restart the phone.</string>
     <string name="with_others_full">Use full Steam</string>
     <string name="with_others_alone">Play alone</string>
+    <string name="failed_sixteen_bit">This is a 16-bit program made for Windows 3.1. It cannot run on a phone.</string>
 </resources>

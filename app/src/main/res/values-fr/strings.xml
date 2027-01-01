@@ -1009,4 +1009,5 @@
     <string name="with_others_question">Ce jeu se joue avec d’autres via Steam, ce qui demande le client Steam complet. Sur ce téléphone, il peut fermer d’autres applis ou même redémarrer le téléphone.</string>
     <string name="with_others_full">Steam complet</string>
     <string name="with_others_alone">Jouer seul</string>
+    <string name="failed_sixteen_bit">Ce programme 16 bits a été conçu pour Windows 3.1. Il ne peut pas fonctionner sur un téléphone.</string>
 </resources>

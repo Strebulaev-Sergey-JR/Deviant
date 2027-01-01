@@ -1009,4 +1009,5 @@
     <string name="with_others_question">Bu oyun Steam üzerinden başkalarıyla oynanır ve bunun için tam Steam istemcisi gerekir. Bu telefonda diğer uygulamaları kapatabilir, hatta telefonu yeniden başlatabilir.</string>
     <string name="with_others_full">Tam Steam kullan</string>
     <string name="with_others_alone">Tek başına oyna</string>
+    <string name="failed_sixteen_bit">Bu, Windows 3.1 için yapılmış 16 bitlik bir program. Telefonda çalışamaz.</string>
 </resources>
