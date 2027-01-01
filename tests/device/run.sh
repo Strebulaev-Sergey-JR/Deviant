@@ -387,7 +387,8 @@ on ps -A -o PID,STAT,NAME,ARGS > "$results/menu.ps.txt"
 check "a game come back to waits in the menu" '^ *[0-9]+ T.*window\.exe' "$results/menu.ps.txt"
 on input keyevent KEYCODE_BACK
 sleep 3
-on input tap 900 300
+# Above the on-screen R3, which also takes a finger that misses it by a little.
+on input tap 900 230
 sleep 3
 test_log > "$results/after.test.log"
 check "it goes on after switching away" '^left (8|9)[0-9][0-9] ' "$results/after.test.log"
@@ -549,7 +550,8 @@ device push "$results/0.json" /data/local/tmp/0.json >/dev/null
 as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.json"
 for program in direct3d direct3d32; do
     # Without the tests that show a picture, for the same reason as above.
-    start "$program.exe|-shown" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log'
+    # Ours by name: a phone without Vulkan 1.3, as this system is, is given Wine's otherwise.
+    start "$program.exe|-shown" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;WINEDLLOVERRIDES=d3d11,d3d10core,dxgi=n,b'
     wait_for '^[0-9]+ tests|^no device|the device is gone' 300
     collect $program
     # The container's driver is too old to draw with, and a phone's is not: what is drawn is checked
@@ -614,8 +616,9 @@ wait_for '^window' 180
 sleep 3
 collect gave-up
 as_app "cat files/last-command" > "$results/gave-up.command.txt"
-check "a game made with Unity is told how to do well on a phone" 'Game.exe -nolog -job-worker-count [234]$' "$results/gives-up-1.command.txt"
-check "it keeps its own log after a start that came to nothing" 'Game.exe -job-worker-count [234]$' "$results/gave-up.command.txt"
+# This system cannot draw Direct3D 12, so the game is also asked to draw with 11.
+check "a game made with Unity is told how to do well on a phone" 'Game.exe -nolog -job-worker-count [234] -force-d3d11$' "$results/gives-up-1.command.txt"
+check "it keeps its own log after a start that came to nothing" 'Game.exe -job-worker-count [234] -force-d3d11$' "$results/gave-up.command.txt"
 check "its next start works" '^window 1280 720' "$results/gave-up.test.log"
 as_app "rm -rf files/parts files/games/999/bin/Game_Data"
 
