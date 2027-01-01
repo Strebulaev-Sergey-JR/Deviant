@@ -18,7 +18,7 @@ class StoresPage(
     init {
         rows.group()
         for (store in Store.entries) {
-            rows.action(R.drawable.ic_store, activity.storeName(store), value = { account(store) }) { chosen(store) }
+            rows.action(store.icon, activity.storeName(store), value = { account(store) }) { chosen(store) }
         }
     }
 
@@ -30,6 +30,14 @@ class StoresPage(
     }
 
     fun refresh() = rows.refresh()
+}
+
+/** Each store's own letter, so that their rows do not all look alike. */
+val Store.icon get() = when (this) {
+    Store.STEAM -> R.drawable.ic_store_steam
+    Store.EPIC -> R.drawable.ic_store_epic
+    Store.GOG -> R.drawable.ic_store_gog
+    Store.LOCAL -> R.drawable.ic_phone
 }
 
 /** The store's name as a row says it. */

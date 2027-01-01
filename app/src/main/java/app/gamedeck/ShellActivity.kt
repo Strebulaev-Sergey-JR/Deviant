@@ -511,13 +511,13 @@ class ShellActivity : Activity() {
         kotlin.concurrent.thread { Report.keepBad(app) }
         val dialog = AlertDialog.Builder(this)
             .setMessage(getString(if (memory) R.string.closed_for_memory else R.string.closed_early, name))
-            .setNeutralButton(R.string.send_report) { _, _ -> Report.send(this, name) }
+            .setPositiveButton(R.string.send_report) { _, _ -> Report.send(this, name) }
             .setNegativeButton(R.string.close, null)
         val appId = ran.substringBefore('\n').toIntOrNull()
         val game = if (appId == null || !begun) null else Shelf.owned(this, session?.steamId, appId)
         // Number 0 is Steam's own window.
-        if (appId == 0) dialog.setPositiveButton(R.string.play_again) { _, _ -> openSteam() }
-        else if (game != null) dialog.setPositiveButton(R.string.play_again) { _, _ -> play(game) }
+        if (appId == 0) dialog.setNeutralButton(R.string.play_again) { _, _ -> openSteam() }
+        else if (game != null) dialog.setNeutralButton(R.string.play_again) { _, _ -> play(game) }
         dialog.showFullscreen()
     }
 
@@ -770,7 +770,7 @@ class ShellActivity : Activity() {
             .setPositiveButton(if (same) R.string.join_restart else R.string.join_quit) { _, _ -> quitThen { launch(game, connect) } }
             .setNegativeButton(android.R.string.cancel, null)
         if (same) dialog.setNeutralButton(R.string.join_back) { _, _ -> returnToGame() }
-        dialog.showFullscreen()
+        dialog.showFullscreen(AlertDialog.BUTTON_POSITIVE)
     }
 
     /** Offers to close [running] so that [next] can start. */
@@ -782,7 +782,7 @@ class ShellActivity : Activity() {
             .setMessage(R.string.quit_question)
             .setPositiveButton(R.string.quit_game) { _, _ -> quitThen { watchBars.run() } }
             .setNegativeButton(android.R.string.cancel, null)
-            .showFullscreen()
+            .showFullscreen(AlertDialog.BUTTON_POSITIVE)
     }
 
     private fun launch(game: Game, join: String) {

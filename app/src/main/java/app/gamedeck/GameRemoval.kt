@@ -34,7 +34,7 @@ fun Activity.askToDeleteGame(appId: Int, name: String, worker: Executor, started
                 .setPositiveButton(if (removal.own > 0) R.string.delete_keep_saves else R.string.delete) { _, _ -> delete(keep = true) }
                 .setNegativeButton(android.R.string.cancel, null)
             if (removal.own > 0) dialog.setNeutralButton(R.string.delete_all) { _, _ -> delete(keep = false) }
-            dialog.showFullscreen()
+            dialog.showFullscreen(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEUTRAL)
         }
     }
 }
@@ -54,7 +54,7 @@ fun Activity.showKeptSaves(worker: Executor, name: (Int) -> String) {
             } else {
                 dialog.setItems(kept.map { "${it.second} · ${size(it.third)}" }.toTypedArray()) { _, which ->
                     val (appId, title) = kept[which]
-                    ask(getString(R.string.kept_saves_question, title), R.string.delete, title) {
+                    ask(getString(R.string.kept_saves_question, title), R.string.delete, title, danger = true) {
                         worker.execute {
                             Games.dropKept(app, appId)
                             runOnUiThread { if (!isDestroyed) showKeptSaves(worker, name) }

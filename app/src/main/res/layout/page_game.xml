@@ -71,6 +71,40 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:importantForAccessibility="no" />
+
+                    <LinearLayout
+                        android:id="@+id/game_no_art"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:foreground="@drawable/fg_tile"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:padding="12dp"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_picture"
+                            android:tint="?attr/textMuted" />
+
+                        <TextView
+                            android:id="@+id/game_no_art_name"
+                            style="@style/Body"
+                            android:layout_marginTop="6dp"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:maxLines="2" />
+
+                        <TextView
+                            android:id="@+id/game_add_cover"
+                            style="@style/Note"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/add_cover"
+                            android:textColor="?attr/accent" />
+                    </LinearLayout>
                 </app.gamedeck.HeroLayout>
 
                 <LinearLayout
@@ -169,7 +203,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="12dp"
                     android:maxLines="3"
-                    android:minHeight="36dp"
+                    android:minHeight="48dp"
                     android:paddingTop="10dp"
                     android:paddingBottom="10dp"
                     android:textColor="@color/caution"
@@ -187,7 +221,7 @@
                     android:id="@+id/game_action"
                     style="@style/Primary"
                     android:layout_height="wrap_content"
-                    android:minHeight="42dp"
+                    android:minHeight="48dp"
                     android:clickable="true"
                     android:focusable="true"
                     android:orientation="horizontal">
@@ -213,16 +247,16 @@
                 </LinearLayout>
 
                 <Button
-                    android:id="@+id/game_update"
-                    style="@style/Secondary"
-                    android:layout_marginTop="10dp"
-                    android:visibility="gone" />
-
-                <Button
                     android:id="@+id/game_cancel"
                     style="@style/Secondary"
                     android:layout_marginTop="10dp"
                     android:text="@string/cancel_download"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/game_update"
+                    style="@style/Secondary"
+                    android:layout_marginTop="10dp"
                     android:visibility="gone" />
 
                 <ProgressBar

@@ -163,10 +163,12 @@ class LibraryPage(
                 else -> activity.download(download.appId, download.name, (download.total - download.done).coerceAtLeast(0))
             }
         }
-        inTop<View>(R.id.downloading_cancel).setOnClickListener { DownloadService.cancel(activity) }
+        inTop<View>(R.id.downloading_cancel).setOnClickListener {
+            Downloads.current?.let { activity.askToCancelDownload(it.name) { DownloadService.cancel(activity) } }
+        }
         inTop<Switch>(R.id.downloading_during_games).setOnCheckedChangeListener { _, on -> DownloadQueue.setDuringGames(activity, on) }
         inTop<View>(R.id.sign_in_again).setOnClickListener { signInAgain() }
-        inTop<View>(R.id.add_game).setOnClickListener { add() }
+        activity.findViewById<View>(R.id.add_game).setOnClickListener { add() }
         inTop<View>(R.id.library_retry).setOnClickListener { askAnew() }
         filter()
         // What the end of the app's process cut off goes on.
@@ -211,11 +213,20 @@ class LibraryPage(
 
     /** Sideways the banner and the download stand side by side, which leaves the covers in view. */
     private fun arrangeCards(portrait: Boolean) {
+        val lists = inTop<LinearLayout>(R.id.library_lists)
+        lists.orientation = if (portrait) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        for (i in 0 until lists.childCount) {
+            val one = lists.getChildAt(i)
+            one.layoutParams = LinearLayout.LayoutParams(if (portrait) -1 else 0, one.px(if (i == 0) 40 else 48), if (portrait) 0f else 1f).apply {
+                bottomMargin = one.px(8)
+                if (!portrait && i > 0) marginStart = one.px(10)
+            }
+        }
         val cards = inTop<LinearLayout>(R.id.library_cards)
         cards.orientation = if (portrait) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         for (i in 0 until cards.childCount) {
             cards.getChildAt(i).layoutParams = LinearLayout.LayoutParams(if (portrait) -1 else 0, -2, if (portrait) 0f else 1f).apply {
-                bottomMargin = cards.px(10)
+                bottomMargin = cards.px(8)
                 if (!portrait && i > 0) marginStart = cards.px(10)
             }
         }
@@ -379,7 +390,11 @@ class LibraryPage(
         inTop<View>(R.id.filters).visibility = if (searching || games.isEmpty()) View.GONE else View.VISIBLE
         inTop<View>(R.id.store_filter).visibility = if (searching || stores.size < 2) View.GONE else View.VISIBLE
         inTop<View>(R.id.library_cards).visibility = if (searching) View.GONE else View.VISIBLE
-        inTop<View>(R.id.add_game).visibility = if (searching) View.GONE else View.VISIBLE
+        activity.findViewById<View>(R.id.add_game).visibility = if (searching) View.GONE else View.VISIBLE
+        // With the header gone the field must not stick to the screen's edge.
+        activity.findViewById<View>(R.id.search_row).run {
+            setPadding(paddingLeft, if (header.visibility == View.GONE) px(8) else 0, paddingRight, 0)
+        }
         inTop<TextView>(R.id.filter_words).text = counted(showing)
         inTop<TextView>(R.id.sort_words).setText(sort.label)
 
@@ -404,7 +419,16 @@ class LibraryPage(
         inTop<View>(R.id.sign_in_again).visibility = if (
             !searching && games.isNotEmpty() && (problem == R.string.error_web_session || download?.error == R.string.error_web_session)
         ) View.VISIBLE else View.GONE
-        inTop<View>(R.id.downloading).visibility = if (download != null || waiting.isNotEmpty()) View.VISIBLE else View.GONE
+        inTop<View>(R.id.library_warning).visibility = if (
+            listOf(R.id.library_problem, R.id.library_retry, R.id.sign_in_again).any { inTop<View>(it).visibility == View.VISIBLE }
+        ) View.VISIBLE else View.GONE
+        val busy = download != null || waiting.isNotEmpty()
+        inTop<View>(R.id.downloading).visibility = if (busy) View.VISIBLE else View.GONE
+        // A short screen held upright has no room for the banner, the download and a game at once.
+        val config = activity.resources.configuration
+        val short = config.isPortrait && config.screenHeightDp < SHORT_SCREEN
+        inTop<View>(R.id.resume).visibility =
+            if (last()?.takeIf { showing == Show.ALL } != null && !(busy && short)) View.VISIBLE else View.GONE
         showLine(waiting)
         inTop<TextView>(R.id.downloading_state).apply {
             visibility = if (download == null) View.GONE else View.VISIBLE
@@ -446,7 +470,7 @@ class LibraryPage(
             }
             visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
         }
-        inTop<View>(R.id.downloading_cancel).visibility = if (download != null && !download.running) View.VISIBLE else View.GONE
+        inTop<View>(R.id.downloading_cancel).visibility = if (download != null) View.VISIBLE else View.GONE
         inTop<Switch>(R.id.downloading_during_games).apply {
             visibility = if (download?.running == true) View.VISIBLE else View.GONE
             isChecked = DownloadQueue.duringGames(activity)
@@ -643,5 +667,6 @@ class LibraryPage(
         const val LEAST_COLUMNS = 3
         const val COVER_WIDTH = 108
         const val LOW_LIST = 180
+        const val SHORT_SCREEN = 720
     }
 }

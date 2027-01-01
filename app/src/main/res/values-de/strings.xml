@@ -475,7 +475,7 @@
     <string name="chat_section_groups">Gruppenchats</string>
     <string name="chat_invisible">Unsichtbar</string>
     <string name="chat_status">Status</string>
-    <string name="chat_notify">Nachrichten-Benachrichtigungen</string>
+    <string name="chat_notify">Hinweise auf neue Nachrichten</string>
     <string name="chat_notify_note">Bleibt verbunden und verbraucht etwas mehr Akku</string>
     <string name="chat_popups">Nachrichten im Spiel</string>
     <string name="chat_voice_input">Diktieren</string>
@@ -709,7 +709,7 @@
     <string name="achievement_share">%1$s%% der Spieler haben ihn</string>
     <string name="achievements_hidden_more">Weitere versteckte: %1$d</string>
     <string name="update_progress">Wird geladen: %1$d%%</string>
-    <string name="notifications_row">Benachrichtigungen</string>
+    <string name="notifications_row">App-Benachrichtigungen</string>
     <string name="notifications_row_note">Nachrichten, Anrufe und Downloads</string>
     <string name="report_problem_note">Beschreibung und Bericht an die Entwickler senden</string>
     <string name="sign_in_checking">Anmeldung wird geprüft …</string>
@@ -897,4 +897,13 @@
     <string name="mods_needs_loader">Dieser Mod braucht einen Mod-Loader wie BepInEx. Füge zuerst den Loader hinzu oder wähle eine Datei, die ihn enthält.</string>
     <string name="mods_empty">In dieser Datei gibt es nichts hinzuzufügen.</string>
     <string name="mods_64bit">Dieses Spiel ist 64-Bit. Mods, die den Spielcode ändern, funktionieren darin noch nicht und können es beenden.</string>
+    <string name="mods_remove_question">Mod „%s“ vom Telefon entfernen?</string>
+    <string name="cancel_download_question">Download von %s abbrechen? Das bereits Geladene bleibt, bis du das Spiel löschst.</string>
+    <string name="keep_downloading">Weiter laden</string>
+    <string name="try_anyway">Trotzdem versuchen</string>
+    <string name="quit_short">Beenden</string>
+    <string name="open_in_library">In der Bibliothek öffnen</string>
+    <string name="share_apps">Andere App</string>
+    <string name="add_cover">Titelbild hinzufügen</string>
+    <string name="game_says">Meldung des Spiels</string>
 </resources>

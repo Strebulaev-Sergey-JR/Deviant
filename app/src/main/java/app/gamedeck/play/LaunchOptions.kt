@@ -105,8 +105,9 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         fold = rows.action(R.drawable.ic_tune, R.string.advanced, R.string.advanced_note) {
             val open = folded.visibility != View.VISIBLE
             folded.visibility = if (open) View.VISIBLE else View.GONE
-            fold?.findViewById<View>(R.id.row_more)?.rotation = if (open) 90f else 0f
+            rows.unfolds(fold, open)
         }
+        rows.unfolds(fold, false)
         column.addView(folded, LinearLayout.LayoutParams(-1, -2))
 
         advanced.group(R.string.group_picture)
@@ -181,7 +182,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
 
         advanced.group()
         advanced.action(R.drawable.ic_refresh, R.string.option_reset, opens = false) {
-            activity.ask(activity.getString(R.string.option_reset_question), R.string.reset) { save(GameSettings()) }
+            activity.ask(activity.getString(R.string.option_reset_question), R.string.reset, danger = true) { save(GameSettings()) }
         }
 
         // Known at once for most games, but one may have to be looked through first.

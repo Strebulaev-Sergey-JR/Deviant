@@ -404,28 +404,38 @@ class ProductPage(page: SteamPage, private val appId: Int) : Screen(page) {
     private fun shares(item: Item) {
         val activity = page.activity
         val link = "${SteamPage.STORE}/app/$appId/"
+        // One button for both ways, which two look-alike pictures did not tell apart.
         part<View>(R.id.product_share).setOnClickListener {
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
-            activity.startActivity(Intent.createChooser(send, item.name))
+            val ways = listOf(R.string.store_send_friend, R.string.share_apps).map(activity::getString)
+            activity.choose(activity.getString(R.string.store_share), ways, -1, icons = listOf(R.drawable.ic_send, R.drawable.ic_share)) {
+                if (it == 0) {
+                    sendToFriend(link)
+                } else {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+                    activity.startActivity(Intent.createChooser(send, item.name))
+                }
+            }
         }
-        part<View>(R.id.product_send).setOnClickListener {
-            page.chat.friends { result ->
-                if (activity.isDestroyed) return@friends
-                result.onSuccess { roster ->
-                    val friends = roster.friends.sortedByDescending { it.online }
-                    if (friends.isEmpty()) {
-                        activity.toast(R.string.store_no_friends)
-                    } else {
-                        activity.choose(activity.getString(R.string.store_send_friend), friends.map { it.name }, -1) { index ->
-                            val friend = friends[index]
-                            activity.ask(activity.getString(R.string.store_send_question, friend.name), R.string.store_send) {
-                                page.chat.send(Peer(friend.id), link)
-                                page.talk(Peer(friend.id), friend.name)
-                            }
+    }
+
+    private fun sendToFriend(link: String) {
+        val activity = page.activity
+        page.chat.friends { result ->
+            if (activity.isDestroyed) return@friends
+            result.onSuccess { roster ->
+                val friends = roster.friends.sortedByDescending { it.online }
+                if (friends.isEmpty()) {
+                    activity.toast(R.string.store_no_friends)
+                } else {
+                    activity.choose(activity.getString(R.string.store_send_friend), friends.map { it.name }, -1) { index ->
+                        val friend = friends[index]
+                        activity.ask(activity.getString(R.string.store_send_question, friend.name), R.string.store_send) {
+                            page.chat.send(Peer(friend.id), link)
+                            page.talk(Peer(friend.id), friend.name)
                         }
                     }
-                }.onFailure(page::complain)
-            }
+                }
+            }.onFailure(page::complain)
         }
     }
 

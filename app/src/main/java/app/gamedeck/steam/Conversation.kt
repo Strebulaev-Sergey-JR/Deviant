@@ -292,7 +292,7 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
         activity.actions(name, choices)
     }
 
-    private fun remove() = activity.ask(activity.getString(R.string.chat_remove_ask, name), R.string.chat_remove) {
+    private fun remove() = activity.ask(activity.getString(R.string.chat_remove_ask, name), R.string.chat_remove, danger = true) {
         talks.remove(peer.id) { result ->
             if (activity.isDestroyed) return@remove
             result.onSuccess { host.left() }.onFailure { activity.toast(host.describe(it)) }

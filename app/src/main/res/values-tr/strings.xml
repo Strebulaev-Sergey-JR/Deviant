@@ -475,7 +475,7 @@
     <string name="chat_section_groups">Grup sohbetleri</string>
     <string name="chat_invisible">Görünmez</string>
     <string name="chat_status">Durum</string>
-    <string name="chat_notify">Mesaj bildirimleri</string>
+    <string name="chat_notify">Yeni mesaj uyarıları</string>
     <string name="chat_notify_note">Bağlı kalır ve biraz daha fazla pil kullanır</string>
     <string name="chat_popups">Oyun üstünde mesajlar</string>
     <string name="chat_voice_input">Sesle yaz</string>
@@ -709,7 +709,7 @@
     <string name="achievement_share">Oyuncuların %%%1$s kadarında var</string>
     <string name="achievements_hidden_more">Gizli kalan: %1$d</string>
     <string name="update_progress">İndiriliyor: %%%1$d</string>
-    <string name="notifications_row">Bildirimler</string>
+    <string name="notifications_row">Uygulama bildirimleri</string>
     <string name="notifications_row_note">Mesajlar, aramalar ve indirmeler</string>
     <string name="report_problem_note">Geliştiricilere açıklama ve rapor gönder</string>
     <string name="sign_in_checking">Oturum denetleniyor…</string>
@@ -897,4 +897,13 @@
     <string name="mods_needs_loader">Bu mod, BepInEx gibi bir mod yükleyici gerektiriyor. Önce yükleyiciyi ekleyin veya içinde bulunan bir dosya seçin.</string>
     <string name="mods_empty">Bu dosyada eklenecek bir şey yok.</string>
     <string name="mods_64bit">Bu oyun 64 bit. Oyunun kodunu değiştiren modlar henüz çalışmıyor ve oyunu kapatabilir.</string>
+    <string name="mods_remove_question">“%s” modu telefondan kaldırılsın mı?</string>
+    <string name="cancel_download_question">%s indirmesi iptal edilsin mi? İndirilen kısım oyunu silene kadar kalır.</string>
+    <string name="keep_downloading">İndirmeye devam et</string>
+    <string name="try_anyway">Yine de dene</string>
+    <string name="quit_short">Çık</string>
+    <string name="open_in_library">Kitaplıkta aç</string>
+    <string name="share_apps">Başka uygulama</string>
+    <string name="add_cover">Kapak ekle</string>
+    <string name="game_says">Oyundan bir ileti</string>
 </resources>

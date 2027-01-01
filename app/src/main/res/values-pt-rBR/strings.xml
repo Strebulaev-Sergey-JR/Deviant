@@ -475,7 +475,7 @@
     <string name="chat_section_groups">Chats em grupo</string>
     <string name="chat_invisible">Invisível</string>
     <string name="chat_status">Status</string>
-    <string name="chat_notify">Notificações de mensagens</string>
+    <string name="chat_notify">Alertas de novas mensagens</string>
     <string name="chat_notify_note">Fica conectado e gasta um pouco mais de bateria</string>
     <string name="chat_popups">Mensagens sobre o jogo</string>
     <string name="chat_voice_input">Ditar</string>
@@ -709,7 +709,7 @@
     <string name="achievement_share">%1$s%% dos jogadores têm</string>
     <string name="achievements_hidden_more">Mais ocultas: %1$d</string>
     <string name="update_progress">Baixando: %1$d%%</string>
-    <string name="notifications_row">Notificações</string>
+    <string name="notifications_row">Notificações do app</string>
     <string name="notifications_row_note">Mensagens, chamadas e downloads</string>
     <string name="report_problem_note">Enviar aos desenvolvedores uma mensagem e um relatório</string>
     <string name="sign_in_checking">Verificando o login…</string>
@@ -897,4 +897,13 @@
     <string name="mods_needs_loader">Este mod precisa de um carregador de mods, como o BepInEx. Adicione o carregador primeiro ou escolha um arquivo que já o tenha.</string>
     <string name="mods_empty">Não há nada para adicionar neste arquivo.</string>
     <string name="mods_64bit">Este jogo é de 64 bits. Mods que mudam o código do jogo ainda não funcionam nele e podem fechá-lo.</string>
+    <string name="mods_remove_question">Remover o mod “%s” do telefone?</string>
+    <string name="cancel_download_question">Cancelar o download de %s? O que já foi baixado fica até você excluir o jogo.</string>
+    <string name="keep_downloading">Continuar baixando</string>
+    <string name="try_anyway">Tentar mesmo assim</string>
+    <string name="quit_short">Sair</string>
+    <string name="open_in_library">Abrir na biblioteca</string>
+    <string name="share_apps">Outro app</string>
+    <string name="add_cover">Adicionar capa</string>
+    <string name="game_says">Mensagem do jogo</string>
 </resources>

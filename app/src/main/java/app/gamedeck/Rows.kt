@@ -73,6 +73,11 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
         setOnClickListener { done() }
     }
 
+    /** For a [row] of [action] that unfolds what is under it: its arrow points down, and up once [open]. */
+    fun unfolds(row: View?, open: Boolean) {
+        row?.findViewById<ImageView>(R.id.row_more)?.setImageResource(if (open) R.drawable.ic_up else R.drawable.ic_expand)
+    }
+
     fun toggle(
         icon: Int,
         name: Int,

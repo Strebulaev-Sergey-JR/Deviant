@@ -475,7 +475,7 @@
     <string name="chat_section_groups">Czaty grupowe</string>
     <string name="chat_invisible">Niewidoczny</string>
     <string name="chat_status">Status</string>
-    <string name="chat_notify">Powiadomienia o wiadomościach</string>
+    <string name="chat_notify">Alerty o nowych wiadomościach</string>
     <string name="chat_notify_note">Pozostaje połączona i zużywa trochę więcej baterii</string>
     <string name="chat_popups">Wiadomości na ekranie gry</string>
     <string name="chat_voice_input">Dyktuj</string>
@@ -709,7 +709,7 @@
     <string name="achievement_share">Ma %1$s%% graczy</string>
     <string name="achievements_hidden_more">Jeszcze ukrytych: %1$d</string>
     <string name="update_progress">Pobieranie: %1$d%%</string>
-    <string name="notifications_row">Powiadomienia</string>
+    <string name="notifications_row">Powiadomienia aplikacji</string>
     <string name="notifications_row_note">Wiadomości, połączenia i pobieranie</string>
     <string name="report_problem_note">Wyślij twórcom opis i raport</string>
     <string name="sign_in_checking">Sprawdzanie logowania…</string>
@@ -897,4 +897,13 @@
     <string name="mods_needs_loader">Ten mod wymaga programu ładującego mody, np. BepInEx. Najpierw dodaj go albo wybierz plik, który go zawiera.</string>
     <string name="mods_empty">W tym pliku nie ma nic do dodania.</string>
     <string name="mods_64bit">To gra 64-bitowa. Mody zmieniające kod gry jeszcze w niej nie działają i mogą ją zamknąć.</string>
+    <string name="mods_remove_question">Usunąć mod „%s” z telefonu?</string>
+    <string name="cancel_download_question">Anulować pobieranie gry %s? To, co już pobrano, zostanie do czasu usunięcia gry.</string>
+    <string name="keep_downloading">Pobieraj dalej</string>
+    <string name="try_anyway">Spróbuj mimo to</string>
+    <string name="quit_short">Wyjdź</string>
+    <string name="open_in_library">Otwórz w bibliotece</string>
+    <string name="share_apps">Inna aplikacja</string>
+    <string name="add_cover">Dodaj okładkę</string>
+    <string name="game_says">Komunikat gry</string>
 </resources>

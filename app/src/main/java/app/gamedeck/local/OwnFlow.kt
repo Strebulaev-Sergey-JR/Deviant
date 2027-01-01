@@ -104,6 +104,7 @@ class OwnFlow(
             words.map(activity::getString),
             -1,
             notes = notes.map(activity::getString),
+            icons = listOf(R.drawable.ic_library, R.drawable.ic_layers, R.drawable.ic_download, R.drawable.ic_share),
         ) { if (kinds[it] == ImportJob.TORRENT) torrent() else pick(kinds[it]) }
     }
 

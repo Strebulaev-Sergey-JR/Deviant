@@ -475,7 +475,7 @@
     <string name="chat_section_groups">群聊</string>
     <string name="chat_invisible">隐身</string>
     <string name="chat_status">状态</string>
-    <string name="chat_notify">消息通知</string>
+    <string name="chat_notify">新消息提醒</string>
     <string name="chat_notify_note">保持连接，会稍微多耗一些电量</string>
     <string name="chat_popups">在游戏上显示消息</string>
     <string name="chat_voice_input">语音输入</string>
@@ -709,7 +709,7 @@
     <string name="achievement_share">%1$s%% 的玩家已解锁</string>
     <string name="achievements_hidden_more">另有 %1$d 项隐藏</string>
     <string name="update_progress">正在下载：%1$d%%</string>
-    <string name="notifications_row">通知</string>
+    <string name="notifications_row">应用通知</string>
     <string name="notifications_row_note">消息、通话和下载</string>
     <string name="report_problem_note">向开发者发送说明和报告</string>
     <string name="sign_in_checking">正在检查登录状态…</string>
@@ -897,4 +897,13 @@
     <string name="mods_needs_loader">此模组需要模组加载器（例如 BepInEx）。请先添加加载器，或选择包含加载器的文件。</string>
     <string name="mods_empty">此文件中没有可添加的内容。</string>
     <string name="mods_64bit">这是 64 位游戏。修改游戏代码的模组暂时无法在其中运行，并可能导致游戏关闭。</string>
+    <string name="mods_remove_question">要从手机中删除模组“%s”吗？</string>
+    <string name="cancel_download_question">要取消下载 %s 吗？已下载的部分会保留，直到你删除游戏。</string>
+    <string name="keep_downloading">继续下载</string>
+    <string name="try_anyway">仍然尝试</string>
+    <string name="quit_short">退出</string>
+    <string name="open_in_library">在游戏库中打开</string>
+    <string name="share_apps">其他应用</string>
+    <string name="add_cover">添加封面</string>
+    <string name="game_says">游戏发来的消息</string>
 </resources>

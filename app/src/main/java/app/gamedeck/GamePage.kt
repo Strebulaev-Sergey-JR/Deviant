@@ -3,6 +3,7 @@ package app.gamedeck
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.res.ColorStateList
 import android.os.StatFs
 import android.os.SystemClock
 import android.view.View
@@ -85,7 +86,11 @@ class GamePage(
         view<View>(R.id.game_clash).setOnClickListener { game?.let(::settle) }
         view<View>(R.id.game_send).setOnClickListener { game?.let(::send) }
         view<View>(R.id.game_cancel).setOnClickListener {
-            if (game?.appId == OwnRules.PENDING) Imports.cancel(activity) else DownloadService.cancel(activity)
+            game?.let {
+                activity.askToCancelDownload(it.name) {
+                    if (it.appId == OwnRules.PENDING) Imports.cancel(activity) else DownloadService.cancel(activity)
+                }
+            }
         }
         view<View>(R.id.game_sign_in).setOnClickListener { signInAgain?.invoke() }
         view<View>(R.id.game_update).setOnClickListener {
@@ -125,7 +130,7 @@ class GamePage(
             opens = false,
             shown = { saves?.removed != null },
         ) { game?.let(::askToRestore) }
-        rows.action(R.drawable.ic_store, R.string.store_page, shown = ::steam) { game?.let { browse("$STORE/app/${it.appId}") } }
+        rows.action(R.drawable.ic_cart, R.string.store_page, shown = ::steam) { game?.let { browse("$STORE/app/${it.appId}") } }
         rows.action(R.drawable.ic_people, R.string.community_hub, shown = ::steam) { game?.let { browse("$COMMUNITY/app/${it.appId}") } }
         rows.action(R.drawable.ic_play, R.string.own_program_row, shown = { isOwn() && installed() }) { game?.let(::chooseProgram) }
         rows.action(R.drawable.ic_text, R.string.own_rename, shown = { isOwn() && installed() }) { game?.let { own?.rename(it.appId) } }
@@ -178,6 +183,7 @@ class GamePage(
         view<TextView>(R.id.game_last).text =
             if (next.lastPlayed > 0) activity.day(next.lastPlayed) else activity.getString(R.string.never)
         images.header(view(R.id.game_art), next)
+        showCover(next)
         // Said where there is more than one store to mean.
         view<View>(R.id.game_store_line).visibility = if (next.appId < 0 || StoreAccounts.any(activity)) View.VISIBLE else View.GONE
         view<TextView>(R.id.game_store).text = StoreIds.store(next.appId).fullName(activity)
@@ -193,6 +199,28 @@ class GamePage(
             lookForUpdateQuietly(next)
         }
         view<View>(R.id.game_action).requestFocus()
+    }
+
+    /** Where the phone is said to be unable to run the game, playing it is offered but not urged. */
+    private fun urge(main: Boolean) {
+        val colour = if (main) activity.themed(R.attr.onAccent) else activity.themed(R.attr.text)
+        view<View>(R.id.game_action).setBackgroundResource(if (main) R.drawable.bg_button else R.drawable.bg_button_second)
+        view<ImageView>(R.id.game_action_icon).imageTintList = ColorStateList.valueOf(colour)
+        view<TextView>(R.id.game_action_words).setTextColor(colour)
+    }
+
+    /** In place of the picture that a game of the player's own does not have: its name, and adding one. */
+    private fun showCover(game: Game) {
+        val none = OwnRules.own(game.appId) && Images.headerAddress(game).isEmpty()
+        view<View>(R.id.game_no_art).apply {
+            visibility = if (none) View.VISIBLE else View.GONE
+            val offered = none && game.appId != OwnRules.PENDING && Games.installed(activity, game.appId)
+            view<View>(R.id.game_add_cover).visibility = if (offered) View.VISIBLE else View.GONE
+            setOnClickListener(if (offered) View.OnClickListener { own?.pickCover(game.appId) } else null)
+            isClickable = offered
+            isFocusable = offered
+        }
+        view<TextView>(R.id.game_no_art_name).text = game.name
     }
 
     /** Says of every game, of any store, whether this phone will run it. */
@@ -256,6 +284,8 @@ class GamePage(
             progress = Imports.permille
         }
         view<View>(R.id.game_cancel).visibility = if (job != null) View.VISIBLE else View.GONE
+        showCover(game)
+        urge(true)
         val status = when {
             job == null -> if (installed) activity.getString(R.string.own_saves_here) else null
             torrent && job.paused -> activity.getString(R.string.download_paused)
@@ -324,14 +354,14 @@ class GamePage(
 
     private fun askToBringBack(game: Game) {
         val time = saves?.previous ?: return
-        activity.ask(activity.getString(R.string.saves_previous_question, activity.moment(time)), R.string.saves_previous_do, game.name) {
+        activity.ask(activity.getString(R.string.saves_previous_question, activity.moment(time)), R.string.saves_previous_do, game.name, danger = true) {
             move(game) { Saves.bringBack(it, user, game.appId) }
         }
     }
 
     private fun askToRestore(game: Game) {
         val time = saves?.removed ?: return
-        activity.ask(activity.getString(R.string.saves_removed_question, activity.moment(time)), R.string.saves_previous_do, game.name) {
+        activity.ask(activity.getString(R.string.saves_removed_question, activity.moment(time)), R.string.saves_previous_do, game.name, danger = true) {
             move(game) { Saves.restore(it, user, game.appId) }
         }
     }
@@ -385,9 +415,11 @@ class GamePage(
         val installed = onPhone(game)
         val partial = !installed && Games.partial(activity, game.appId)
         val outlook = Outlook.of(game.appId)
+        val verdict = fit.takeUnless { needsLauncher(game) }
+        val doubtful = verdict?.words == R.string.fit_no
         view<View>(R.id.game_action).apply {
             val (icon, words) = when {
-                installed -> R.drawable.ic_play to R.string.play
+                installed -> R.drawable.ic_play to if (doubtful) R.string.try_anyway else R.string.play
                 mine?.running == true -> R.drawable.ic_pause to R.string.pause
                 queued -> R.drawable.ic_delete to R.string.queue_remove
                 other != null -> R.drawable.ic_timer to R.string.queue_add
@@ -404,6 +436,8 @@ class GamePage(
             contentDescription = label
             isEnabled = moving == 0 && deleting != game.appId && (installed || !needsLauncher(game))
         }
+        // Pausing and leaving the line stay what they were.
+        urge(!doubtful || mine?.running == true || queued)
         val state = saves
         view<TextView>(R.id.game_cloud).apply {
             val sent = state?.sent ?: 0L
@@ -437,7 +471,7 @@ class GamePage(
             visibility = if (mine != null && mine.total > 0) View.VISIBLE else View.GONE
             progress = mine?.permille ?: 0
         }
-        view<View>(R.id.game_cancel).visibility = if (mine != null && !mine.running) View.VISIBLE else View.GONE
+        view<View>(R.id.game_cancel).visibility = if (mine != null) View.VISIBLE else View.GONE
         view<View>(R.id.game_sign_in).visibility =
             if (mine?.error == R.string.error_web_session && signInAgain != null) View.VISIBLE else View.GONE
         view<Button>(R.id.game_update).apply {
@@ -484,7 +518,6 @@ class GamePage(
             installed || outlook == null -> emptyList()
             else -> warnings(game, outlook)
         }
-        val verdict = fit.takeUnless { needsLauncher(game) }
         view<View>(R.id.game_fit).visibility = if (verdict == null) View.GONE else View.VISIBLE
         if (verdict != null) {
             view<TextView>(R.id.game_fit_words).apply {

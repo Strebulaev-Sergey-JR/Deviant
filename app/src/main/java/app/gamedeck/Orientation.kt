@@ -18,16 +18,16 @@ val Configuration.isPortrait get() = orientation == Configuration.ORIENTATION_PO
 
 fun View.px(dp: Int) = (dp * resources.displayMetrics.density).toInt()
 
-/** Portrait stacks the sign-in form above the QR code; landscape puts the code to its left. */
+/** Portrait stacks the sign-in steps above the QR code; sideways the code is to their right. */
 fun arrangeSignIn(root: LinearLayout, card: View, form: View, portrait: Boolean) {
     root.orientation = if (portrait) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
     root.gravity = if (portrait) Gravity.CENTER_HORIZONTAL else Gravity.CENTER
     val side = root.px(if (portrait) 24 else 40)
     root.setPadding(side, root.px(20), side, root.px(20))
     root.removeView(card)
-    root.addView(card, if (portrait) root.childCount else 0)
+    root.addView(card)
     card.layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-        if (portrait) topMargin = card.px(24) else marginEnd = card.px(44)
+        if (portrait) topMargin = card.px(24) else marginStart = card.px(44)
     }
     form.layoutParams = if (portrait) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f)
 }
