@@ -488,6 +488,45 @@ async function faint(page, darkroom) {
                         console.log(name, 'FAIL the dressed page is blank');
                         failed = true;
                     }
+                    // Room kept alike at both sides. Steam's pages replace what arrays can do: plain loops only.
+                    const kept = await page.evaluate((page) => {
+                        const screen = document.documentElement.clientWidth;
+                        const boxes = (s) => {
+                            const got = [];
+                            for (const e of document.querySelectorAll(s)) if (e.getClientRects().length) got[got.length] = e.getBoundingClientRect();
+                            return got;
+                        };
+                        if (page === 'home') {
+                            for (const card of document.querySelectorAll('.apphub_Card')) {
+                                const picture = card.querySelector('.apphub_CardContentPreviewImage');
+                                if (!picture || !picture.getClientRects().length) continue;
+                                const out = card.getBoundingClientRect(), in_ = picture.getBoundingClientRect();
+                                if (in_.left - out.left < 10 || out.right - in_.right < 10) return 'a picture touches its card';
+                            }
+                        }
+                        if (page === 'profile') {
+                            for (const s of ['.responsive_status_info .profile_in_game', '.profile_count_link_preview_ctn', '.profile_item_links .profile_count_link']) {
+                                const box = boxes(s)[0];
+                                if (box && Math.abs(box.left - 8) > 1) return `${s} stands ${box.left} from the side`;
+                            }
+                            const more = document.querySelector('.profile_summary_footer .whiteLink');
+                            if (more && more.getClientRects().length && getComputedStyle(more).color !== 'rgb(61, 220, 132)') return '"read more" looks like plain words';
+                        }
+                        if (page === 'inventory') {
+                            const items = boxes('#active_inventory_page .itemHolder');
+                            let left = screen, right = 0;
+                            for (let i = 0; i < items.length; i++) {
+                                left = Math.min(left, items[i].left);
+                                right = Math.max(right, items[i].right);
+                            }
+                            if (items.length > 5 && Math.abs(left - (screen - right)) > 3) return `items stand ${left} and ${screen - right} from the sides`;
+                        }
+                        return '';
+                    }, name);
+                    if (kept) {
+                        console.log(label, 'FAIL', kept);
+                        failed = true;
+                    }
                     fs.writeFileSync(`${results}/${name}.html`, await page.content());
                 }
             } catch (error) {
