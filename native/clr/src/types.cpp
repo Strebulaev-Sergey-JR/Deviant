@@ -832,6 +832,8 @@ Class* functionPointer(Sig* sig) {
 
 Class* instantiate(Class* definition, const std::vector<Type*>& arguments) {
     const Guard guard(typeLock);
+    // The class libraries of old players have not all that later ones have.
+    if (!definition) return lose<Class>("a type is not in the class library");
     if (!definition->arguments || definition->definition) return lose<Class>("%s takes no types", nameOf(definition).c_str());
     if (definition->arguments.count != arguments.size()) return lose<Class>("%s takes %u types", nameOf(definition).c_str(), definition->arguments.count);
     if (sameArguments(definition->arguments, arguments)) return definition;
