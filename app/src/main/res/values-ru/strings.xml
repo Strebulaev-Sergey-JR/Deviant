@@ -345,8 +345,7 @@
     <string name="option_fps_note">Показывает кадры в секунду в углу экрана</string>
     <string name="option_memory">Счётчик памяти</string>
     <string name="option_memory_note">Занятая память телефона в углу экрана</string>
-    <string name="menu_next_start">Подействует при следующем запуске игры</string>
-    <string name="menu_live_resolution">Действует сразу. Если игра не подстроилась, перезапустите её</string>
+    <string name="menu_after_restart">После перезапуска</string>
     <string name="controls_note">Кнопки поверх игры</string>
     <string name="touch_note">Как касания управляют курсором</string>
     <string name="option_program_note">Смените, если открывается лаунчер или ничего</string>

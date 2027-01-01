@@ -349,8 +349,7 @@
     <string name="option_fps_note">Frames per second in the corner</string>
     <string name="option_memory">Memory counter</string>
     <string name="option_memory_note">Memory of the phone in use, in the corner</string>
-    <string name="menu_next_start">Takes effect at the next start of the game</string>
-    <string name="menu_live_resolution">Applies at once. A game that does not follow needs a restart</string>
+    <string name="menu_after_restart">After a restart</string>
     <string name="meter_fps" translatable="false">FPS %1$d</string>
     <string name="controls_note">Buttons over the game</string>
     <string name="touch_note">How touches move the cursor</string>

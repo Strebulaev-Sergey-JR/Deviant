@@ -345,8 +345,7 @@
     <string name="option_fps_note">角落的数字，越大越流畅</string>
     <string name="option_memory">内存计数器</string>
     <string name="option_memory_note">在角落显示手机已用内存</string>
-    <string name="menu_next_start">下次启动游戏时生效</string>
-    <string name="menu_live_resolution">立即生效。没有跟随变化的游戏需要重新启动</string>
+    <string name="menu_after_restart">重启游戏后生效</string>
     <string name="controls_note">游戏画面上显示什么</string>
     <string name="touch_note">手指在屏幕上的作用</string>
     <string name="option_program_note">弹出启动器或没反应时更换</string>

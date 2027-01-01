@@ -347,6 +347,8 @@ playing() {
     window "$(word camera_speed)" p-camera
     reach "$(word vibration)" && absent "$(word controller_buttons)" "no controller, no row for its buttons in the game's menu"
     back; shot p-menu-again
+    tap "$(word tab_settings)" && shot p-options && aligned p-options && back
+    tap "$(word steam_more)" && shot p-more && aligned p-more && back
     look
     # Only the first page has this on its button; "Edit buttons" is on the second.
     if shown "$(word resume_game)" && ! shown "$(word edit_controls)"; then say "PASS the second page leads back to the first"; else say "FAIL the second page leads back to the first"; failed=1; fi

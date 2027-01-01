@@ -345,8 +345,7 @@
     <string name="option_fps_note">Köşedeki sayı: ne kadar büyükse o kadar akıcı</string>
     <string name="option_memory">Bellek göstergesi</string>
     <string name="option_memory_note">Kullanılan telefon belleği köşede</string>
-    <string name="menu_next_start">Oyun bir sonraki açılışında geçerli olur</string>
-    <string name="menu_live_resolution">Hemen geçerli olur. Uymayan oyunu yeniden başlatın</string>
+    <string name="menu_after_restart">Yeniden başlatınca</string>
     <string name="controls_note">Oyunun üstünde ne çizileceği</string>
     <string name="touch_note">Ekrandaki parmağın ne yapacağı</string>
     <string name="option_program_note">Başlatıcı açılıyor veya hiçbir şey olmuyorsa değiştir</string>
