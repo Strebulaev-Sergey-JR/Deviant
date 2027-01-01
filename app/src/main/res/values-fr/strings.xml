@@ -282,9 +282,12 @@
     </string-array>
     <string-array name="frame_limits">
         <item>Comme dans le jeu</item>
-        <item>Comme l’écran</item>
-        <item>60</item>
-        <item>30</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>Manette</item>
@@ -372,10 +375,13 @@
         <item>Pour les vieux jeux</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>Le jeu fixe lui-même sa fréquence d’images</item>
-        <item>Autant que l’écran peut afficher</item>
-        <item>Fluide</item>
-        <item>Économise le plus la batterie</item>
+        <item>Le jeu fixe lui-même sa fréquence</item>
+        <item>Pour les écrans 120 Hz</item>
+        <item>Pour les écrans 90 Hz</item>
+        <item>Image fluide</item>
+        <item>Régulier sur les écrans 90 Hz</item>
+        <item>Régulier sur les écrans 120 Hz, économise la batterie</item>
+        <item>Consommation minimale</item>
     </string-array>
     <string-array name="texture_notes">
         <item>Selon la RAM du téléphone</item>
@@ -999,4 +1005,16 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="option_volume">Volume du jeu</string>
+    <string name="option_brightness">Luminosité de l’écran</string>
+    <string name="brightness_system">Comme le téléphone</string>
+    <string name="only_direct3d">La dernière fois, le jeu n’a pas utilisé Direct3D : ce réglage n’a rien changé</string>
+    <string name="apply_all">Appliquer à tous les jeux</string>
+    <string name="apply_all_note">L’image, la vitesse et les commandes de tous les jeux seront comme ici</string>
+    <string name="apply_all_question">Régler tous les jeux comme celui-ci ?</string>
+    <string name="needs_sign_in">Connectez-vous à Steam dans l’application pour l’utiliser</string>
+    <string name="meter_low">1%% bas : %1$d</string>
+    <string name="more_settings">Autres réglages</string>
+    <string name="restart_game">Redémarrer le jeu</string>
+    <string name="restart_question">Redémarrer le jeu maintenant ? Tout ce qui n’est pas enregistré sera perdu.</string>
 </resources>

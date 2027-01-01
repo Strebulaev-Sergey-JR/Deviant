@@ -282,9 +282,12 @@
     </string-array>
     <string-array name="frame_limits">
         <item>Jak w grze</item>
-        <item>Jak ekran</item>
-        <item>60</item>
-        <item>30</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>Gamepad</item>
@@ -373,9 +376,12 @@
     </string-array>
     <string-array name="frame_limit_notes">
         <item>Gra sama ustala liczbę klatek</item>
-        <item>Tyle, ile pokaże ekran</item>
-        <item>Płynnie</item>
-        <item>Najbardziej oszczędza baterię</item>
+        <item>Dla ekranów 120 Hz</item>
+        <item>Dla ekranów 90 Hz</item>
+        <item>Płynny obraz</item>
+        <item>Równo na ekranach 90 Hz</item>
+        <item>Równo na ekranach 120 Hz, oszczędza baterię</item>
+        <item>Najmniejsze zużycie baterii</item>
     </string-array>
     <string-array name="texture_notes">
         <item>Według pamięci RAM telefonu</item>
@@ -999,4 +1005,16 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="option_volume">Głośność gry</string>
+    <string name="option_brightness">Jasność ekranu</string>
+    <string name="brightness_system">Jak w telefonie</string>
+    <string name="only_direct3d">Ostatnim razem gra nie korzystała z Direct3D, więc to nic nie zmieniło</string>
+    <string name="apply_all">Użyj dla wszystkich gier</string>
+    <string name="apply_all_note">Obraz, szybkość i sterowanie wszystkich gier będą jak tutaj</string>
+    <string name="apply_all_question">Ustawić wszystkie gry tak jak tę?</string>
+    <string name="needs_sign_in">Zaloguj się do Steam w aplikacji, aby z tego korzystać</string>
+    <string name="meter_low">1%% low: %1$d</string>
+    <string name="more_settings">Więcej ustawień</string>
+    <string name="restart_game">Uruchom grę ponownie</string>
+    <string name="restart_question">Uruchomić grę ponownie teraz? Wszystko niezapisane przepadnie.</string>
 </resources>

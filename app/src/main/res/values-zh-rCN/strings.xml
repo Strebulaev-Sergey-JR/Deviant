@@ -281,10 +281,13 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>与游戏一致</item>
-        <item>跟随屏幕</item>
-        <item>60</item>
-        <item>30</item>
+        <item>按游戏设置</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>手柄</item>
@@ -372,10 +375,13 @@
         <item>适合老游戏</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>帧率由游戏决定</item>
-        <item>屏幕能显示多少就多少</item>
-        <item>流畅</item>
-        <item>最省电</item>
+        <item>由游戏决定帧率</item>
+        <item>适合 120 Hz 屏幕</item>
+        <item>适合 90 Hz 屏幕</item>
+        <item>画面流畅</item>
+        <item>在 90 Hz 屏幕上节奏均匀</item>
+        <item>在 120 Hz 屏幕上节奏均匀，更省电</item>
+        <item>耗电最少</item>
     </string-array>
     <string-array name="texture_notes">
         <item>按手机运行内存选择</item>
@@ -999,4 +1005,16 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="option_volume">游戏音量</string>
+    <string name="option_brightness">屏幕亮度</string>
+    <string name="brightness_system">跟随手机</string>
+    <string name="only_direct3d">上次游戏没有使用 Direct3D，因此此项未起作用</string>
+    <string name="apply_all">应用到所有游戏</string>
+    <string name="apply_all_note">所有游戏的画面、速度和操控都将与此处一致</string>
+    <string name="apply_all_question">要把所有游戏设置成和这个一样吗？</string>
+    <string name="needs_sign_in">请先在应用中登录 Steam</string>
+    <string name="meter_low">1%% 低帧：%1$d</string>
+    <string name="more_settings">更多设置</string>
+    <string name="restart_game">重新启动游戏</string>
+    <string name="restart_question">现在重新启动游戏？未保存的内容将会丢失。</string>
 </resources>

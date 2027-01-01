@@ -20,6 +20,12 @@ import kotlin.concurrent.thread
  * last program of the game has gone.
  */
 class Desk(private val source: Source, private val left: () -> Unit = {}) : Closeable {
+    /** What a game wants shown on the screen: which of Steam's windows, the words for it and a picture. */
+    @Volatile var screens: ((what: Int, words: String, data: ByteArray) -> Unit)? = null
+
+    /** What the player wrote in the window the game asked for, or null where they closed it. */
+    fun typed(words: String?) = lines.forEach { it.typed(words) }
+
     private val server = ServerSocket(0, 8, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
     private val secret = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     private val lines = CopyOnWriteArrayList<Line>()
@@ -206,8 +212,11 @@ class Desk(private val source: Source, private val left: () -> Unit = {}) : Clos
                 WANTED_USER -> person(message.long())
                 PRESENCE -> source.presence(message.list { text() to text() }.toMap())
                 WANTED_PICTURE -> picture(message.text())
+                SCREEN -> screens?.invoke(message.short(), message.text(), message.blob())
             }
         }
+
+        fun typed(words: String?) = learn(TYPED) { flag(words != null).text(words.orEmpty()) }
 
         private fun person(user: Long) = source.person(user) { found ->
             if (found == null) return@person
@@ -335,6 +344,7 @@ class Desk(private val source: Source, private val left: () -> Unit = {}) : Clos
         const val WANTED_USER = 6
         const val PRESENCE = 7
         const val WANTED_PICTURE = 8
+        const val SCREEN = 9
 
         // What it is told.
         const val READY = 1
@@ -354,6 +364,7 @@ class Desk(private val source: Source, private val left: () -> Unit = {}) : Clos
         const val SEALED = 9
         const val WORKSHOP = 10
         const val OTHERS = 11
+        const val TYPED = 12
 
         const val SESSION_TICKET = 1
         const val WEB_TICKET = 2

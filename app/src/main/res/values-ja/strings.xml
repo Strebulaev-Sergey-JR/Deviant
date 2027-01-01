@@ -282,9 +282,12 @@
     </string-array>
     <string-array name="frame_limits">
         <item>ゲームに合わせる</item>
-        <item>画面に合わせる</item>
-        <item>60</item>
-        <item>30</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>ゲームパッド</item>
@@ -372,10 +375,13 @@
         <item>古いゲーム向け</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>フレームレートはゲームが決めます</item>
-        <item>画面が表示できる分だけ</item>
-        <item>滑らか</item>
-        <item>最も省電力</item>
+        <item>ゲームがフレームレートを決めます</item>
+        <item>120 Hz の画面向け</item>
+        <item>90 Hz の画面向け</item>
+        <item>なめらかな映像</item>
+        <item>90 Hz の画面で均一</item>
+        <item>120 Hz の画面で均一、省電力</item>
+        <item>バッテリー消費が最少</item>
     </string-array>
     <string-array name="texture_notes">
         <item>端末のメモリ量で決定</item>
@@ -999,4 +1005,16 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="option_volume">ゲーム音量</string>
+    <string name="option_brightness">画面の明るさ</string>
+    <string name="brightness_system">スマホに合わせる</string>
+    <string name="only_direct3d">前回このゲームは Direct3D を使わなかったため、効果はありませんでした</string>
+    <string name="apply_all">すべてのゲームに適用</string>
+    <string name="apply_all_note">すべてのゲームの画質・速度・操作がこの設定になります</string>
+    <string name="apply_all_question">すべてのゲームをこのゲームと同じ設定にしますか？</string>
+    <string name="needs_sign_in">この機能を使うにはアプリで Steam にサインインしてください</string>
+    <string name="meter_low">1%% low: %1$d</string>
+    <string name="more_settings">その他の設定</string>
+    <string name="restart_game">ゲームを再起動</string>
+    <string name="restart_question">今すぐゲームを再起動しますか？保存していない内容は失われます。</string>
 </resources>

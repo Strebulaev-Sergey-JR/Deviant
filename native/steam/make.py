@@ -112,7 +112,7 @@ def tables(calls_path, out_path):
             used.add((part, plain, len(types)))
             made = f'{part}::{target}({", ".join(given)})'
             if hidden:
-                body = f'u64 id = {made}; memcpy(out, &id, 8); return out;'
+                body = f'const auto value = {made}; static_assert(sizeof value == sizeof *out); memcpy(out, &value, sizeof value); return out;'
             elif result == 'v':
                 body = f'{made};'
             else:

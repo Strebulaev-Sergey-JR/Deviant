@@ -51,6 +51,9 @@ enum Told : i32 {
     AchievementStored = 1103,
     WriteDone = 1331,
     ReadDone = 1332,
+    GamepadTextDismissed = 714,
+    ScreenshotReady = 2301,
+    ScreenshotRequested = 2302,
 };
 
 // Bytes of a message, put together or taken apart: whole numbers with the lowest byte first, and
@@ -199,10 +202,44 @@ enum Sent : u8 {
     WantedUser = 6,
     Presence = 7,
     WantedPicture = 8,
+    Screen = 9,
 };
 
 // Something the app says of the world, taken over by the part it is about. The lock is held.
-enum Section : u16 { Account = 1, Game = 2, Stats = 3, People = 4, Picture = 5, Board = 6, Entries = 7, Shares = 8, Sealed = 9, Workshop = 10, Others = 11 };
+enum Section : u16 { Account = 1, Game = 2, Stats = 3, People = 4, Picture = 5, Board = 6, Entries = 7, Shares = 8, Sealed = 9, Workshop = 10, Others = 11, Typed = 12 };
+void takeTyped(Reader& in);
+
+// What the app is to show or do on the screen for a game. It does not wait for an answer.
+enum Shown : u16 {
+    ShowOverlay = 1,
+    ShowUser = 2,
+    ShowPage = 3,
+    ShowStore = 4,
+    ShowTextInput = 5,
+    ShowKeyboard = 6,
+    HideKeyboard = 7,
+    ShowScreenshot = 8,
+    ShowPixels = 9,
+    ShowPicture = 10,
+};
+constexpr u32 MostOfAPicture = 12 << 20;
+void show(Shown what, const std::string& text, const void* data = nullptr, u32 size = 0);
+
+// What Steam Input tells of one action, laid out as the headers of Steamworks have it.
+struct DigitalData {
+    bool pressed;
+    bool active;
+};
+#pragma pack(push, 1)
+struct AnalogData {
+    i32 mode;
+    float x, y;
+    bool active;
+};
+#pragma pack(pop)
+struct MotionData {
+    float values[10];
+};
 void takeAccount(Reader& in);
 void takeGame(Reader& in);
 void takeStats(Reader& in);

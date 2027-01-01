@@ -30,6 +30,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/eventfd.h>
@@ -179,6 +180,36 @@ static void convert(struct sound *sound, unsigned char *out, const unsigned char
     }
 }
 
+/*
+ * How loud the player wants the game, beside the phone's own volume: a line "volume=NN", in percent, of the
+ * file that the app writes into while a game runs. Looked at about once a second, on a program's thread.
+ */
+static _Atomic float game_volume = 1.0f;
+
+static void follow_volume(void)
+{
+    static _Atomic int64_t again;
+    const char *path = getenv("GAMEDECK_LIVE_FILE");
+    const int64_t time = now();
+    int64_t due = atomic_load_explicit(&again, memory_order_relaxed);
+    char text[256], *line;
+    size_t length;
+    FILE *file;
+
+    if (!path || time < due || !atomic_compare_exchange_strong(&again, &due, time + SECOND)) return;
+    if (!(file = fopen(path, "re"))) return;
+    length = fread(text, 1, sizeof(text) - 1, file);
+    fclose(file);
+    text[length] = 0;
+    for (line = text; line; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
+    {
+        if (strncmp(line, "volume=", 7)) continue;
+        const long percent = strtol(line + 7, NULL, 10);
+
+        if (percent >= 0 && percent <= 100) atomic_store(&game_volume, percent / 100.0f);
+    }
+}
+
 /* Android wants frames. This is its thread: no waiting, no memory, nothing of Wine's. */
 static aaudio_data_callback_result_t give(AAudioStream *stream, void *user, void *data, int32_t wanted)
 {
@@ -236,7 +267,8 @@ static aaudio_data_callback_result_t give(AAudioStream *stream, void *user, void
             const unsigned int first = given < before_end ? given : before_end;
             const unsigned char *ring = sound->config.ring;
 
-            for (c = 0; c < channels; c++) target[c] = atomic_load_explicit(&sound->volume[c], memory_order_relaxed);
+            for (c = 0; c < channels; c++) target[c] = atomic_load_explicit(&sound->volume[c], memory_order_relaxed) *
+                            atomic_load_explicit(&game_volume, memory_order_relaxed);
             if (!sound->begun) memcpy(sound->gain, target, sizeof(target[0]) * channels);
             sound->begun = 1;
             convert(sound, out, ring + (size_t)begin * sound->in_frame, first, target);
@@ -658,6 +690,7 @@ void sound_reset(struct sound *sound)
 
 void sound_wrote(struct sound *sound, unsigned int frames)
 {
+    follow_volume();
     atomic_fetch_add_explicit(&sound->written, frames, memory_order_release);
 }
 

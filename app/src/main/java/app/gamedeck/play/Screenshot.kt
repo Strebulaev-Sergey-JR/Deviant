@@ -18,6 +18,14 @@ import java.util.Locale
 
 /** The game's picture, without the buttons over it, put among the phone's pictures. */
 object Screenshot {
+    /** A picture the game made itself, kept with the others. */
+    fun keep(activity: Activity, title: String, picture: Bitmap) {
+        Thread {
+            val saved = save(activity, title, picture)
+            activity.runOnUiThread { activity.toast(if (saved) R.string.screenshot_saved else R.string.screenshot_failed) }
+        }.start()
+    }
+
     fun take(activity: Activity, title: String, desktop: Desktop?) {
         val surface = desktop?.surface()
         val main = Handler(Looper.getMainLooper())

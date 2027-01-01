@@ -282,9 +282,12 @@
     </string-array>
     <string-array name="frame_limits">
         <item>Як у грі</item>
-        <item>Як у екрана</item>
-        <item>60</item>
-        <item>30</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>Геймпад</item>
@@ -373,9 +376,12 @@
     </string-array>
     <string-array name="frame_limit_notes">
         <item>Гра сама задає частоту кадрів</item>
-        <item>Скільки показує екран</item>
-        <item>Плавно</item>
-        <item>Найкраще береже батарею</item>
+        <item>Для екранів 120 Гц</item>
+        <item>Для екранів 90 Гц</item>
+        <item>Плавна картинка</item>
+        <item>Рівно на екранах 90 Гц</item>
+        <item>Рівно на екранах 120 Гц, береже батарею</item>
+        <item>Найменша витрата батареї</item>
     </string-array>
     <string-array name="texture_notes">
         <item>За обсягом оперативної пам’яті</item>
@@ -999,4 +1005,16 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="option_volume">Гучність гри</string>
+    <string name="option_brightness">Яскравість екрана</string>
+    <string name="brightness_system">Як у телефоні</string>
+    <string name="only_direct3d">Минулого разу гра не використовувала Direct3D, тож це нічого не змінювало</string>
+    <string name="apply_all">Застосувати до всіх ігор</string>
+    <string name="apply_all_note">Картинка, швидкість і керування всіх ігор стануть як тут</string>
+    <string name="apply_all_question">Налаштувати всі ігри так само, як цю?</string>
+    <string name="needs_sign_in">Щоб користуватися цим, увійдіть у Steam у застосунку</string>
+    <string name="meter_low">1%% найгірших: %1$d</string>
+    <string name="more_settings">Більше налаштувань</string>
+    <string name="restart_game">Перезапустити гру</string>
+    <string name="restart_question">Перезапустити гру зараз? Усе незбережене в ній буде втрачено.</string>
 </resources>

@@ -282,8 +282,11 @@
     </string-array>
     <string-array name="frame_limits">
         <item>Как в игре</item>
-        <item>По частоте экрана</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
         <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
         <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
@@ -373,9 +376,12 @@
     </string-array>
     <string-array name="frame_limit_notes">
         <item>Игра сама задаёт частоту кадров</item>
-        <item>Не выше частоты обновления экрана</item>
+        <item>Для экранов 120 Гц</item>
+        <item>Для экранов 90 Гц</item>
         <item>Плавная картинка</item>
-        <item>Минимальный расход батареи</item>
+        <item>Ровно на экранах 90 Гц</item>
+        <item>Ровно на экранах 120 Гц, бережёт батарею</item>
+        <item>Наименьший расход батареи</item>
     </string-array>
     <string-array name="texture_notes">
         <item>По объёму ОЗУ устройства</item>
@@ -1007,4 +1013,16 @@
         <item>❚❚</item>
         <item>≡</item>
     </string-array>
+    <string name="option_volume">Громкость игры</string>
+    <string name="option_brightness">Яркость экрана</string>
+    <string name="brightness_system">Как в телефоне</string>
+    <string name="only_direct3d">В прошлый раз игра не использовала Direct3D, поэтому это ничего не меняло</string>
+    <string name="apply_all">Применить ко всем играм</string>
+    <string name="apply_all_note">Картинка, скорость и управление всех игр станут как здесь</string>
+    <string name="apply_all_question">Настроить все игры так же, как эту?</string>
+    <string name="needs_sign_in">Чтобы пользоваться этим, войдите в Steam в приложении</string>
+    <string name="meter_low">1%% редких: %1$d</string>
+    <string name="more_settings">Ещё настройки</string>
+    <string name="restart_game">Перезапустить игру</string>
+    <string name="restart_question">Перезапустить игру сейчас? Всё, что в ней не сохранено, пропадёт.</string>
 </resources>
