@@ -413,7 +413,10 @@ class GameActivity : Activity(), Desktop.Events {
         // Wine's driver reads its limit once. Where our Direct3D drew the last time, it keeps the limit by
         // itself, which can also be raised while the game runs.
         driverLimit?.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
-        writeLive("fps=${frames(settings.frameLimit)}\n")
+        writeLive("fps=${frames(settings.frameLimit)}\nqueue=${if (settings.shortQueue) 1 else 0}\n")
+        driverMark.delete()
+        // The graphics driver reads it too, for the games that draw without our Direct3D.
+        variables["GAMEDECK_LIVE_FILE"] = liveFile.path
         variables["GAMEDECK_LIVE"] = Wine.windowsPath(liveFile)
         variables["WINE_ANDROID_SCREEN_RATE"] = rate.forWindows.toString()
         if (appId > 0) {
@@ -458,7 +461,10 @@ class GameActivity : Activity(), Desktop.Events {
         val start = Programs.choose(this, appId, settings)?.let {
             val fast = fastest()?.size ?: Runtime.getRuntime().availableProcessors()
             val arguments = "${it.arguments} ${intent.getStringExtra(EXTRA_JOIN).orEmpty()}".trim()
-            Programs.Start(it.program, Unity.arguments(it.program, arguments, fast, quiet = !parts.cameToNothing && !Pace.detailed(this)), it.folder)
+            var said = Unity.arguments(it.program, arguments, fast, quiet = !parts.cameToNothing && !Pace.detailed(this))
+            // Where Direct3D 12 cannot draw, a game that can also draw with 11 is told to.
+            if (Phone.olderChip || !Phone.drawsOwn(this)) said = Renderer.older(it.program, said)
+            Programs.Start(it.program, said, it.folder)
         } ?: throw Explained(getString(R.string.no_program))
         light?.let { return it.start(wine, start.program, start.arguments, start.folder, this::askWhichSaves) to start.folder }
         if (besideSteam) {
@@ -1024,6 +1030,9 @@ class GameActivity : Activity(), Desktop.Events {
     /** Made by our Direct3D once it has drawn a few seconds of the game. */
     private val drawnMark by lazy { File(liveFile.path + ".drawn") }
 
+    /** Made by Wine's driver once a game has drawn a while with it, where it takes changes of the live file. */
+    private val driverMark by lazy { File(liveFile.path + ".driver") }
+
     /** What Wine's driver holds the game to until it is started anew, null for nothing. Settled once a start. */
     private val driverLimit by lazy {
         val drew = drawnMark.exists()
@@ -1050,6 +1059,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     /** Whether the running game is held to [next] at once. */
     fun frameLimitsNow(next: FrameLimit): Boolean {
+        if (driverMark.exists()) return true
         val held = driverLimit?.let(::frames) ?: 0
         return liveNow() && (held == 0 || frames(next) in 1..held)
     }

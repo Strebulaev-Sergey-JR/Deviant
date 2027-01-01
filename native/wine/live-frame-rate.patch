@@ -1,0 +1,148 @@
+The app changes the frame limit and the short queue while a game runs; here they reach every game
+that draws with Vulkan, OpenGL games through zink among them.
+
+diff --git a/dlls/wineandroid.drv/vulkan.c b/dlls/wineandroid.drv/vulkan.c
+index 1de595f802..6b5efb236c 100644
+--- a/dlls/wineandroid.drv/vulkan.c
++++ b/dlls/wineandroid.drv/vulkan.c
+@@ -187,6 +187,7 @@ struct swapchain
+     int                    retire_fd;         /* one-shot eventfd signaled on retire or surface loss */
+     VkExtent2D             extent;
+     struct timespec        next_present;      /* under a frame rate limit: no present before this */
++    int                    queued_fence;      /* one more than the fd of the last frame's fence, 0 for none */
+     uint64_t               completed_present_id;
+     uint32_t               pending_present_count;
+     struct pending_present pending_presents[PRESENT_MAX_IMAGES];
+@@ -722,18 +723,113 @@ static BOOL is_immediate_present( VkPresentModeKHR mode )
+     return mode == VK_PRESENT_MODE_IMMEDIATE_KHR;
+ }
+ 
++/* What the app changes while a game runs: GAMEDECK_LIVE_FILE names a file with lines such as "fps=30" and
++ * "queue=1". It is looked at about once a second. Without the file, what the environment said at the start holds. */
++static pthread_mutex_t live_lock = PTHREAD_MUTEX_INITIALIZER;
++static time_t live_read;
++static int live_fps = -1;    /* -1: the file does not say */
++static int live_queue;
++
++static int live_value( const char *text, const char *name, int most, int otherwise )
++{
++    size_t length = strlen( name );
++    const char *line;
++
++    for (line = text; line; line = strchr( line, '\n' ), line = line ? line + 1 : NULL)
++    {
++        int value;
++
++        if (strncmp( line, name, length ) || line[length] != '=') continue;
++        value = atoi( line + length + 1 );
++        return value >= 0 && value <= most ? value : otherwise;
++    }
++    return otherwise;
++}
++
++static void read_live( unsigned int *limit, BOOL *short_queue )
++{
++    const char *path = getenv( "GAMEDECK_LIVE_FILE" );
++    struct timespec now;
++
++    pthread_once( &frame_rate_once, init_frame_rate );
++    pthread_mutex_lock( &live_lock );
++    clock_gettime( CLOCK_MONOTONIC, &now );
++    if (path && now.tv_sec != live_read)
++    {
++        char text[128] = {0};
++        int file = open( path, O_RDONLY | O_CLOEXEC );
++
++        live_read = now.tv_sec;
++        if (file >= 0)
++        {
++            if (read( file, text, sizeof(text) - 1 ) > 0)
++            {
++                live_fps = live_value( text, "fps", 1000, -1 );
++                live_queue = live_value( text, "queue", 1, 0 );
++            }
++            close( file );
++        }
++    }
++    if (live_fps >= 0) *limit = live_fps;
++    else *limit = frame_rate == FRAME_RATE_LIMITED ? frame_rate_limit : 0;
++    *short_queue = live_queue;
++    pthread_mutex_unlock( &live_lock );
++}
++
++/* Tells the app, once a game has drawn for a while, that what it changes arrives here: "<file>.driver". */
++static void mark_driver(void)
++{
++    static unsigned int frames;
++    const char *path = getenv( "GAMEDECK_LIVE_FILE" );
++    char *mark;
++    int file;
++
++    if (!path || __atomic_load_n( &frames, __ATOMIC_RELAXED ) > 300 ||
++        __atomic_fetch_add( &frames, 1, __ATOMIC_RELAXED ) != 300) return;
++    if (!(mark = malloc( strlen( path ) + sizeof(".driver") ))) return;
++    strcpy( mark, path );
++    strcat( mark, ".driver" );
++    if ((file = open( mark, O_WRONLY | O_CREAT | O_CLOEXEC, 0600 )) >= 0) close( file );
++    free( mark );
++}
++
++/* Low latency: the game goes on only when the frame before this one is drawn, so that no more than one
++ * waits for the chip and what the player does is seen sooner. */
++static void wait_for_queue( struct swapchain *swapchain, int fence )
++{
++    unsigned int limit;
++    BOOL short_queue;
++    int before = swapchain->queued_fence - 1;
++
++    read_live( &limit, &short_queue );
++    swapchain->queued_fence = short_queue && fence >= 0 ? fcntl( fence, F_DUPFD_CLOEXEC, 0 ) + 1 : 0;
++    if (before < 0) return;
++    if (short_queue)
++    {
++        struct pollfd waited = {.fd = before, .events = POLLIN};
++        /* a frame that never ends must not end the game with it */
++        while (poll( &waited, 1, 100 ) < 0 && errno == EINTR) /* nothing */;
++    }
++    close( before );
++}
++
+ /* Under a limit, waits until the swapchain may present again. A display mode of that rate would pace the
+  * swapchain by itself; few panels have one for every limit, and a translation layer's own limiter (they have
+  * the same number) leaves nothing to wait for here. */
+ static void wait_for_frame_rate( struct swapchain *swapchain )
+ {
+     struct timespec now, *next = &swapchain->next_present;
++    unsigned int limit;
++    BOOL short_queue;
+     long interval;
+ 
+-    if (frame_rate != FRAME_RATE_LIMITED) return;
+-    interval = 1000000000 / frame_rate_limit;
++    read_live( &limit, &short_queue );
++    if (!limit) return;
++    interval = 1000000000 / limit;
+ 
+     clock_gettime( CLOCK_MONOTONIC, &now );
++    /* further off than one frame, the limit was another */
++    if ((next->tv_sec - now.tv_sec) * 1000000000ll + next->tv_nsec - now.tv_nsec > interval) *next = now;
+     if (now.tv_sec < next->tv_sec || (now.tv_sec == next->tv_sec && now.tv_nsec < next->tv_nsec))
+         while (clock_nanosleep( CLOCK_MONOTONIC, TIMER_ABSTIME, next, NULL ) == EINTR) /* nothing */;
+     else *next = now;   /* late: the next frame is measured from this one, not from where it should have been */
+@@ -1920,6 +2016,7 @@ static void android_vkDestroySwapchainKHR( VkDevice handle, VkSwapchainKHR swapc
+ 
+     /* the compositor has its own reference to a buffer it still shows */
+     destroy_images( swapchain );
++    if (swapchain->queued_fence) close( swapchain->queued_fence - 1 );
+     free( swapchain );
+     client_surface_release( &surface->client );
+ }
+@@ -2289,6 +2386,8 @@ static VkResult android_vkQueuePresentKHR( VkQueue queue, const VkPresentInfoKHR
+         if (res < 0 && ret >= 0) ret = res;
+         else if (res > 0 && !ret) ret = res;
+     }
++    wait_for_queue( swapchain_from_handle( info->pSwapchains[0] ), fence );
++    mark_driver();
+     if (fence >= 0) close( fence );
+     return ret;
+ }
