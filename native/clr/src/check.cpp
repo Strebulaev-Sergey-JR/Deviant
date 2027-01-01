@@ -361,7 +361,7 @@ private:
         for (Class* const one : cls->interfaces) each(one);
         if (cls->type.el != El::SzArray) return;
         // Those an array has for the kind of its items are not written down with it.
-        for (const char* const name : {"IEnumerable`1", "ICollection`1", "IList`1", "IReadOnlyCollection`1", "IReadOnlyList`1"}) each(instantiate(findKnown("System.Collections.Generic", name), {&cls->element->type}));
+        for (const char* const name : {"IEnumerable`1", "ICollection`1", "IList`1", "IReadOnlyCollection`1", "IReadOnlyList`1"}) if (Class* const one = instantiate(findKnown("System.Collections.Generic", name), {&cls->element->type})) each(one);
     }
     static Class* kind(Class* above) { return above->isInterface() && above->definition ? above->definition : above; }
     void ask(Method* method, Method* cause) {

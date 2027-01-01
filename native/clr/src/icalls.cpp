@@ -54,7 +54,9 @@ void* find(Method* method, bool* foreign) {
     const std::string name = nameOf(from->cls) + "::" + from->name;
     const Sig* const sig = from->signature();
     const std::string whole = name + "(" + parametersOf(sig) + ")";
-    const size_t given = sig->params.count + (sig->hasThis ? 1 : 0);
+    // A text is made by the constructor itself in the old library, which takes no object.
+    const bool makesText = known.mono2 && from->cls == known.string && from->isCtor();
+    const size_t given = sig->params.count + (sig->hasThis && !makesText ? 1 : 0);
     const Guard guard(internalLock);
     *foreign = false;
     // Older class libraries name the classes of reflection otherwise, and ask the same of them.
@@ -62,6 +64,7 @@ void* find(Method* method, bool* foreign) {
         {"MonoField", "RuntimeFieldInfo"}, {"RtFieldInfo", "RuntimeFieldInfo"}, {"FieldInfo", "RuntimeFieldInfo"}, {"MonoPropertyInfo", "RuntimePropertyInfo"},
         {"MonoEventInfo", "RuntimeEventInfo"}, {"Assembly", "RuntimeAssembly"}, {"Module", "RuntimeModule"}, {"ParameterInfo", "RuntimeParameterInfo"}};
     std::vector<std::string> keys{whole, name};
+    if (nameOf(from->cls) == "System.MonoType") for (const char* const is : {"System.RuntimeType::", "System.RuntimeTypeHandle::"}) keys.push_back(is + std::string(from->name));
     for (const auto& [was, is] : older) if (const std::string space = std::string("System.Reflection.") + was; nameOf(from->cls) == space) {
         const std::string other = std::string("System.Reflection.") + is + "::" + from->name;
         keys.push_back(other + "(" + parametersOf(sig) + ")");
@@ -73,6 +76,10 @@ void* find(Method* method, bool* foreign) {
 }
 }
 
+void addAlias(const char* name, const char* is) {
+    const Guard guard(internalLock);
+    if (const auto found = own().find(is); found != own().end()) own().emplace(name, Internal{name, found->second.function, found->second.takes});
+}
 void addInternals(const Internal* first, size_t count) {
     const Guard guard(internalLock);
     for (size_t n = 0; n < count; n++) own().emplace(first[n].name, first[n]);

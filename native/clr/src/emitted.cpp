@@ -139,7 +139,10 @@ Class* create(Object* builder) {
         Object* const one = methodBuilders->items<Object*>()[n];
         Method* const method = methodOf(cls, one, false);
         methods.push_back(method);
-        if (Array* const instead = list(one, "override_methods"))
+        // The library of old players has room for one only.
+        if (known.mono2) {
+            if (Object* const instead = get<Object*>(one, fieldOf(one->cls(), "override_method"))) overrides.push_back({methodFrom(instead), method});
+        } else if (Array* const instead = list(one, "override_methods"))
             for (u64 k = 0; k < instead->length; k++) overrides.push_back({methodFrom(instead->items<Object*>()[k]), method});
     }
 
@@ -310,6 +313,14 @@ const Internal all[] = {
     INTERNAL("System.Reflection.Emit.SignatureHelper::get_signature_local", (Object*) -> Array* { raise("NotSupportedException"); }),
     INTERNAL("System.Reflection.Emit.SignatureHelper::get_signature_field", (Object*) -> Array* { raise("NotSupportedException"); }),
     INTERNAL("System.Reflection.Emit.TypeBuilder::create_runtime_class", (Object* builder) -> Object* { return typeObject(&create(builder)->type); }),
+    // The library of old players names the builder twice, tells it of a type before it is made, and
+    // asks for tokens without saying of which kind.
+    INTERNAL("System.Reflection.Emit.TypeBuilder::create_runtime_class(System.Reflection.Emit.TypeBuilder)", (Object*, Object* builder) -> Object* { return typeObject(&create(builder)->type); }),
+    INTERNAL("System.Reflection.Emit.TypeBuilder::setup_internal_class", (Object*, Object*) -> void {}),
+    INTERNAL("System.Reflection.Emit.TypeBuilder::create_internal_class", (Object*, Object*) -> void {}),
+    INTERNAL("System.Reflection.Emit.TypeBuilder::setup_generic_class", (Object*) -> void {}),
+    INTERNAL("System.Reflection.Emit.TypeBuilder::create_generic_class", (Object*) -> void {}),
+    INTERNAL("System.Reflection.Emit.ModuleBuilder::getToken(System.Reflection.Emit.ModuleBuilder,object)", (Object*, Object* member) -> i32 { if (!member) raiseNull("member"); return tokenFor(member); }),
     INTERNAL("System.Reflection.Emit.EnumBuilder::setup_enum_type", (Object*, Object*) -> void {}),
     INTERNAL("System.Reflection.Emit.CustomAttributeBuilder::GetBlob", (Object*, Object* constructor, Array* arguments, Array* properties, Array* propertyValues, Array* fields, Array* fieldValues) -> Array* {
         return attributeBlob(constructor, arguments, properties, propertyValues, fields, fieldValues);

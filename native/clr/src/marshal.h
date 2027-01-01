@@ -59,6 +59,7 @@ void* functionFor(Object* delegate);
 Method* invokeOf(Class* delegate);
 Method* methodAt(void* entry);           // whose entry an address is
 Object* runAsync(Object* result);        // what BeginInvoke has put off
+void queueAside(Object* result);       // has it run on a thread of the pool, for the old library
 
 extern void* (*findPlugin)(const char* name);  // where the player keeps its libraries
 void* addLibraries(void* load, void* symbol, void* close, void* data);  // functions that are asked last

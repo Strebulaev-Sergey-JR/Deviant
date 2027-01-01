@@ -172,7 +172,7 @@ object CSharp {
             // tells, and games made with Unity where that one only starts them.
             val programs = programs(context, appId)
             if (programs.firstOrNull()?.let(Scripts::foreign) == true || programs.drop(1).any { Scripts.unity(it) && Scripts.foreign(it) }) {
-                refuse(context, "the game needs an engine that ours does not stand for: an older one, or .NET")
+                refuse(context, "the game needs an engine that ours does not stand for: another Mono, or .NET")
             }
             return null
         }
@@ -221,7 +221,7 @@ object CSharp {
     private fun overrides(own: File) = mapOf(
         "WINEDLLPATH" to own.path,
         // Ours or none: the game's own is never taken.
-        "WINEDLLOVERRIDES" to "${Wine.OVERRIDES};*${Scripts.ENGINE.removeSuffix(".dll")}=b",
+        "WINEDLLOVERRIDES" to "${Wine.OVERRIDES};" + listOf(Scripts.ENGINE, Scripts.OLDER).joinToString(";") { "*${it.removeSuffix(".dll")}=b" },
     )
 
     /** The libraries lie where Wine looks for those of 64-bit and of 32-bit PCs, in a folder of its own for each build. */
@@ -231,7 +231,11 @@ object CSharp {
         all.listFiles().orEmpty().filter { it != own }.forEach { it.deleteRecursively() }
         val libraries = File(own, "x86_64-windows").apply { mkdirs() }
         val libraries32 = File(own, "i386-windows").apply { mkdirs() }
-        val files = listOf(CHECK to File(own, CHECK), Scripts.ENGINE to File(libraries, Scripts.ENGINE), X86 to File(libraries32, Scripts.ENGINE))
+        // The same library under the name that older players load as well.
+        val files = listOf(
+            CHECK to File(own, CHECK), Scripts.ENGINE to File(libraries, Scripts.ENGINE), X86 to File(libraries32, Scripts.ENGINE),
+            Scripts.ENGINE to File(libraries, Scripts.OLDER), X86 to File(libraries32, Scripts.OLDER),
+        )
         for ((name, target) in files) {
             if (target.isFile) continue
             val half = File(target.parentFile, "${target.name}.new")

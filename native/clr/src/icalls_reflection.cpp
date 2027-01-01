@@ -789,7 +789,7 @@ Object* newFrame(Method* method, i32 il, i32 native) {
     Object* const frame = newObject(cls);
     frame->at<i32>(CLR_FIELD(cls, "ilOffset")->offset) = il;
     frame->at<i32>(CLR_FIELD(cls, "nativeOffset")->offset) = native;
-    frame->at<i64>(CLR_FIELD(cls, "methodAddress")->offset) = method->compiled ? i64(uintptr_t(method->compiled->start)) : 0;
+    if (!known.mono2) frame->at<i64>(CLR_FIELD(cls, "methodAddress")->offset) = method->compiled ? i64(uintptr_t(method->compiled->start)) : 0;
     store(&frame->at<Object*>(CLR_FIELD(cls, "methodBase")->offset), methodObject(method));
     return frame;
 }
@@ -994,13 +994,136 @@ const Internal modules[] = {
     }),
 };
 
+// ---- The library of old players takes lists of members as arrays, and names by the text itself
+
+template <class Member, class Make> Object* arrayFrom(void* list, const char* space, const char* name, Make make) {
+    auto* const all = static_cast<GrowingList*>(list);
+    Array* const out = newArray(findKnown(space, name), all->count);
+    for (u32 n = 0; n < all->count; n++) store(&out->items<Object*>()[n], make(static_cast<Member*>(all->items[n])));
+    sys::freeNative(all);
+    return out;
+}
+std::string textOf(String* name) { return name ? text(name) : std::string(); }
+Object* methodArray(void* list, Class* asked) { return arrayFrom<Method>(list, "System.Reflection", "MethodInfo", [&](Method* one) { return methodObject(one, asked); }); }
+Object* constructorArray(void* list, Class* asked) { return arrayFrom<Method>(list, "System.Reflection", "ConstructorInfo", [&](Method* one) { return methodObject(one, asked); }); }
+Object* fieldArray(void* list, Class* asked) { return arrayFrom<Field>(list, "System.Reflection", "FieldInfo", [&](Field* one) { return fieldObject(one, asked); }); }
+Object* propertyArray(void* list, Class* asked) { return arrayFrom<Property>(list, "System.Reflection", "PropertyInfo", [&](Property* one) { return propertyObject(one, asked); }); }
+Object* eventArray(void* list, Class* asked) { return arrayFrom<Event>(list, "System.Reflection", "EventInfo", [&](Event* one) { return eventObject(one, asked); }); }
+Object* typeList(void* list) { return arrayFrom<Type>(list, "System", "Type", [](Type* one) { return typeObject(one); }); }
+Class* reflectedBy(Object* type) { return type ? typeFrom(type)->cls : nullptr; }
+Object* firstOf(Object* array) {
+    Array* const all = static_cast<Array*>(array);
+    return all->length ? all->items<Object*>()[0] : nullptr;
+}
+u32 caseFlag(bool anyCase) { return anyCase ? BY_NAME_ANY_CASE : BY_NAME; }
+
+struct OlderPropertyInfo { Object *parent, *name, *get, *set; u32 flags; };
+
+const Internal older[] = {
+    INTERNAL("System.MonoType::GetFields_internal", (Object* type, u32 flags, Object* by) -> Object* { return fieldArray(fieldsOf(type, nullptr, flags, ALL), reflectedBy(by)); }),
+    INTERNAL("System.MonoType::GetConstructors_internal", (Object* type, u32 flags, Object* by) -> Object* { return constructorArray(constructorsOf(type, flags), reflectedBy(by)); }),
+    INTERNAL("System.MonoType::GetEvents_internal", (Object* type, u32, Object* by) -> Object* { return eventArray(eventsOf(type, nullptr, ALL), reflectedBy(by)); }),
+    INTERNAL("System.MonoType::InternalGetEvent", (Object* type, String* name, u32 flags) -> Object* {
+        const std::string wanted = textOf(name);
+        return firstOf(eventArray(eventsOf(type, wanted.c_str(), caseFlag(flags & IGNORE_CASE)), reflectedBy(type)));
+    }),
+    INTERNAL("System.MonoType::GetField", (Object* type, String* name, u32 flags) -> Object* {
+        if (!name) raiseNull("name");
+        const std::string wanted = textOf(name);
+        return firstOf(fieldArray(fieldsOf(type, wanted.c_str(), flags, caseFlag(flags & IGNORE_CASE)), reflectedBy(type)));
+    }),
+    INTERNAL("System.MonoType::GetMethodsByName", (Object* type, String* name, u32 flags, bool anyCase, Object* by) -> Object* {
+        const std::string wanted = textOf(name);
+        return methodArray(methodsOf(type, name ? wanted.c_str() : nullptr, flags, listingOf(name ? wanted.c_str() : nullptr, anyCase)), reflectedBy(by));
+    }),
+    INTERNAL("System.MonoType::GetPropertiesByName", (Object* type, String* name, u32 flags, bool anyCase, Object* by) -> Object* {
+        const std::string wanted = textOf(name);
+        return propertyArray(propertiesOf(type, name ? wanted.c_str() : nullptr, flags, listingOf(name ? wanted.c_str() : nullptr, anyCase)), reflectedBy(by));
+    }),
+    INTERNAL("System.MonoType::GetNestedTypes", (Object* type, u32 flags) -> Object* { return typeList(nestedOf(type, nullptr, flags, ALL)); }),
+    INTERNAL("System.MonoType::GetNestedType", (Object* type, String* name, u32 flags) -> Object* {
+        if (!name) raiseNull("name");
+        const std::string wanted = textOf(name);
+        return firstOf(typeList(nestedOf(type, wanted.c_str(), flags, caseFlag(flags & IGNORE_CASE))));
+    }),
+    INTERNAL("System.MonoType::GetGenericArguments", (Object* type) -> Object* {
+        const Class* const cls = typeFrom(type)->cls;
+        return typeArray({cls->arguments.begin(), cls->arguments.end()});
+    }),
+    INTERNAL("System.Type::GetGenericParameterAttributes", (Object* type) -> i32 { return parameterInfo(type)->flags; }),
+    INTERNAL("System.Type::GetGenericParameterConstraints_impl", (Object* type) -> Object* {
+        std::vector<Type*> all;
+        for (Class** at = parameterInfo(type)->constraints; *at; at++) all.push_back(&(*at)->type);
+        return typeArray(all);
+    }),
+    // Nothing here says how a member is handed to code outside, which only COM would ask.
+    INTERNAL("System.Reflection.FieldInfo::GetUnmanagedMarshal", (Object*) -> Object* { return nullptr; }),
+    INTERNAL("System.Reflection.FieldInfo::GetTypeModifiers", (Object*, bool) -> Object* { return newArray(known.type, 0); }),
+    INTERNAL("System.Type::EqualsInternal", (Object* type, Object* other) -> bool { return other && isInstance(other, known.type) && typeFrom(type) == typeFrom(other); }),
+    INTERNAL("System.Type::type_is_subtype_of", (Object* child, Object* parent, bool interfaces) -> bool {
+        Class *const of = typeFrom(child)->cls, *const wanted = typeFrom(parent)->cls;
+        if (of == wanted) return false;
+        if (subclassOf(of, wanted)) return true;
+        if (interfaces && needTable(of)) for (const Class* const one : of->interfaces) if (one == wanted) return true;
+        return false;
+    }),
+    INTERNAL("System.Reflection.MonoMethod::get_base_definition", (Object* method) -> Object* { Method* const own = methodFrom(method); Method* const found = baseOf(own, true); return found == own ? method : methodObject(found); }),
+    INTERNAL("System.Reflection.MethodBase::GetMethodFromHandleInternalType", (Method* method, Type* type) -> Object* {
+        Class* const cls = type ? type->cls : method->cls;
+        if (type && method->cls != cls && open(method->cls) == open(cls)) method = instantiatedLike(typeObject(type), method);
+        return methodObject(method, cls);
+    }),
+    INTERNAL("System.Reflection.MonoGenericMethod::get_ReflectedType", (Object* method) -> Object* { return get<Object*>(method, fieldOf(method->cls(), "reftype")); }),
+    INTERNAL("System.Reflection.MonoGenericCMethod::get_ReflectedType", (Object* method) -> Object* { return get<Object*>(method, fieldOf(method->cls(), "reftype")); }),
+    INTERNAL("System.Reflection.MonoPropertyInfo::get_property_info", (Object* info, OlderPropertyInfo* out, u32) -> void {
+        const Property* const property = propertyFrom(info);
+        Class* const cls = get<Class*>(info, fieldOf(info->cls(), "klass"));
+        store(&out->parent, typeObject(&property->parent->type));
+        store(&out->name, static_cast<Object*>(newString(property->name)));
+        const auto reach = [&](Method* method) -> Object* { return method && (accessOf(method) != 1 || method->cls == cls) ? methodObject(method, cls) : nullptr; };
+        store(&out->get, reach(property->get));
+        store(&out->set, reach(property->set));
+        out->flags = property->flags;
+    }),
+    INTERNAL("System.Reflection.MonoPropertyInfo::GetTypeModifiers", (Object*, bool) -> Object* { return newArray(known.type, 0); }),
+};
+
 } // namespace
 
 void addReflectionInternals() {
+    addInternals(older, std::size(older));
     addInternals(types, std::size(types));
     addInternals(methods, std::size(methods));
     addInternals(fields, std::size(fields));
     addInternals(modules, std::size(modules));
+    // Asked for under other names by the library of old players, and the same in all else.
+    static const char* const SAME[][2] = {
+        {"System.MonoType::get_attributes", "System.RuntimeTypeHandle::GetAttributes"}, {"System.MonoType::get_BaseType", "System.RuntimeTypeHandle::GetBaseType"},
+        {"System.MonoType::get_Assembly", "System.RuntimeTypeHandle::GetAssembly"}, {"System.MonoType::get_Module", "System.RuntimeTypeHandle::GetModule"},
+        {"System.MonoType::IsByRefImpl", "System.RuntimeTypeHandle::IsByRef"}, {"System.MonoType::IsCOMObjectImpl", "System.RuntimeTypeHandle::IsComObject"},
+        {"System.MonoType::IsPointerImpl", "System.RuntimeTypeHandle::IsPointer"}, {"System.MonoType::IsPrimitiveImpl", "System.RuntimeTypeHandle::IsPrimitive"},
+        {"System.MonoType::get_IsGenericParameter", "System.RuntimeTypeHandle::IsGenericVariable"},
+        {"System.Type::type_is_assignable_from", "System.RuntimeTypeHandle::type_is_assignable_from"}, {"System.Type::IsInstanceOfType", "System.RuntimeTypeHandle::IsInstanceOfType"},
+        {"System.Type::IsArrayImpl", "System.RuntimeTypeHandle::IsArray"}, {"System.Type::get_IsGenericTypeDefinition", "System.RuntimeTypeHandle::IsGenericTypeDefinition"},
+        {"System.Type::GetGenericTypeDefinition_impl", "System.RuntimeTypeHandle::GetGenericTypeDefinition_impl"}, {"System.Type::get_IsGenericType", "System.RuntimeTypeHandle::HasInstantiation"},
+        {"System.Type::MakeGenericType", "System.RuntimeType::MakeGenericType"}, {"System.Type::GetGenericParameterPosition", "System.RuntimeType::GetGenericParameterPosition"},
+        {"System.Type::make_array_type", "System.RuntimeType::make_array_type"}, {"System.Type::make_byref_type", "System.RuntimeType::make_byref_type"},
+        {"System.Type::MakePointerType", "System.RuntimeType::MakePointerType"}, {"System.Type::GetPacking", "System.RuntimeType::GetPacking"},
+        {"System.Type::GetInterfaceMapData", "System.RuntimeType::GetInterfaceMapData"}, {"System.Type::GetTypeCodeInternal", "System.RuntimeType::GetTypeCodeImplInternal"},
+        {"System.Activator::CreateInstanceInternal", "System.RuntimeType::CreateInstanceInternal"},
+        {"System.Reflection.MethodBase::GetMethodBodyInternal", "System.Reflection.RuntimeMethodInfo::GetMethodBodyInternal"},
+        {"System.Reflection.ParameterInfo::GetMetadataToken", "System.Reflection.RuntimeParameterInfo::GetMetadataToken"},
+        {"System.Reflection.MonoEventInfo::get_event_info", "System.Reflection.RuntimeEventInfo::get_event_info"},
+        {"System.TypedReference::ToObject", "System.TypedReference::InternalToObject"},
+    };
+    for (const auto& [name, is] : SAME) addAlias(name, is);
+    // Those of a module, which the old library asks of the same handle.
+    for (const char* const name : {"get_MetadataToken", "GetMDStreamVersion", "ResolveTypeToken", "ResolveMethodToken", "ResolveFieldToken", "ResolveStringToken", "ResolveMemberToken", "ResolveSignature", "GetPEKind"}) {
+        static std::vector<std::string> kept;
+        if (kept.capacity() < 16) kept.reserve(16);
+        kept.push_back("System.Reflection.Module::" + std::string(name));
+        addAlias(kept.back().c_str(), ("System.Reflection.RuntimeModule::" + std::string(name)).c_str());
+    }
 }
 
 } // namespace clr

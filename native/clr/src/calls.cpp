@@ -420,6 +420,22 @@ void Importer::importNew(u32 token) {
         return;
     }
     if (cls == known.string) {
+        if (known.mono2) {
+            bool foreign = false;
+            void* const function = internalFor(method, &foreign);
+            if (!function) return missingHere();
+            CallInfo* const info = c.newCall();
+            info->how = CallInfo::Help;
+            info->help = function;
+            info->managed = false;
+            info->method = method;
+            Sig* const made = typeArena.make<Sig>();
+            *made = *sig;
+            made->ret = &known.string->type;
+            made->hasThis = false;
+            emitCall(info, shapeOf(made, nullptr), made->ret, arguments, nullptr);
+            return;
+        }
         // Texts are made by methods that know how long they become.
         needMethods(cls);
         Method* maker = nullptr;

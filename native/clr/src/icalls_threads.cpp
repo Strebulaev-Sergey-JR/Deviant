@@ -1,8 +1,10 @@
 // Threads, locks and waiting, and the threads that do the work of a ThreadPool.
 #include <condition_variable>
+#include <deque>
 
 #include "icalls.h"
 #include "locks.h"
+#include "marshal.h"
 #include "threads.h"
 
 namespace clr {
@@ -18,13 +20,16 @@ int asked, idle, workers, least = 0, most = 0;
 int leastWorkers() { return least ? least : sys::cores(); }
 int mostWorkers() { return most ? most : sys::cores() * 100; }
 
+// The old library has no pool of its own for delegates that run on the side: those wait here.
+std::deque<uptr> aside;
+
 void work(void*) {
     Thread* const thread = attach();
     Object* const internal = internalOf(thread);
     changeState(internal, BACKGROUND, 0);
     internal->at<u8>(CLR_FIELD(known.internalThread, "threadpool_thread")->offset) = 1;
     sys::nameThread("clr pool");
-    static Method* const perform = findMethod(findKnown("System.Threading", "_ThreadPoolWaitCallback"), "PerformWaitCallback", 0);
+    static Method* const perform = known.mono2 ? nullptr : findMethod(findKnown("System.Threading", "_ThreadPoolWaitCallback"), "PerformWaitCallback", 0);
     std::unique_lock guard(poolLock);
     for (;;) {
         if (!asked) {
@@ -34,9 +39,17 @@ void work(void*) {
             if (!come) break;
         }
         asked--;
+        const uptr one = !aside.empty() ? aside.front() : 0;
+        if (one) aside.pop_front();
         guard.unlock();
         Object* thrown = nullptr;
-        invoke(perform, nullptr, nullptr, &thrown);
+        if (perform) invoke(perform, nullptr, nullptr, &thrown);
+        else if (one) {
+            // Held by this frame from here on.
+            Object* volatile result = handleTarget(u32(one));
+            freeHandle(u32(one));
+            runAsync(result);
+        }
         if (thrown && !isInstance(thrown, known.threadAbort)) { unhandled(thrown); if (!threadsMayFail()) endAtOnce(1); }
         guard.lock();
     }
@@ -209,7 +222,7 @@ const Internal all[] = {
     }),
     INTERNAL("System.Threading.Thread::ConstructInternalThread", (Object* thread) -> void { constructInternal(thread); }),
     INTERNAL("System.Threading.Thread::Thread_internal", (Object* thread, Object* start) -> bool { return startThread(thread, start); }),
-    INTERNAL("System.Threading.Thread::JoinInternal", (Object* thread, i32 milliseconds) -> bool { return join(get<Object*>(thread, CLR_FIELD(known.thread, "internal_thread")), milliseconds); }),
+    INTERNAL("System.Threading.Thread::JoinInternal", (Object* thread, i32 milliseconds) -> bool { return join(innerOf(thread), milliseconds); }),
     INTERNAL("System.Threading.Thread::SleepInternal", (i32 milliseconds) -> void {
         if (!milliseconds) return sys::yield();
         static const sys::Handle never = sys::newEvent(true, false, nullptr, 0, nullptr);
@@ -221,8 +234,8 @@ const Internal all[] = {
     INTERNAL("System.Threading.Thread::GetDomainID", () -> i32 { return 1; }),
     INTERNAL("System.Threading.Thread::ByteArrayToRootDomain", (Object* bytes) -> Object* { return bytes; }),
     INTERNAL("System.Threading.Thread::ByteArrayToCurrentDomain", (Object* bytes) -> Object* { return bytes; }),
-    INTERNAL("System.Threading.Thread::GetPriorityNative", (Object* thread) -> i32 { return get<i32>(get<Object*>(thread, CLR_FIELD(known.thread, "internal_thread")), CLR_FIELD(known.internalThread, "priority")); }),
-    INTERNAL("System.Threading.Thread::SetPriorityNative", (Object* thread, i32 priority) -> void { get<Object*>(thread, CLR_FIELD(known.thread, "internal_thread"))->at<i32>(CLR_FIELD(known.internalThread, "priority")->offset) = priority; }),
+    INTERNAL("System.Threading.Thread::GetPriorityNative", (Object* thread) -> i32 { return get<i32>(innerOf(thread), CLR_FIELD(known.internalThread, "priority")); }),
+    INTERNAL("System.Threading.Thread::SetPriorityNative", (Object* thread, i32 priority) -> void { innerOf(thread)->at<i32>(CLR_FIELD(known.internalThread, "priority")->offset) = priority; }),
     INTERNAL("System.Threading.Thread::GetName_internal", (Object* internal) -> Object* { return threadName(internal); }),
     INTERNAL("System.Threading.Thread::SetName_icall", (Object* internal, const char16* name, i32 length) -> void { nameThreadObject(internal, name, length); }),
     INTERNAL("System.Threading.Thread::SetName_internal", (Object* internal, String* name) -> void { nameThreadObject(internal, name ? name->chars : nullptr, name ? name->length : 0); }),
@@ -239,7 +252,7 @@ const Internal all[] = {
     INTERNAL("System.Threading.Thread::GetState", (Object* internal) -> u32 { return stateOf(internal); }),
     INTERNAL("System.Threading.Thread::InterruptInternal", (Object* thread) -> void {
         const Guard guard(threadLock);
-        if (Thread* const other = threadOf(get<Object*>(thread, CLR_FIELD(known.thread, "internal_thread")))) { other->interrupted = true; interrupt(other); sys::wake(other->native); }
+        if (Thread* const other = threadOf(innerOf(thread))) { other->interrupted = true; interrupt(other); sys::wake(other->native); }
     }),
     INTERNAL("System.Threading.Thread::Abort_internal", (Object* internal, Object* reason) -> void { askToEnd(internal, reason); }),
     INTERNAL("System.Threading.Thread::ResetAbortNative", (Object*) -> void { forgiveEnding(); }),
@@ -265,9 +278,93 @@ const Internal all[] = {
     INTERNAL("System.Threading.ThreadPool::ReportThreadStatus", (bool) -> void {}),
 };
 
+
+// What the library of old players asks in ways of its own.
+i32 waitObjects(Array* objects, bool all, i32 milliseconds) {
+    if (!objects) raiseNull("waitHandles");
+    std::vector<sys::Handle> handles;
+    for (u64 n = 0; n < objects->length; n++) {
+        Object* const one = objects->items<Object*>()[n];
+        if (!one) raiseNull("waitHandles");
+        Object* const safe = get<Object*>(one, CLR_FIELD(KNOWN("System.Threading", "WaitHandle"), "safe_wait_handle"));
+        if (!safe) raise("ObjectDisposedException");
+        handles.push_back(get<sys::Handle>(safe, CLR_FIELD(KNOWN("System.Runtime.InteropServices", "SafeHandle"), "handle")));
+    }
+    return waitFor(handles.data(), i32(handles.size()), all, milliseconds);
+}
+
+const Internal older[] = {
+    // It asks whether the object is new rather than what went wrong.
+    INTERNAL("System.Threading.NativeEventCalls::CreateEvent_internal(bool,bool,string,bool&)", (bool manual, bool set, String* name, bool* made) -> sys::Handle {
+        i32 error = 0;
+        const sys::Handle handle = sys::newEvent(manual, set, name ? name->chars : nullptr, name ? name->length : 0, &error);
+        *made = !error;
+        return handle;
+    }),
+    INTERNAL("System.Threading.Semaphore::CreateSemaphore_internal(int,int,string,bool&)", (i32 count, i32 most, String* name, bool* made) -> sys::Handle {
+        i32 error = 0;
+        const sys::Handle handle = sys::newSemaphore(count, most, name ? name->chars : nullptr, name ? name->length : 0, &error);
+        *made = !error;
+        return handle;
+    }),
+    INTERNAL("System.Threading.Semaphore::ReleaseSemaphore_internal(intptr,int,bool&)", (sys::Handle handle, i32 count, bool* failed) -> i32 {
+        i32 before = 0;
+        *failed = !sys::releaseSemaphore(handle, count, &before);
+        return before;
+    }),
+    INTERNAL("System.Threading.ThreadPool::GetAvailableThreads", (i32* count, i32* ports) -> void { const std::lock_guard guard(poolLock); *count = mostWorkers() - (workers - idle); *ports = 200; }),
+    INTERNAL("System.Threading.WaitHandle::SignalAndWait_Internal(intptr,intptr,int,bool)", (sys::Handle set, sys::Handle wait, i32 milliseconds, bool) -> bool {
+        if (!sys::setEvent(set) && !sys::releaseMutex(set)) sys::releaseSemaphore(set, 1, nullptr);
+        return waitFor(&wait, 1, false, milliseconds) == 0;
+    }),
+    INTERNAL("System.Threading.Thread::CurrentThread_internal", () -> Object* { return currentThread(); }),
+    INTERNAL("System.Threading.Thread::Thread_init", (Object* thread) -> void { constructInternal(thread); }),
+    INTERNAL("System.Threading.Thread::Thread_internal(System.MulticastDelegate)", (Object* thread, Object* start) -> iptr { return startThread(thread, start); }),
+    INTERNAL("System.Threading.Thread::Thread_free_internal", (Object* thread, iptr) -> void { forgetThread(thread); }),
+    INTERNAL("System.Threading.Thread::Sleep_internal", (i32 milliseconds) -> void {
+        if (!milliseconds) return sys::yield();
+        static const sys::Handle never = sys::newEvent(true, false, nullptr, 0, nullptr);
+        waitFor(&never, 1, false, milliseconds);
+    }),
+    INTERNAL("System.Threading.Thread::Join_internal", (Object* thread, i32 milliseconds, iptr) -> bool { return join(thread, milliseconds); }),
+    INTERNAL("System.Threading.Thread::Interrupt_internal", (Object* thread) -> void {
+        const Guard guard(threadLock);
+        if (Thread* const other = threadOf(thread)) { other->interrupted = true; interrupt(other); sys::wake(other->native); }
+    }),
+    INTERNAL("System.Threading.Thread::ResetAbort_internal", () -> void { forgiveEnding(); }),
+    // Stopping a thread from outside for a while is something no engine does safely; it goes on.
+    INTERNAL("System.Threading.Thread::Suspend_internal", (Object*) -> void {}),
+    INTERNAL("System.Threading.Thread::Resume_internal", (Object*) -> void {}),
+    INTERNAL("System.Threading.Thread::GetNewManagedId_internal", () -> i32 { return nextManagedId(); }),
+    INTERNAL("System.Threading.Thread::FreeLocalSlotValues", (i32, bool) -> void {}),
+    INTERNAL("System.Threading.Thread::GetCachedCurrentCulture", (Object* thread) -> Object* { return get<Object*>(thread, CLR_FIELD(known.thread, "cached_culture_info")); }),
+    INTERNAL("System.Threading.Thread::SetCachedCurrentCulture", (Object* thread, Object* culture) -> void { store(&thread->at<Object*>(CLR_FIELD(known.thread, "cached_culture_info")->offset), culture); }),
+    INTERNAL("System.Threading.Thread::GetSerializedCurrentCulture", (Object*) -> Object* { return nullptr; }),
+    INTERNAL("System.Threading.Thread::SetSerializedCurrentCulture", (Object*, Object*) -> void {}),
+    INTERNAL("System.Threading.Thread::GetCachedCurrentUICulture", (Object*) -> Object* { return nullptr; }),
+    INTERNAL("System.Threading.Thread::SetCachedCurrentUICulture", (Object*, Object*) -> void {}),
+    INTERNAL("System.Threading.Thread::GetSerializedCurrentUICulture", (Object*) -> Object* { return nullptr; }),
+    INTERNAL("System.Threading.Thread::SetSerializedCurrentUICulture", (Object*, Object*) -> void {}),
+    INTERNAL("System.Threading.Monitor::Monitor_try_enter", (Object* object, i32 milliseconds) -> bool { if (!object) raiseNull("obj"); return enter(object, milliseconds); }),
+    INTERNAL("System.Threading.WaitHandle::WaitOne_internal", (Object*, sys::Handle handle, i32 milliseconds, bool) -> bool { return waitFor(&handle, 1, false, milliseconds) == 0; }),
+    INTERNAL("System.Threading.WaitHandle::WaitAll_internal", (Array* handles, i32 milliseconds, bool) -> bool { const i32 got = waitObjects(handles, true, milliseconds); return got >= 0 && u64(got) < handles->length; }),
+    INTERNAL("System.Threading.WaitHandle::WaitAny_internal", (Array* handles, i32 milliseconds, bool) -> i32 { return waitObjects(handles, false, milliseconds); }),
+    INTERNAL("System.Threading.ThreadPool::GetMaxThreads", (i32* count, i32* ports) -> void { *count = mostWorkers(); *ports = 200; }),
+    INTERNAL("System.Threading.ThreadPool::GetMinThreads", (i32* count, i32* ports) -> void { *count = leastWorkers(); *ports = sys::cores(); }),
+    INTERNAL("System.Threading.ThreadPool::SetMinThreads", (i32 count, i32) -> bool { const std::lock_guard guard(poolLock); if (count < 0 || count > mostWorkers()) return false; least = count; return true; }),
+    INTERNAL("System.Threading.ThreadPool::SetMaxThreads", (i32 count, i32) -> bool { const std::lock_guard guard(poolLock); if (count < leastWorkers()) return false; most = count; return true; }),
+};
+
 } // namespace
 
+void queueAside(Object* result) {
+    const uptr handle = newHandle(result, Hold::Strong);
+    { const std::lock_guard guard(poolLock); aside.push_back(handle); }
+    requestWorker();
+}
+
 void addThreadInternals() {
+    addInternals(older, std::size(older));
     addInternals(locks, std::size(locks));
     addInternals(all, std::size(all));
 }

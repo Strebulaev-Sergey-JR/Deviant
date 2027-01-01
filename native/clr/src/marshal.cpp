@@ -151,12 +151,25 @@ std::string builderText(Object* builder) {
 }
 u32 builderCapacity(Object* builder) {
     Class* const cls = builder->cls();
+    if (known.mono2) {
+        const String* const whole = get<String*>(builder, CLR_FIELD(cls, "_str"));
+        return whole ? u32(whole->length) : 0;
+    }
     const Array* const chars = get<Array*>(builder, CLR_FIELD(cls, "m_ChunkChars"));
     return u32(chars ? chars->length : 0) + u32(get<i32>(builder, CLR_FIELD(cls, "m_ChunkOffset")));
 }
 void setBuilder(Object* builder, const char16* text, size_t length) {
     Class* const cls = builder->cls();
     const u32 capacity = std::max(builderCapacity(builder), u32(length));
+    if (known.mono2) {
+        // One text holds all of it, and how much of it counts stands beside it.
+        String* const whole = newString(i32(std::max(capacity, 16u)));
+        memcpy(whole->chars, text, length * 2);
+        store(&builder->at<Object*>(CLR_FIELD(cls, "_str")->offset), static_cast<Object*>(whole));
+        builder->at<Object*>(CLR_FIELD(cls, "_cached_str")->offset) = nullptr;
+        builder->at<i32>(CLR_FIELD(cls, "_length")->offset) = i32(length);
+        return;
+    }
     Array* const chars = newArray(known.character, std::max(capacity, 16u));
     memcpy(chars->data, text, length * 2);
     store(&builder->at<Object*>(CLR_FIELD(cls, "m_ChunkChars")->offset), static_cast<Object*>(chars));
@@ -830,7 +843,7 @@ const Parts& parts() {
         Class* const cls = known.delegate;
         const auto at = [&](const char* name) { return fieldOf(cls, name)->offset; };
         return Parts{at("method_ptr"), at("invoke_impl"), at("m_target"), at("method"), at("extra_arg"), at("method_code"), at("method_info"), at("data"), at("method_is_virtual"),
-            fieldOf(known.multicast, "delegates")->offset};
+            known.mono2 ? 0 : fieldOf(known.multicast, "delegates")->offset};
     }();
     return all;
 }
@@ -862,6 +875,24 @@ Method* openCall(Class* cls, bool virtually) {
     });
 }
 
+// The old library keeps those of a multicast delegate as a chain, the latest first, and asks for
+// them to be called with SetMulticastInvoke, which puts away what a delegate called by itself.
+Array* chainOf(Object* delegate) {
+    Field *const before = CLR_FIELD(known.multicast, "prev"), *const own = CLR_FIELD(known.delegate, "delegate_trampoline");
+    u64 count = 0;
+    for (Object* at = delegate; at; at = get<Object*>(at, before)) count++;
+    Array* const all = newArray(known.multicast, count);
+    for (Object* at = delegate; at; at = get<Object*>(at, before)) {
+        Object* one = at;
+        if (void* const kept = at->at<void*>(own->offset)) {
+            one = clone(at);
+            one->at<void*>(parts().impl) = kept;
+        }
+        store(&all->items<Object*>()[--count], one);
+    }
+    return all;
+}
+
 Method* callAll(Class* cls) {
     Method* const invoke = invokeOf(cls);
     return synthetic("Invoke", cls, invoke->signature(), [cls, invoke](Importer& to, Importer::Level& own) {
@@ -872,7 +903,9 @@ Method* callAll(Class* cls) {
         if (gives) to.zero(to.slotAddress(result), sig->ret);
         Slot* const at = c.newSlot(4, 4);
         to.store(M::I32, to.slotAddress(at), 0, to.number(K::I32, 0), nullptr, 0);
-        Ins* const list = to.load(M_PTR, own.arguments[0].value.ins, parts().all, nullptr, 0);
+        Ins* const list = known.mono2
+            ? to.helper(help::delegateChain, K_PTR, {own.arguments[0].value.ins})
+            : to.load(M_PTR, own.arguments[0].value.ins, parts().all, nullptr, 0);
         list->flags |= NOT_NULL;
         Ins* const count = to.load(M::I32, list, ARRAY_LENGTH, &aliasLength, 0);
         Block *const again = to.fresh(), *const end = to.fresh();
@@ -934,14 +967,20 @@ void setDelegate(Object* delegate, Object* target, Method* method, void* entry) 
     }
     delegate->at<void*>(at.pointer) = entry ? entry : entryOf(method);
     if (own->hasThis && method->isVirtual() && !method->cls->valueType) {
-        delegate->at<u8>(at.isVirtual) = 1;
+        if (!known.mono2) delegate->at<u8>(at.isVirtual) = 1;
         delegate->at<void*>(at.impl) = madeEntry(cls, &Made::openVirtual, [](Class* of) { return openCall(of, true); });
         return;
     }
     void* const quick = delegateEntry(*shapeOf(invoke), true);
     delegate->at<void*>(at.impl) = quick ? quick : madeEntry(cls, &Made::open, [](Class* of) { return openCall(of, false); });
 }
-void makeMulticast(Object* delegate) { delegate->at<void*>(parts().impl) = madeEntry(delegate->cls(), &Made::many, callAll); }
+void makeMulticast(Object* delegate) {
+    if (known.mono2) {
+        void*& own = delegate->at<void*>(CLR_FIELD(known.delegate, "delegate_trampoline")->offset);
+        if (!own) own = delegate->at<void*>(parts().impl);
+    }
+    delegate->at<void*>(parts().impl) = madeEntry(delegate->cls(), &Made::many, callAll);
+}
 
 Object* newDelegate(Class* cls, Object* target, Method* method) {
     Object* const delegate = newObject(cls);
@@ -951,6 +990,7 @@ Object* newDelegate(Class* cls, Object* target, Method* method) {
 Method* methodOf(Object* delegate) { return delegate->at<Method*>(parts().method); }
 
 namespace help {
+Array* delegateChain(Object* delegate) { return chainOf(delegate); }
 Object* makeDelegate(Class* cls, Object* target, Method* method) { return newDelegate(cls, target, method); }
 Object* makeDelegateFrom(Class* cls, Object* target, void* entry) {
     Method* const method = methodAt(entry);
@@ -1226,6 +1266,7 @@ Object* beginCall(Object* delegate, Array* arguments) {
     store(&result->at<Object*>(CLR_FIELD(cls, "async_state")->offset), all[count + 1]);
     store(&result->at<Object*>(CLR_FIELD(cls, "async_delegate")->offset), delegate);
     store(&result->at<Object*>(CLR_FIELD(cls, "object_data")->offset), static_cast<Object*>(work));
+    if (known.mono2) { queueAside(result); return result; }
     static Method* const queue = findMethod(KNOWN("System.Threading", "ThreadPool"), "UnsafeQueueCustomWorkItem", 2);
     u8 global = 0;
     void* given[] = {result, &global};

@@ -9,6 +9,8 @@ void startThreads();
 bool startThread(Object* managed, Object* start);                // System.Threading.Thread, a delegate
 void constructInternal(Object* managed);
 void forgetThread(Object* internal);                             // its object is gone
+Object* innerOf(Object* managed);   // the InternalThread of a Thread, or the Thread itself in the old library
+i32 nextManagedId();
 Object* currentThread();                                         // System.Threading.Thread
 Object* internalOf(Thread* thread);
 Thread* threadOf(Object* internal);                              // null when it is not running

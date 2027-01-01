@@ -188,8 +188,19 @@ String* literal(Image* image, u32 token) {
     return made;
 }
 
+// Fields that the library of old players names otherwise, or uses for nothing itself.
+static const char* mono2Name(const char* name) {
+    static const char* const NAMES[][2] = {
+        {"_message", "message"}, {"_innerException", "inner_exception"}, {"_stackTrace", "trace_ips"}, {"_typeName", "class_name"}, {"m_paramName", "param_name"},
+        {"m_ThreadStartArg", "start_obj"}, {"runtime_thread_info", "jit_data"}, {"priority", "unused3"}, {"longlived", "synch_cs"},
+        {"<ResourceLocation>k__BackingField", "_location"}, {"extra_arg", "method_code"}, {"method_is_virtual", "delegate_trampoline"},
+    };
+    for (const auto& one : NAMES) if (same(name, one[0])) return one[1];
+    return name;
+}
 Field* fieldOf(Class* cls, const char* name) {
-    Field* const field = findField(cls, name);
+    Field* field = findField(cls, name);
+    if (!field && known.mono2) field = findField(cls, mono2Name(name));
     if (!field || !needLayout(field->parent)) fatal("the class library has no %s.%s", nameOf(cls).c_str(), name);
     return field;
 }

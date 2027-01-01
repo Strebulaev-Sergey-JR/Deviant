@@ -27,6 +27,7 @@ void raiseRefused(const char* text);                    // a value native code w
 void* virtualEntry(Object* object, Method* method);
 Object* makeDelegate(Class* cls, Object* target, Method* method);
 Object* makeDelegateFrom(Class* cls, Object* target, void* entry);
+Array* delegateChain(Object* delegate);   // of a multicast delegate of the old library, the first first
 void bindDelegate(Object* delegate, Object* target, void* entry);
 void copy(void* to, const void* from, u64 size);
 void fill(void* to, u32 value, u64 size);

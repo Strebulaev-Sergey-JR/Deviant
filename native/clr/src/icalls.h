@@ -33,6 +33,8 @@ void addProcessInternals();
 void addFileInternals();
 void addSystemInternals();
 void addOlderInternals();
+void addMono2Internals();                                        // those of the library of old players
+void addAlias(const char* name, const char* is);                 // the same function under another name
 extern const void* unityTls;                                    // what the player lends to those who speak to servers
 
 // The value a field starts with, as it lies in the file.

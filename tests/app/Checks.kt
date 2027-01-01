@@ -232,6 +232,10 @@ private fun csharp() {
     same("of 32 bits", scripts(0x14C, "Game.exe", "UnityPlayer.dll", engine, code), listOf(engine, "Game_Data/Managed", "UnityPlayer.dll"))
     same("made into the processor's language", scripts(pc, "Game.exe", "UnityPlayer.dll", "GameAssembly.dll", "Game_Data/globalgamemanagers"), null)
     same("not made with Unity", scripts(pc, "Game.exe", engine), null)
+    for (older in listOf("Game_Data/Mono/mono.dll", "Game_Data/Mono/EmbedRuntime/mono.dll", "Mono/EmbedRuntime/mono.dll")) {
+        same("an older engine at $older", scripts(0x14C, "Game.exe", older, code), listOf(older, "Game_Data/Managed", "Game.exe"))
+    }
+    same("both engines", scripts(pc, "Game.exe", "Game_Data/Mono/mono.dll", engine, code), listOf(engine, "Game_Data/Managed", "Game.exe"))
 
     fun foreign(engine: Int, vararg files: String): Boolean {
         val folder = Files.createTempDirectory("game").toFile()
@@ -240,7 +244,8 @@ private fun csharp() {
     }
     same("ours stands for it", foreign(pc, "Game.exe", engine, code), false)
     same("an engine of 32 bits", foreign(0x14C, "Game.exe", engine, code), false)
-    same("an older engine", foreign(pc, "Game.exe", "Game_Data/Mono/mono.dll", code), true)
+    same("an older engine", foreign(pc, "Game.exe", "Game_Data/Mono/mono.dll", code), false)
+    same("another engine", foreign(pc, "Game.exe", "Game_Data/Mono/mono-1.0.dll", code), true)
     same(".NET of its own", foreign(pc, "Game.exe", "coreclr.dll"), true)
     same("no C# to run", foreign(pc, "Game.exe", "GameAssembly.dll", "Game_Data/globalgamemanagers"), false)
 
