@@ -199,6 +199,9 @@
         <item name="android:paddingBottom">4dp</item>
         <item name="android:textColor">@color/tab_text</item>
         <item name="android:stateListAnimator">@animator/press</item>
+        <!-- The words keep clear of the chosen tab's round ends. -->
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">6dp</item>
     </style>
 
     <!-- The tabs inside Steam. -->
