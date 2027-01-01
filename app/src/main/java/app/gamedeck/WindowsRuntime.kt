@@ -20,14 +20,14 @@ import java.util.concurrent.TimeoutException
  * here and accepts them only with these checksums.
  */
 object WindowsRuntime {
-    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-gfx-0bb4d481-armv8-opt-c810088c"
+    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-gfx-0bb4d481-armv8-opt-e50edf14"
     private const val FROM = "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/download/$NAME"
 
     /** One archive of the runtime. Some hold what is [needed] only on some phones. */
     private class Part(val file: String, val sha256: String, val size: Long, val needed: () -> Boolean = { true })
 
     private val PARTS = listOf(
-        Part("$NAME.tar.zst", "41e295dd865bd3349f92b1481f80e6cd3405126bee5328f4b706063bfa4975af", 63_709_304L),
+        Part("$NAME.tar.zst", "ecb8a071e1e9ab021b0879938c22231a137c3f14543fa87546065d6cb5723a36", 63_709_660L),
         Part("$NAME-adreno.tar.zst", "b22e856d84efa731e0fbccb8ee18c4c241dae6321fd241473f8c45347cf4187a", 2_084_992L, { Phone.adreno }),
         Part("$NAME-newer.tar.zst", "0baf991cdf5fd073781eeac6226d1aa1bba41c6993fbf2d09003056f9d1bbc0b", 3_068_800L, { Phone.mayNeedNewer }),
         Part("$NAME-asian.tar.zst", "c0d841af3beaa2a26d7b7fb539d59eb6aa3176e3b29919f572c1a61106fe3166", 9_307_954L, { asianFont == null }),
