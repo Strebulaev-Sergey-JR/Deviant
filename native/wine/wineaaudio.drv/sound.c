@@ -380,10 +380,11 @@ static aaudio_data_callback_result_t take(AAudioStream *stream, void *user, void
 
         for (c = 0; c < channels; c++)
         {
-            const float value = from[i] * volume[c];
+            float value = from[i] * volume[c];
 
             /* Made louder, it must not leave the range that a program is ready for. */
-            keep((void *)sound->config.ring, sound->config.format, at + c, value > 1.0f ? 1.0f : value < -1.0f ? -1.0f : value);
+            if (gain > 1.0f) value = value > 1.0f ? 1.0f : value < -1.0f ? -1.0f : value;
+            keep((void *)sound->config.ring, sound->config.format, at + c, value);
         }
     }
     atomic_store_explicit(&sound->written, written + frames, memory_order_release);
