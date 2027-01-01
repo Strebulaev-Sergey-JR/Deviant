@@ -97,7 +97,7 @@ object Phone {
      * on every Adreno from the 600 series on; other phones say themselves what theirs has.
      */
     fun drawsOwn(context: Context): Boolean =
-        if (adreno) (adrenoModel ?: 0) >= 600
+        if (adreno) (adrenoModel ?: 600) >= 600
         else context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_3)
 
     private const val VULKAN_1_3 = 0x403000
