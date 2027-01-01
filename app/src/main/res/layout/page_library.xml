@@ -1,16 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/library_page"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent">
-
-    <!-- The game's own art, as light behind the head of the page. -->
-    <app.gamedeck.Backdrop
-        android:id="@+id/library_backdrop"
-        android:layout_width="match_parent"
-        android:layout_height="320dp" />
-
-<LinearLayout 
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical">
@@ -81,7 +71,6 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:clipToPadding="false"
-        android:clipChildren="false"
         android:layoutAnimation="@anim/rise_rows"
         android:divider="@null"
         android:dividerHeight="0dp"
@@ -90,8 +79,5 @@
         android:paddingTop="8dp"
         android:paddingEnd="12dp"
         android:paddingBottom="12dp"
-        android:fadingEdgeLength="28dp"
-        android:requiresFadingEdge="vertical"
         android:scrollbarStyle="outsideOverlay" />
 </LinearLayout>
-</FrameLayout>

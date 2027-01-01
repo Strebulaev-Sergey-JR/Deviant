@@ -398,7 +398,6 @@ class LibraryPage(
         inTop<TextView>(R.id.filter_words).text = counted(showing)
         inTop<TextView>(R.id.sort_words).setText(sort.label)
 
-        showBackdrop()
         val last = last()?.takeIf { showing == Show.ALL }
         inTop<View>(R.id.resume).visibility = if (last != null) View.VISIBLE else View.GONE
         if (last != null) {
@@ -408,21 +407,9 @@ class LibraryPage(
             }
             inTop<View>(R.id.resume).contentDescription = "${activity.getString(R.string.jump_back_in)}: ${last.name}"
             inTop<View>(R.id.resume_play).visibility = if (last.appId in onPhone.complete) View.VISIBLE else View.GONE
-            images.header(inTop(R.id.resume_art), last)
+            images.cover(inTop(R.id.resume_art), last)
         }
         showDownload()
-    }
-
-    /** The last game's art behind the head of the page. */
-    private fun showBackdrop() {
-        val view = activity.findViewById<ImageView>(R.id.library_backdrop)
-        val game = last()
-        if (game != null) {
-            images.plain(view, Images.headerAddress(game), BACKDROP_WIDTH)
-        } else {
-            view.tag = null
-            view.setImageDrawable(null)
-        }
     }
 
     /** The download that goes on, waits or has stopped short, and the line behind it. */
@@ -437,16 +424,6 @@ class LibraryPage(
         ) View.VISIBLE else View.GONE
         val busy = download != null || waiting.isNotEmpty()
         inTop<View>(R.id.downloading).visibility = if (busy) View.VISIBLE else View.GONE
-        // A short screen held upright gives the banner less room while a download takes some.
-        val config = activity.resources.configuration
-        val short = config.isPortrait && config.screenHeightDp < SHORT_SCREEN
-        inTop<HeroLayout>(R.id.resume).run {
-            if (compact != (busy && short)) {
-                compact = busy && short
-                requestLayout()
-            }
-        }
-        inTop<TextView>(R.id.resume_info).maxLines = if (busy && short) 1 else 2
         showLine(waiting)
         inTop<TextView>(R.id.downloading_state).apply {
             visibility = if (download == null) View.GONE else View.VISIBLE
@@ -536,7 +513,7 @@ class LibraryPage(
         for (i in 0 until list.childCount) {
             val row = list.getChildAt(i) as? LinearLayout ?: continue
             for (j in 0 until row.childCount) {
-                val tile = row.getChildAt(j) as? PosterLayout ?: continue
+                val tile = row.getChildAt(j)
                 (tile.tag as? Game)?.let { showState(tile, it) }
             }
         }
@@ -634,6 +611,7 @@ class LibraryPage(
             tile.visibility = if (game == null) View.INVISIBLE else View.VISIBLE
             if (game == null) continue
             tile.findViewById<TextView>(R.id.name).text = game.name
+            tile.findViewById<TextView>(R.id.title).text = game.name
             val from = StoreIds.store(game.appId).label(activity)
             tile.findViewById<TextView>(R.id.store).run {
                 text = from
@@ -687,10 +665,7 @@ class LibraryPage(
 
     private companion object {
         const val LEAST_COLUMNS = 3
-        /** Blurred afterwards, so few pixels are enough and none of them are seen. */
-        const val BACKDROP_WIDTH = 240
         const val COVER_WIDTH = 108
         const val LOW_LIST = 180
-        const val SHORT_SCREEN = 720
     }
 }

@@ -7,7 +7,6 @@ import android.content.res.ColorStateList
 import android.os.StatFs
 import android.os.SystemClock
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -184,13 +183,6 @@ class GamePage(
         view<TextView>(R.id.game_last).text =
             if (next.lastPlayed > 0) activity.day(next.lastPlayed) else activity.getString(R.string.never)
         images.header(view(R.id.game_art), next)
-        images.plain(view(R.id.game_backdrop), Images.headerAddress(next), 240)
-        // The picture settles into its frame.
-        view<View>(R.id.game_art).run {
-            scaleX = 1.08f
-            scaleY = 1.08f
-            animate().scaleX(1f).scaleY(1f).setDuration(700).setInterpolator(DecelerateInterpolator(2f)).start()
-        }
         showCover(next)
         // Said where there is more than one store to mean.
         view<View>(R.id.game_store_line).visibility = if (next.appId < 0 || StoreAccounts.any(activity)) View.VISIBLE else View.GONE

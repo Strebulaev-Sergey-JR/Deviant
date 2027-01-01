@@ -13,9 +13,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:fadingEdgeLength="40dp"
             android:fillViewport="true"
-            android:requiresFadingEdge="vertical"
             android:scrollbarFadeDuration="0">
 
             <LinearLayout

@@ -130,7 +130,6 @@
                 android:layout_gravity="top|end"
                 android:layout_margin="4dp"
                 android:background="@drawable/bg_state"
-                android:elevation="4dp"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:minWidth="16dp"

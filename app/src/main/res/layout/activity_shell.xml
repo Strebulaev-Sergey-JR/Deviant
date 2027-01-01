@@ -101,7 +101,7 @@
             android:id="@+id/rail"
             android:layout_width="88dp"
             android:layout_height="match_parent"
-            android:background="@drawable/bg_dock"
+            android:background="@drawable/bg_bar_bottom"
             android:orientation="vertical"
             android:padding="6dp">
 

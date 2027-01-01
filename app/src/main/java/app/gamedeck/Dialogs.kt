@@ -130,8 +130,6 @@ fun Activity.choose(
         .listView.run {
             // A list longer than the window shows that it is.
             isScrollbarFadingEnabled = false
-            isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(px(32))
             setSelection(now.coerceAtLeast(0))
             // Off the window's edge, or the scrollbar is drawn over its rim.
             (layoutParams as? ViewGroup.MarginLayoutParams)?.let {
