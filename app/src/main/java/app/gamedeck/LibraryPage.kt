@@ -398,6 +398,7 @@ class LibraryPage(
         inTop<TextView>(R.id.filter_words).text = counted(showing)
         inTop<TextView>(R.id.sort_words).setText(sort.label)
 
+        showBackdrop()
         val last = last()?.takeIf { showing == Show.ALL }
         inTop<View>(R.id.resume).visibility = if (last != null) View.VISIBLE else View.GONE
         if (last != null) {
@@ -410,6 +411,18 @@ class LibraryPage(
             images.header(inTop(R.id.resume_art), last)
         }
         showDownload()
+    }
+
+    /** The last game's art behind the head of the page. */
+    private fun showBackdrop() {
+        val view = activity.findViewById<ImageView>(R.id.library_backdrop)
+        val game = last()
+        if (game != null) {
+            images.plain(view, Images.headerAddress(game), BACKDROP_WIDTH)
+        } else {
+            view.tag = null
+            view.setImageDrawable(null)
+        }
     }
 
     /** The download that goes on, waits or has stopped short, and the line behind it. */
@@ -641,21 +654,25 @@ class LibraryPage(
     private fun emptyView(recycled: View?, parent: ViewGroup): View {
         val view = recycled ?: inflater.inflate(R.layout.library_empty, parent, false)
         val waiting = games.isEmpty() && loading
-        val failed = games.isEmpty() && problem != null
+        val failed = games.isEmpty() && (problem != null || storeProblem != null)
         view.findViewById<View>(R.id.empty_busy).visibility = if (waiting) View.VISIBLE else View.GONE
         view.findViewById<ImageView>(R.id.empty_icon).apply {
             visibility = if (waiting || low()) View.GONE else View.VISIBLE
             setImageResource(if (failed) R.drawable.ic_warning else if (games.isEmpty()) R.drawable.ic_library else R.drawable.ic_search)
         }
-        view.findViewById<TextView>(R.id.empty_text).setText(
-            when {
-                waiting -> R.string.library_loading
-                failed -> if (problem == R.string.error_web_session) R.string.session_refused else problem!!
-                games.none(::here) -> R.string.library_empty
-                showing == Show.DOWNLOADED && onPhone.complete.isEmpty() -> R.string.none_on_phone
-                else -> R.string.nothing_found
-            },
-        )
+        view.findViewById<TextView>(R.id.empty_text).text = if (failed && !waiting && problem == null) {
+            storeProblem
+        } else {
+            activity.getString(
+                when {
+                    waiting -> R.string.library_loading
+                    failed -> problem.let { if (it == null || it == R.string.error_web_session) R.string.session_refused else it }
+                    games.none(::here) -> R.string.library_empty
+                    showing == Show.DOWNLOADED && onPhone.complete.isEmpty() -> R.string.none_on_phone
+                    else -> R.string.nothing_found
+                },
+            )
+        }
         val around = view.px(if (low()) 8 else 32)
         view.setPadding(0, around, 0, around)
         view.findViewById<View>(R.id.empty_retry).apply {
@@ -670,6 +687,8 @@ class LibraryPage(
 
     private companion object {
         const val LEAST_COLUMNS = 3
+        /** Blurred afterwards, so few pixels are enough and none of them are seen. */
+        const val BACKDROP_WIDTH = 240
         const val COVER_WIDTH = 108
         const val LOW_LIST = 180
         const val SHORT_SCREEN = 720

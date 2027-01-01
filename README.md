@@ -76,10 +76,7 @@ More in the [FAQ](docs/faq.md).
 
 ## Before you sign in
 
-- Deviant is not an official app: Steam, GOG and Epic have not approved it, so using it may be a risk
-  for your account.
-- In online games with protection against cheaters you could be banned. Deviant warns you before each
-  start.
+- Deviant is not an official app: Steam, GOG and Epic have not approved it.
 - Your sign-in is stored encrypted on the phone. See [Privacy](PRIVACY.md).
 
 ## What GOG and Epic games do not have yet

@@ -2,6 +2,7 @@ package app.gamedeck.steam
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.drawable.InsetDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.TextPaint
@@ -21,6 +22,7 @@ import app.gamedeck.Session
 import app.gamedeck.SteamException
 import app.gamedeck.WebAsks
 import app.gamedeck.ask
+import app.gamedeck.px
 import app.gamedeck.refused
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -91,6 +93,14 @@ class SteamPage(
 
     init {
         segments.forEachIndexed { index, segment -> segment.setOnClickListener { select(index) } }
+        // 48 dp to touch, with the circle that is seen drawn 4 dp inside.
+        for (id in listOf(R.id.steam_back, R.id.steam_call, R.id.steam_search, R.id.steam_cart, R.id.steam_more)) {
+            view<View>(id).run {
+                background = InsetDrawable(background, px(4))
+                // The new background brings padding of its own.
+                setPadding(px(14), px(14), px(14), px(14))
+            }
+        }
         view<View>(R.id.steam_back).setOnClickListener { back() }
         view<View>(R.id.steam_search).setOnClickListener { search() }
         view<View>(R.id.steam_cart).setOnClickListener { cartPage() }

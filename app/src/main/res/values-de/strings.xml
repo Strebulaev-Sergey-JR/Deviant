@@ -22,7 +22,9 @@
     <string name="confirm">Bestätigen</string>
     <string name="sign_out">Abmelden</string>
     <string name="error_password">Accountname oder Passwort ist falsch.</string>
+    <string name="error_password_empty">Gib Accountname und Passwort ein.</string>
     <string name="error_code">Der Code hat nicht funktioniert. Versuche den aktuellen.</string>
+    <string name="error_code_empty">Gib den Steam-Guard-Code ein.</string>
     <string name="error_rate_limit">Zu viele Versuche. Warte etwas und versuche es erneut.</string>
     <string name="error_network">Keine Verbindung. Prüfe das Internet.</string>
     <string name="error_steam">Steam hat die Anfrage nicht angenommen. Versuche es erneut.</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">Steam akzeptiert die gespeicherte Anmeldung nicht mehr. Melde dich in den Einstellungen ab und wieder an.</string>
     <string name="session_refused">Steam akzeptiert die gespeicherte Anmeldung nicht mehr.</string>
     <string name="sign_in_again">Neu anmelden</string>
-    <string name="anti_cheat_warning">Beim Onlinespielen könnte dein %3$s-Account in %1$s gesperrt werden. Das Spiel wird von %2$s geschützt, das ein Handy für einen manipulierten PC halten kann; dann startet es nicht.</string>
     <string name="warn_memory">Am PC verlangt das Spiel %1$d GB RAM. Dieses Handy hat %2$d GB, einen Teil braucht Android. Das Spiel kann abstürzen.</string>
     <string name="play_anyway">Trotzdem spielen</string>
     <string name="launch_settings">Starteinstellungen</string>
@@ -438,6 +439,7 @@
     <string name="product_downloading">Wird heruntergeladen…</string>
     <string name="fit_yes">Läuft</string>
     <string name="fit_slow">Kann ruckeln</string>
+    <string name="fit_maybe">Startet vielleicht nicht</string>
     <string name="fit_no">Läuft nicht</string>
     <string name="fit_unknown">Nicht geprüft</string>
     <string name="fit_ran">Lief bereits auf diesem Handy.</string>
@@ -446,9 +448,8 @@
     <string name="fit_vr">Benötigt ein VR-Headset.</string>
     <string name="fit_memory">Verlangt %1$d GB RAM; dieses Handy hat %2$d GB.</string>
     <string name="fit_twelve">Benötigt Direct3D 12, was dieser Grafikchip eventuell nicht schafft.</string>
-    <string name="fit_graphics">Läuft vielleicht nicht: für neuere Grafik gemacht, als dieses Telefon hat (Vulkan 1.3).</string>
+    <string name="fit_graphics">Für neuere Grafik gemacht, als dieses Telefon hat (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Benötigt Direct3D %1$d: viel für diesen Grafikchip.</string>
-    <string name="fit_guard">Geschützt durch %1$s: startet eventuell nicht, und Online-Spiel kann zur Kontosperre führen.</string>
     <string name="game_about">Über das Spiel</string>
     <string name="game_developer">Entwickler</string>
     <string name="game_publisher">Publisher</string>
@@ -651,6 +652,7 @@
     <string name="dead_zone">Totzone der Sticks</string>
     <string name="dead_zone_note">Fingerbewegung nahe der Mitte, die ignoriert wird</string>
     <string name="dead_zone_usual">Normal sind 100 %</string>
+    <string name="dead_zone_plain">Normal</string>
     <string name="camera_speed">Kamerageschwindigkeit</string>
     <string name="camera_speed_note">Wie schnell der rechte Stick die Kamera dreht</string>
     <string name="mouse_speed">Mausgeschwindigkeit</string>
@@ -947,6 +949,7 @@
     <string name="layout_keep">Unter Namen speichern…</string>
     <string name="layout_name">Name</string>
     <string name="layout_forget">Gespeichertes Layout löschen</string>
+    <string name="layout_forget_question">Layout „%1$s“ löschen?</string>
     <string name="layout_copy">Als Text kopieren</string>
     <string name="layout_paste">Aus Zwischenablage einfügen</string>
     <string name="layout_copied">Layout kopiert</string>

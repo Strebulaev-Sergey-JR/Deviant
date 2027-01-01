@@ -825,13 +825,12 @@ class ShellActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 fun steam(offline: Boolean) =
                     if (others && !offline) askWhichSteam(game) { start(game, join, offline) } else start(game, join, offline)
+                // A game with anti-cheat may have a way of starting without it: which one is the player's choice.
                 fun guarded() {
-                    if (guard == null) return steam(false)
-                    val warning = getString(R.string.anti_cheat_warning, game.name, guard, StoreIds.store(game.appId).label(this))
-                    if (offline == null) return ask(warning, R.string.play_anyway, guard) { steam(false) }
-                    AlertDialog.Builder(this).setTitle(guard).setMessage(warning)
+                    if (offline == null) return steam(false)
+                    AlertDialog.Builder(this).setTitle(game.name)
                         .setPositiveButton(R.string.play_offline) { _, _ -> steam(true) }
-                        .setNeutralButton(R.string.play_anyway) { _, _ -> steam(false) }
+                        .setNeutralButton(R.string.play) { _, _ -> steam(false) }
                         .setNegativeButton(android.R.string.cancel, null)
                         .showFullscreen()
                 }
@@ -985,7 +984,10 @@ class ShellActivity : Activity() {
     }
 
     private fun visible(id: Int, on: Boolean) {
-        view<View>(id).visibility = if (on) View.VISIBLE else View.GONE
+        view<View>(id).run {
+            if (on && visibility != View.VISIBLE) rise()
+            visibility = if (on) View.VISIBLE else View.GONE
+        }
     }
 
     private fun <T : View> view(id: Int): T = findViewById(id)

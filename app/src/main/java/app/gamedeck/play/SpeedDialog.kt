@@ -1,6 +1,7 @@
 package app.gamedeck.play
 
 import android.app.Activity
+import android.content.Context
 import android.app.AlertDialog
 import android.view.Gravity
 import android.widget.LinearLayout
@@ -22,6 +23,10 @@ private const val WIDEST = 300
 /** A speed set with a slider; a gamepad moves it too. */
 fun chooseSpeed(activity: Activity, title: String, now: Int, done: (Int) -> Unit) =
     choosePercent(activity, title, now, SLOWEST, FASTEST, R.string.speed_usual, done)
+
+/** The usual size is called so, not by its figure. */
+fun deadZoneWords(context: Context, share: Int): String =
+    if (share == 100) context.getString(R.string.dead_zone_plain) else context.getString(R.string.percent, share)
 
 fun chooseDeadZone(activity: Activity, title: String, now: Int, done: (Int) -> Unit) =
     choosePercent(activity, title, now, NARROWEST, WIDEST, R.string.dead_zone_usual, done)

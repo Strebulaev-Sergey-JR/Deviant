@@ -279,7 +279,9 @@ class PadEditor(
                 else -> when (actions[it - layouts.size - own.size]) {
                     R.string.layout_keep -> keep(now)
                     R.string.layout_forget -> activity.choose(activity.getString(R.string.layout_forget), own, -1) { which ->
-                        PadLayout.forget(activity, asKeys, own[which])
+                        activity.ask(activity.getString(R.string.layout_forget_question, own[which]), R.string.delete, danger = true) {
+                            PadLayout.forget(activity, asKeys, own[which])
+                        }
                     }
                     R.string.layout_copy -> {
                         activity.getSystemService(ClipboardManager::class.java)

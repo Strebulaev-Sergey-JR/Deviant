@@ -59,41 +59,49 @@
     </style>
     <style name="Accent.Green" parent="">
         <item name="accent">#3DDC84</item>
+        <item name="accent2">#2FD0F0</item>
         <item name="accentSoft">#293DDC84</item>
         <item name="onAccent">#04160C</item>
     </style>
     <style name="Accent.Blue" parent="">
         <item name="accent">#57B6FF</item>
+        <item name="accent2">#A58BFF</item>
         <item name="accentSoft">#2957B6FF</item>
         <item name="onAccent">#03131F</item>
     </style>
     <style name="Accent.Cyan" parent="">
         <item name="accent">#35E0D8</item>
+        <item name="accent2">#63AEFF</item>
         <item name="accentSoft">#2935E0D8</item>
         <item name="onAccent">#021716</item>
     </style>
     <style name="Accent.Violet" parent="">
         <item name="accent">#B69CFF</item>
+        <item name="accent2">#FF8FD0</item>
         <item name="accentSoft">#29B69CFF</item>
         <item name="onAccent">#140A2E</item>
     </style>
     <style name="Accent.Pink" parent="">
         <item name="accent">#FF7EB6</item>
+        <item name="accent2">#FFAA70</item>
         <item name="accentSoft">#29FF7EB6</item>
         <item name="onAccent">#2A0616</item>
     </style>
     <style name="Accent.Red" parent="">
         <item name="accent">#FF6B6B</item>
+        <item name="accent2">#FFA552</item>
         <item name="accentSoft">#29FF6B6B</item>
         <item name="onAccent">#2A0505</item>
     </style>
     <style name="Accent.Orange" parent="">
         <item name="accent">#FFA24C</item>
+        <item name="accent2">#FF6F9C</item>
         <item name="accentSoft">#29FFA24C</item>
         <item name="onAccent">#231000</item>
     </style>
     <style name="Accent.Yellow" parent="">
         <item name="accent">#FFD84D</item>
+        <item name="accent2">#FF9F43</item>
         <item name="accentSoft">#29FFD84D</item>
         <item name="onAccent">#211900</item>
     </style>

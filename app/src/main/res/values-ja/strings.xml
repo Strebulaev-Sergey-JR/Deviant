@@ -22,7 +22,9 @@
     <string name="confirm">確認</string>
     <string name="sign_out">サインアウト</string>
     <string name="error_password">アカウント名またはパスワードが違います。</string>
+    <string name="error_password_empty">アカウント名とパスワードを入力してください。</string>
     <string name="error_code">コードが無効です。現在のコードを試してください。</string>
+    <string name="error_code_empty">Steam ガードコードを入力してください。</string>
     <string name="error_rate_limit">試行回数が多すぎます。しばらく待ってからやり直してください。</string>
     <string name="error_network">接続できません。インターネットを確認してください。</string>
     <string name="error_steam">Steam が要求を受け付けませんでした。やり直してください。</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">保存したサインインを Steam が受け付けなくなりました。設定でサインアウトし、もう一度サインインしてください。</string>
     <string name="session_refused">保存されたログインは Steam で使えなくなりました。</string>
     <string name="sign_in_again">もう一度ログイン</string>
-    <string name="anti_cheat_warning">オンラインで遊ぶと %3$s アカウントが %1$s から追放されるおそれがあります。このゲームは %2$s で保護されていて、スマホを改変された PC とみなし、起動しないことがあります。</string>
     <string name="warn_memory">PC では %1$d GB のメモリが必要です。この端末は %2$d GB で、一部は Android が使います。ゲームが落ちることがあります。</string>
     <string name="play_anyway">それでもプレイ</string>
     <string name="launch_settings">起動設定</string>
@@ -438,6 +439,7 @@
     <string name="product_downloading">ダウンロード中…</string>
     <string name="fit_yes">動きます</string>
     <string name="fit_slow">重くなる可能性</string>
+    <string name="fit_maybe">起動しない可能性</string>
     <string name="fit_no">動きません</string>
     <string name="fit_unknown">未確認</string>
     <string name="fit_ran">このスマホで動いたことがあります。</string>
@@ -446,9 +448,8 @@
     <string name="fit_vr">VRヘッドセットが必要です。</string>
     <string name="fit_memory">メモリ%1$d GBが必要です。このスマホは%2$d GBです。</string>
     <string name="fit_twelve">Direct3D 12が必要ですが、このGPUでは対応できない可能性があります。</string>
-    <string name="fit_graphics">動かない可能性があります：このスマートフォンより新しいグラフィック機能向けです（Vulkan 1.3）。</string>
+    <string name="fit_graphics">このスマートフォンより新しいグラフィック機能向けです（Vulkan 1.3）。</string>
     <string name="fit_weak_graphics">Direct3D %1$dが必要で、このGPUには重いです。</string>
-    <string name="fit_guard">%1$sで保護されています。起動しない場合があり、オンラインで遊ぶとアカウントがBANされる恐れがあります。</string>
     <string name="game_about">このゲームについて</string>
     <string name="game_developer">開発元</string>
     <string name="game_publisher">パブリッシャー</string>
@@ -651,6 +652,7 @@
     <string name="dead_zone">スティックの遊び</string>
     <string name="dead_zone_note">中心付近で無視する指の動き</string>
     <string name="dead_zone_usual">標準は 100% です</string>
+    <string name="dead_zone_plain">標準</string>
     <string name="camera_speed">カメラ速度</string>
     <string name="camera_speed_note">右スティックでカメラが動く速さ</string>
     <string name="mouse_speed">マウス速度</string>
@@ -947,6 +949,7 @@
     <string name="layout_keep">名前を付けて保存…</string>
     <string name="layout_name">名前</string>
     <string name="layout_forget">保存した配置を削除</string>
+    <string name="layout_forget_question">配置「%1$s」を削除しますか？</string>
     <string name="layout_copy">テキストとしてコピー</string>
     <string name="layout_paste">クリップボードから貼り付け</string>
     <string name="layout_copied">配置をコピーしました</string>

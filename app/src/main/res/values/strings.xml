@@ -24,7 +24,9 @@
     <string name="confirm">Confirm</string>
     <string name="sign_out">Sign out</string>
     <string name="error_password">Wrong account name or password.</string>
+    <string name="error_password_empty">Enter your account name and password.</string>
     <string name="error_code">That code did not work. Try the current one.</string>
+    <string name="error_code_empty">Enter the Steam Guard code.</string>
     <string name="error_rate_limit">Too many attempts. Wait a while and try again.</string>
     <string name="error_network">No connection. Check the internet.</string>
     <string name="error_steam">Steam did not accept the request. Try again.</string>
@@ -172,7 +174,6 @@
     <string name="error_web_session">Steam no longer accepts the saved sign-in. Sign out in Settings and sign in again.</string>
     <string name="session_refused">Steam no longer accepts the saved sign-in.</string>
     <string name="sign_in_again">Sign in again</string>
-    <string name="anti_cheat_warning">Your %3$s account could be banned from %1$s for playing online. The game is protected by %2$s, which may take a phone for a tampered PC, and it may not start.</string>
     <string name="warn_memory">On a PC it asks for %1$d GB of RAM. This phone has %2$d GB, and Android needs part of it. The game may close.</string>
     <string name="play_anyway">Play anyway</string>
     <string name="launch_settings">Launch settings</string>
@@ -443,6 +444,7 @@
     <string name="product_downloading">Downloading…</string>
     <string name="fit_yes">Will run</string>
     <string name="fit_slow">May be slow</string>
+    <string name="fit_maybe">May not start</string>
     <string name="fit_no">Won’t run</string>
     <string name="fit_unknown">Not checked</string>
     <string name="fit_ran">It has already run on this phone.</string>
@@ -451,9 +453,8 @@
     <string name="fit_vr">It needs a VR headset.</string>
     <string name="fit_memory">Asks for %1$d GB of memory; this phone has %2$d GB.</string>
     <string name="fit_twelve">Needs Direct3D 12, which this graphics chip may not manage.</string>
-    <string name="fit_graphics">May not run: made for newer graphics than this phone has (Vulkan 1.3).</string>
+    <string name="fit_graphics">Made for newer graphics than this phone has (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Needs Direct3D %1$d: heavy for this graphics chip.</string>
-    <string name="fit_guard">Protected by %1$s: it may not start, and playing online can get an account banned.</string>
     <string name="game_about">About this game</string>
     <string name="game_developer">Developer</string>
     <string name="game_publisher">Publisher</string>
@@ -656,6 +657,7 @@
     <string name="dead_zone">Stick dead zone</string>
     <string name="dead_zone_note">Finger movement near the middle that is ignored</string>
     <string name="dead_zone_usual">The usual size is 100 %</string>
+    <string name="dead_zone_plain">Usual</string>
     <string name="camera_speed">Camera speed</string>
     <string name="camera_speed_note">How fast the right stick turns the camera</string>
     <string name="mouse_speed">Mouse speed</string>
@@ -963,6 +965,7 @@
     <string name="layout_keep">Save under a name…</string>
     <string name="layout_name">Name</string>
     <string name="layout_forget">Delete a saved layout</string>
+    <string name="layout_forget_question">Delete the layout “%1$s”?</string>
     <string name="layout_copy">Copy as text</string>
     <string name="layout_paste">Paste from clipboard</string>
     <string name="layout_copied">Layout copied</string>

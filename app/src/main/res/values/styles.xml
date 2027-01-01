@@ -9,6 +9,7 @@
         <item name="text">@color/text</item>
         <item name="textMuted">@color/text_muted</item>
         <item name="accent">@color/accent</item>
+        <item name="accent2">#2FD0F0</item>
         <item name="accentSoft">@color/accent_soft</item>
         <item name="onAccent">@color/on_accent</item>
         <item name="menuBg">#FF111826</item>
@@ -40,9 +41,10 @@
     <style name="PageTitle">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">sans-serif-black</item>
         <item name="android:textColor">?attr/text</item>
-        <item name="android:textSize">26sp</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:letterSpacing">-0.01</item>
     </style>
 
     <style name="Section">
@@ -100,7 +102,10 @@
         <item name="android:gravity">center</item>
         <item name="android:paddingStart">20dp</item>
         <item name="android:paddingEnd">20dp</item>
-        <item name="android:stateListAnimator">@null</item>
+        <item name="android:stateListAnimator">@animator/press</item>
+        <item name="android:elevation">5dp</item>
+        <item name="android:outlineAmbientShadowColor">?attr/accent</item>
+        <item name="android:outlineSpotShadowColor">?attr/accent</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:textColor">?attr/onAccent</item>
         <item name="android:textSize">14sp</item>
@@ -109,6 +114,7 @@
     <style name="Secondary" parent="Primary">
         <item name="android:layout_height">48dp</item>
         <item name="android:background">@drawable/bg_button_second</item>
+        <item name="android:elevation">0dp</item>
         <item name="android:textColor">?attr/text</item>
         <item name="android:textSize">13sp</item>
         <item name="android:layout_width">wrap_content</item>
@@ -141,6 +147,7 @@
         <item name="android:paddingEnd">14dp</item>
         <item name="android:textColor">@color/chip_text</item>
         <item name="android:textSize">13sp</item>
+        <item name="android:stateListAnimator">@animator/press</item>
     </style>
 
     <!-- A chip that opens a list, sharing its line evenly with its neighbours. Its picture, words and
@@ -157,6 +164,7 @@
         <item name="android:paddingTop">4dp</item>
         <item name="android:paddingEnd">2dp</item>
         <item name="android:paddingBottom">4dp</item>
+        <item name="android:stateListAnimator">@animator/press</item>
     </style>
 
     <style name="DropdownWords">
@@ -190,6 +198,7 @@
         <item name="android:paddingTop">6dp</item>
         <item name="android:paddingBottom">4dp</item>
         <item name="android:textColor">@color/tab_text</item>
+        <item name="android:stateListAnimator">@animator/press</item>
     </style>
 
     <!-- The tabs inside Steam. -->
@@ -208,6 +217,7 @@
         <item name="android:paddingEnd">4dp</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textColor">@color/segment_text</item>
+        <item name="android:stateListAnimator">@animator/press</item>
     </style>
 
     <style name="Field">
@@ -229,6 +239,7 @@
         <item name="android:padding">13dp</item>
         <item name="android:scaleType">fitCenter</item>
         <item name="android:tint">?attr/text</item>
+        <item name="android:stateListAnimator">@animator/press</item>
     </style>
 
     <!-- Groups of rows -->

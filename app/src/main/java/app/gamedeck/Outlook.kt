@@ -4,7 +4,6 @@ import app.gamedeck.local.OwnRules
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import app.gamedeck.play.AntiCheat
 import app.gamedeck.stores.StoreContent
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -19,7 +18,7 @@ import java.util.concurrent.Executors
  * What can be told of a game before it is downloaded: how large it is, and what may keep it from
  * running. [memory] is what its makers ask of a PC, in gigabytes, or 0.
  */
-class Outlook(val size: Long, val download: Long, val antiCheat: String?, val direct3D12: Boolean, val memory: Int) {
+class Outlook(val size: Long, val download: Long, val direct3D12: Boolean, val memory: Int) {
     companion object {
         /** Added to the app's own sign-on number, so that asking does not end a download that goes on. */
         private const val APART = 0x2b2b2b2b
@@ -59,25 +58,24 @@ class Outlook(val size: Long, val download: Long, val antiCheat: String?, val di
         }
 
         private fun look(context: Context, session: Session?, appId: Int): Outlook {
-            val (files, valve) = contents(context, session, appId)
+            val files = contents(context, session, appId)
             // The store's page is in the player's language or not at all, so it is asked in one that can be read here.
             val asks = if (appId < 0) "" else runCatching { requirements(appId) }.getOrDefault("")
             return Outlook(
                 files.sumOf { it.size },
                 files.sumOf { file -> file.pieces.sumOf { it.packed.toLong() } },
-                if (valve) "Valve Anti-Cheat" else files.firstNotNullOfOrNull { it.path.split('/').firstNotNullOfOrNull { part -> AntiCheat.named(part) } },
                 TWELVE.containsMatchIn(asks) || files.any { it.path.endsWith("d3d12core.dll", ignoreCase = true) },
                 MEMORY.find(asks)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
             )
         }
 
-        /** The files Steam has of the game now, and whether Valve's anti-cheat guards it. Not for the main thread. */
-        private fun contents(context: Context, session: Session?, appId: Int): Pair<List<ContentFile>, Boolean> {
-            if (appId < 0) return StoreContent.of(context, appId).files to false
+        /** The files Steam has of the game now. Not for the main thread. */
+        private fun contents(context: Context, session: Session?, appId: Int): List<ContentFile> {
+            if (appId < 0) return StoreContent.of(context, appId).files
             checkNotNull(session)
             return SteamLink(session, SteamLink.loginId(context) xor APART).use { link ->
                 runBlocking {
-                    GameContent(link, this).use { content -> content.files(appId) to content.valveAntiCheat(appId) }
+                    GameContent(link, this).use { content -> content.files(appId) }
                 }
             }
         }
@@ -109,7 +107,7 @@ class Outlook(val size: Long, val download: Long, val antiCheat: String?, val di
          */
         fun update(context: Context, session: Session?, appId: Int): Long? {
             val have = Listing.read(Games.list(context, appId)) ?: return UNKNOWN
-            val files = contents(context, session, appId).first
+            val files = contents(context, session, appId)
             val old = have.files.associateBy { it.path.lowercase() }
             var changed = files.size != old.size
             var bytes = 0L

@@ -7,6 +7,7 @@ import android.content.res.ColorStateList
 import android.os.StatFs
 import android.os.SystemClock
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -183,6 +184,13 @@ class GamePage(
         view<TextView>(R.id.game_last).text =
             if (next.lastPlayed > 0) activity.day(next.lastPlayed) else activity.getString(R.string.never)
         images.header(view(R.id.game_art), next)
+        images.plain(view(R.id.game_backdrop), Images.headerAddress(next), 240)
+        // The picture settles into its frame.
+        view<View>(R.id.game_art).run {
+            scaleX = 1.08f
+            scaleY = 1.08f
+            animate().scaleX(1f).scaleY(1f).setDuration(700).setInterpolator(DecelerateInterpolator(2f)).start()
+        }
         showCover(next)
         // Said where there is more than one store to mean.
         view<View>(R.id.game_store_line).visibility = if (next.appId < 0 || StoreAccounts.any(activity)) View.VISIBLE else View.GONE
@@ -516,7 +524,7 @@ class GamePage(
         val warnings = when {
             needsLauncher(game) -> listOf(activity.getString(R.string.error_epic_launcher))
             installed || outlook == null -> emptyList()
-            else -> warnings(game, outlook)
+            else -> warnings(outlook)
         }
         view<View>(R.id.game_fit).visibility = if (verdict == null) View.GONE else View.VISIBLE
         if (verdict != null) {
@@ -538,10 +546,9 @@ class GamePage(
         game.appId < 0 && StoreLibrary.about(activity, game.appId)?.extra?.optBoolean("launcher") == true
 
     /** What may keep the game from running here, said before gigabytes are fetched. */
-    private fun warnings(game: Game, outlook: Outlook): List<String> {
+    private fun warnings(outlook: Outlook): List<String> {
         val memory = Memory.gigabytes(activity)
         return listOfNotNull(
-            outlook.antiCheat?.let { activity.getString(R.string.anti_cheat_warning, game.name, it, StoreIds.store(game.appId).label(activity)) },
             if (fit == null && outlook.memory >= memory) activity.getString(R.string.warn_memory, outlook.memory, memory) else null,
         )
     }

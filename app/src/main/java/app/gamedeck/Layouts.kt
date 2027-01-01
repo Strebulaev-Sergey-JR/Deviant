@@ -24,11 +24,16 @@ class HeroLayout(context: Context, attrs: AttributeSet?) : FrameLayout(context, 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val available = MeasureSpec.getSize(widthMeasureSpec)
         // The library's banner leaves room for the games below it.
-        val percent = if (id == R.id.resume) 36 else 50
+        val percent = if (id == R.id.resume) 40 else 50
         var height = min(available * 215 / 460, resources.displayMetrics.heightPixels * percent / 100)
         // Sideways it is low, so that covers are in view under it.
         if (id == R.id.resume) {
-            val most = if (compact || !resources.configuration.isPortrait) 96 else 132
+            // A tall phone has room for the picture to lead.
+            val most = when {
+                compact || !resources.configuration.isPortrait -> 96
+                resources.configuration.screenHeightDp < 700 -> 124
+                else -> 188
+            }
             height = min(height, (most * resources.displayMetrics.density).toInt())
         }
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))

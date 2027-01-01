@@ -133,7 +133,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             settings.copy(stickPlace = StickPlace.entries[it])
         }
         speed(R.drawable.ic_stick, R.string.stick_speed, R.string.stick_speed_note, { it.stickSpeed }) { settings.copy(stickSpeed = it) }
-        advanced.action(R.drawable.ic_stick, R.string.dead_zone, R.string.dead_zone_note, value = { activity.getString(R.string.percent, settings.deadZone) }) {
+        advanced.action(R.drawable.ic_stick, R.string.dead_zone, R.string.dead_zone_note, value = { deadZoneWords(activity, settings.deadZone) }) {
             chooseDeadZone(activity, activity.getString(R.string.dead_zone), settings.deadZone) { save(settings.copy(deadZone = it)) }
         }
         speed(R.drawable.ic_camera, R.string.camera_speed, R.string.camera_speed_note, { it.cameraSpeed }) { settings.copy(cameraSpeed = it) }

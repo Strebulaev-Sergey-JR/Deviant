@@ -22,7 +22,9 @@
     <string name="confirm">Confirmar</string>
     <string name="sign_out">Sair da conta</string>
     <string name="error_password">Nome da conta ou senha incorretos.</string>
+    <string name="error_password_empty">Digite o nome da conta e a senha.</string>
     <string name="error_code">Esse código não funcionou. Tente o atual.</string>
+    <string name="error_code_empty">Digite o código do Steam Guard.</string>
     <string name="error_rate_limit">Tentativas demais. Espere um pouco e tente de novo.</string>
     <string name="error_network">Sem conexão. Verifique a internet.</string>
     <string name="error_steam">O Steam não aceitou o pedido. Tente de novo.</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">O Steam não aceita mais a sessão salva. Saia da conta em Ajustes e entre de novo.</string>
     <string name="session_refused">A Steam não aceita mais o login salvo.</string>
     <string name="sign_in_again">Entrar de novo</string>
-    <string name="anti_cheat_warning">Jogar online pode fazer sua conta %3$s ser banida em %1$s. O jogo é protegido por %2$s, que pode tomar um celular por um PC adulterado, e ele pode não abrir.</string>
     <string name="warn_memory">No PC o jogo pede %1$d GB de RAM. Este telefone tem %2$d GB, e o Android usa uma parte. O jogo pode fechar.</string>
     <string name="play_anyway">Jogar mesmo assim</string>
     <string name="launch_settings">Ajustes de início</string>
@@ -438,6 +439,7 @@
     <string name="product_downloading">Baixando…</string>
     <string name="fit_yes">Vai rodar</string>
     <string name="fit_slow">Pode ficar lento</string>
+    <string name="fit_maybe">Pode não abrir</string>
     <string name="fit_no">Não vai rodar</string>
     <string name="fit_unknown">Não verificado</string>
     <string name="fit_ran">Já rodou neste celular.</string>
@@ -446,9 +448,8 @@
     <string name="fit_vr">Exige um headset de RV.</string>
     <string name="fit_memory">Pede %1$d GB de memória; este celular tem %2$d GB.</string>
     <string name="fit_twelve">Precisa de Direct3D 12, que este chip gráfico pode não suportar.</string>
-    <string name="fit_graphics">Pode não funcionar: feito para gráficos mais novos que os deste celular (Vulkan 1.3).</string>
+    <string name="fit_graphics">Feito para gráficos mais novos que os deste celular (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Precisa de Direct3D %1$d: pesado para este chip gráfico.</string>
-    <string name="fit_guard">Protegido por %1$s: pode não iniciar, e jogar on-line pode banir a conta.</string>
     <string name="game_about">Sobre o jogo</string>
     <string name="game_developer">Desenvolvedor</string>
     <string name="game_publisher">Distribuidora</string>
@@ -651,6 +652,7 @@
     <string name="dead_zone">Zona morta do analógico</string>
     <string name="dead_zone_note">Movimento do dedo perto do centro que é ignorado</string>
     <string name="dead_zone_usual">O normal é 100 %</string>
+    <string name="dead_zone_plain">Normal</string>
     <string name="camera_speed">Velocidade da câmera</string>
     <string name="camera_speed_note">Rapidez com que o analógico direito gira a câmera</string>
     <string name="mouse_speed">Velocidade do mouse</string>
@@ -947,6 +949,7 @@
     <string name="layout_keep">Salvar com nome…</string>
     <string name="layout_name">Nome</string>
     <string name="layout_forget">Excluir um layout salvo</string>
+    <string name="layout_forget_question">Excluir o layout “%1$s”?</string>
     <string name="layout_copy">Copiar como texto</string>
     <string name="layout_paste">Colar da área de transferência</string>
     <string name="layout_copied">Layout copiado</string>

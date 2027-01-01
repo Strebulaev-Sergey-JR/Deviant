@@ -129,6 +129,8 @@ class Panel(
     fun busy() {
         state.visibility = View.GONE
         skeleton.visibility = if (filled) View.GONE else View.VISIBLE
+        // What is listed stays meanwhile, so the spinner says that something else is on its way.
+        if (filled) pull.isRefreshing = true
     }
 
     fun ready() {

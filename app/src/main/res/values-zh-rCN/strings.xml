@@ -22,7 +22,9 @@
     <string name="confirm">确认</string>
     <string name="sign_out">退出登录</string>
     <string name="error_password">账户名称或密码错误。</string>
+    <string name="error_password_empty">请输入账户名称和密码。</string>
     <string name="error_code">验证码无效，请使用当前的验证码。</string>
+    <string name="error_code_empty">请输入 Steam 令牌验证码。</string>
     <string name="error_rate_limit">尝试次数过多，请稍后再试。</string>
     <string name="error_network">没有连接，请检查网络。</string>
     <string name="error_steam">Steam 未接受请求，请重试。</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">Steam 不再接受已保存的登录。请在设置中退出后重新登录。</string>
     <string name="session_refused">Steam 不再接受已保存的登录。</string>
     <string name="sign_in_again">重新登录</string>
-    <string name="anti_cheat_warning">联机游玩可能导致你的 %3$s 账户在 %1$s 中被封禁。该游戏受 %2$s 保护，它可能把手机当作被篡改的电脑，游戏可能无法启动。</string>
     <string name="warn_memory">电脑上需要 %1$d GB 内存。本机有 %2$d GB，其中一部分被 Android 占用。游戏可能会闪退。</string>
     <string name="play_anyway">仍然开始</string>
     <string name="launch_settings">启动设置</string>
@@ -438,6 +439,7 @@
     <string name="product_downloading">下载中…</string>
     <string name="fit_yes">可以运行</string>
     <string name="fit_slow">可能卡顿</string>
+    <string name="fit_maybe">可能无法启动</string>
     <string name="fit_no">无法运行</string>
     <string name="fit_unknown">未经验证</string>
     <string name="fit_ran">已在本机运行过。</string>
@@ -446,9 +448,8 @@
     <string name="fit_vr">需要 VR 头显。</string>
     <string name="fit_memory">需要 %1$d GB 内存，本机为 %2$d GB。</string>
     <string name="fit_twelve">需要 Direct3D 12，此图形芯片可能无法胜任。</string>
-    <string name="fit_graphics">可能无法运行：需要比本机更新的图形功能（Vulkan 1.3）。</string>
+    <string name="fit_graphics">需要比本机更新的图形功能（Vulkan 1.3）。</string>
     <string name="fit_weak_graphics">需要 Direct3D %1$d，对此图形芯片负担较重。</string>
-    <string name="fit_guard">受 %1$s 保护：可能无法启动，在线游玩可能导致账号被封。</string>
     <string name="game_about">关于这款游戏</string>
     <string name="game_developer">开发者</string>
     <string name="game_publisher">发行商</string>
@@ -651,6 +652,7 @@
     <string name="dead_zone">摇杆死区</string>
     <string name="dead_zone_note">中心附近被忽略的手指移动</string>
     <string name="dead_zone_usual">正常大小为 100%</string>
+    <string name="dead_zone_plain">标准</string>
     <string name="camera_speed">视角速度</string>
     <string name="camera_speed_note">右摇杆转动视角的快慢</string>
     <string name="mouse_speed">鼠标速度</string>
@@ -947,6 +949,7 @@
     <string name="layout_keep">命名保存…</string>
     <string name="layout_name">名称</string>
     <string name="layout_forget">删除已存布局</string>
+    <string name="layout_forget_question">删除布局“%1$s”？</string>
     <string name="layout_copy">复制为文本</string>
     <string name="layout_paste">从剪贴板粘贴</string>
     <string name="layout_copied">布局已复制</string>

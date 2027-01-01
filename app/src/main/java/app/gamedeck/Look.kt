@@ -72,6 +72,12 @@ object Look {
     fun apply(activity: Activity) {
         activity.theme.applyStyle(back(activity).style, true)
         activity.theme.applyStyle(accent(activity).style, true)
+        activity.window.setBackgroundDrawable(
+            Aurora(
+                activity.themed(R.attr.bgTop), activity.themed(R.attr.bgBottom),
+                activity.themed(R.attr.accent), activity.themed(R.attr.accent2),
+            ),
+        )
     }
 }
 

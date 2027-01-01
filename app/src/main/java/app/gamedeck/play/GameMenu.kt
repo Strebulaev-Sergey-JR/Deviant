@@ -380,7 +380,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         speed(more, R.drawable.ic_stick, R.string.stick_speed, { game.settings.stickSpeed }) {
             game.settings.copy(stickSpeed = it)
         }
-        more.action(R.drawable.ic_stick, R.string.dead_zone, value = { game.getString(R.string.percent, game.settings.deadZone) }) {
+        more.action(R.drawable.ic_stick, R.string.dead_zone, value = { deadZoneWords(game, game.settings.deadZone) }) {
             chooseDeadZone(game, game.getString(R.string.dead_zone), game.settings.deadZone) {
                 game.change(game.settings.copy(deadZone = it))
                 more.refresh()

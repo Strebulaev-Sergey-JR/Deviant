@@ -22,7 +22,9 @@
     <string name="confirm">Onayla</string>
     <string name="sign_out">Çıkış yap</string>
     <string name="error_password">Hesap adı veya parola yanlış.</string>
+    <string name="error_password_empty">Hesap adını ve parolayı gir.</string>
     <string name="error_code">Bu kod işe yaramadı. Güncel kodu dene.</string>
+    <string name="error_code_empty">Steam Guard kodunu gir.</string>
     <string name="error_rate_limit">Çok fazla deneme. Biraz bekleyip yeniden dene.</string>
     <string name="error_network">Bağlantı yok. İnterneti kontrol et.</string>
     <string name="error_steam">Steam isteği kabul etmedi. Yeniden dene.</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">Steam kayıtlı girişi artık kabul etmiyor. Ayarlar’dan çıkış yapıp yeniden giriş yap.</string>
     <string name="session_refused">Steam kayıtlı girişi artık kabul etmiyor.</string>
     <string name="sign_in_again">Yeniden giriş yap</string>
-    <string name="anti_cheat_warning">Çevrimiçi oynamak %3$s hesabının %1$s oyunundan yasaklanmasına yol açabilir. Oyun %2$s ile korunuyor; telefonu kurcalanmış bir bilgisayar sayabilir ve oyun başlamayabilir.</string>
     <string name="warn_memory">Bilgisayarda %1$d GB RAM istiyor. Bu telefonda %2$d GB var ve bir kısmını Android kullanıyor. Oyun kapanabilir.</string>
     <string name="play_anyway">Yine de oyna</string>
     <string name="launch_settings">Başlatma ayarları</string>
@@ -438,6 +439,7 @@
     <string name="product_downloading">İndiriliyor…</string>
     <string name="fit_yes">Çalışır</string>
     <string name="fit_slow">Takılabilir</string>
+    <string name="fit_maybe">Açılmayabilir</string>
     <string name="fit_no">Çalışmaz</string>
     <string name="fit_unknown">Denenmedi</string>
     <string name="fit_ran">Bu telefonda daha önce çalıştı.</string>
@@ -446,9 +448,8 @@
     <string name="fit_vr">VR başlığı gerekir.</string>
     <string name="fit_memory">%1$d GB bellek istiyor; bu telefonda %2$d GB var.</string>
     <string name="fit_twelve">Direct3D 12 gerektirir; bu grafik yongası yetmeyebilir.</string>
-    <string name="fit_graphics">Çalışmayabilir: bu telefondakinden daha yeni bir grafik birimi için yapılmış (Vulkan 1.3).</string>
+    <string name="fit_graphics">Bu telefondakinden daha yeni bir grafik birimi için yapılmış (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Direct3D %1$d gerektirir: bu grafik yongası için ağır.</string>
-    <string name="fit_guard">%1$s korumalı: açılmayabilir ve çevrimiçi oynamak hesabı yasaklatabilir.</string>
     <string name="game_about">Oyun hakkında</string>
     <string name="game_developer">Geliştirici</string>
     <string name="game_publisher">Yayıncı</string>
@@ -651,6 +652,7 @@
     <string name="dead_zone">Çubuk ölü bölgesi</string>
     <string name="dead_zone_note">Merkeze yakın, yok sayılan parmak hareketi</string>
     <string name="dead_zone_usual">Normal boyut %100</string>
+    <string name="dead_zone_plain">Normal</string>
     <string name="camera_speed">Kamera hızı</string>
     <string name="camera_speed_note">Sağ çubuğun kamerayı döndürme hızı</string>
     <string name="mouse_speed">Fare hızı</string>
@@ -947,6 +949,7 @@
     <string name="layout_keep">Adla kaydet…</string>
     <string name="layout_name">Ad</string>
     <string name="layout_forget">Kayıtlı düzeni sil</string>
+    <string name="layout_forget_question">“%1$s” düzeni silinsin mi?</string>
     <string name="layout_copy">Metin olarak kopyala</string>
     <string name="layout_paste">Panodan yapıştır</string>
     <string name="layout_copied">Düzen kopyalandı</string>

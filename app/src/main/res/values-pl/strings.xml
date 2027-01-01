@@ -22,7 +22,9 @@
     <string name="confirm">Potwierdź</string>
     <string name="sign_out">Wyloguj się</string>
     <string name="error_password">Zła nazwa konta lub hasło.</string>
+    <string name="error_password_empty">Wpisz nazwę konta i hasło.</string>
     <string name="error_code">Ten kod nie zadziałał. Spróbuj aktualnego.</string>
+    <string name="error_code_empty">Wpisz kod Steam Guard.</string>
     <string name="error_rate_limit">Za dużo prób. Poczekaj chwilę i spróbuj ponownie.</string>
     <string name="error_network">Brak połączenia. Sprawdź internet.</string>
     <string name="error_steam">Steam nie przyjął żądania. Spróbuj ponownie.</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">Steam nie przyjmuje już zapisanego logowania. Wyloguj się w ustawieniach i zaloguj ponownie.</string>
     <string name="session_refused">Steam nie przyjmuje już zapisanego logowania.</string>
     <string name="sign_in_again">Zaloguj ponownie</string>
-    <string name="anti_cheat_warning">Za grę w sieci konto %3$s może zostać zablokowane w grze %1$s. Chroni ją %2$s, który może uznać telefon za przerobiony PC, i gra może się nie uruchomić.</string>
     <string name="warn_memory">Na PC gra wymaga %1$d GB RAM. Ten telefon ma %2$d GB, a część zajmuje Android. Gra może się zamknąć.</string>
     <string name="play_anyway">Graj mimo to</string>
     <string name="launch_settings">Ustawienia uruchamiania</string>
@@ -438,6 +439,7 @@
     <string name="product_downloading">Pobieranie…</string>
     <string name="fit_yes">Zadziała</string>
     <string name="fit_slow">Może się zacinać</string>
+    <string name="fit_maybe">Może się nie uruchomić</string>
     <string name="fit_no">Nie uruchomi się</string>
     <string name="fit_unknown">Niesprawdzone</string>
     <string name="fit_ran">Działała już na tym telefonie.</string>
@@ -446,9 +448,8 @@
     <string name="fit_vr">Wymaga gogli VR.</string>
     <string name="fit_memory">Wymaga %1$d GB pamięci; telefon ma %2$d GB.</string>
     <string name="fit_twelve">Wymaga Direct3D 12, z którym ten układ graficzny może sobie nie poradzić.</string>
-    <string name="fit_graphics">Może nie działać: wymaga nowszej grafiki niż w tym telefonie (Vulkan 1.3).</string>
+    <string name="fit_graphics">Wymaga nowszej grafiki niż w tym telefonie (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Wymaga Direct3D %1$d: dużo dla tego układu graficznego.</string>
-    <string name="fit_guard">Chroniona przez %1$s: może się nie uruchomić, a gra w sieci grozi blokadą konta.</string>
     <string name="game_about">O grze</string>
     <string name="game_developer">Producent</string>
     <string name="game_publisher">Wydawca</string>
@@ -651,6 +652,7 @@
     <string name="dead_zone">Martwa strefa drążka</string>
     <string name="dead_zone_note">Ruch palca blisko środka, który jest pomijany</string>
     <string name="dead_zone_usual">Zwykły rozmiar to 100 %</string>
+    <string name="dead_zone_plain">Zwykła</string>
     <string name="camera_speed">Szybkość kamery</string>
     <string name="camera_speed_note">Jak szybko prawy drążek obraca kamerę</string>
     <string name="mouse_speed">Szybkość myszy</string>
@@ -947,6 +949,7 @@
     <string name="layout_keep">Zapisz pod nazwą…</string>
     <string name="layout_name">Nazwa</string>
     <string name="layout_forget">Usuń zapisany układ</string>
+    <string name="layout_forget_question">Usunąć układ „%1$s”?</string>
     <string name="layout_copy">Kopiuj jako tekst</string>
     <string name="layout_paste">Wklej ze schowka</string>
     <string name="layout_copied">Skopiowano układ</string>

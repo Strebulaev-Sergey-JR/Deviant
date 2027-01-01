@@ -22,7 +22,9 @@
     <string name="confirm">Confirmer</string>
     <string name="sign_out">Se déconnecter</string>
     <string name="error_password">Nom de compte ou mot de passe incorrect.</string>
+    <string name="error_password_empty">Saisis ton nom de compte et ton mot de passe.</string>
     <string name="error_code">Ce code n’a pas fonctionné. Essaie le code actuel.</string>
+    <string name="error_code_empty">Saisis le code Steam Guard.</string>
     <string name="error_rate_limit">Trop de tentatives. Attends un peu et réessaie.</string>
     <string name="error_network">Pas de connexion. Vérifie Internet.</string>
     <string name="error_steam">Steam n’a pas accepté la demande. Réessaie.</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">Steam n’accepte plus la connexion enregistrée. Déconnecte-toi dans les réglages, puis reconnecte-toi.</string>
     <string name="session_refused">Steam n’accepte plus la connexion enregistrée.</string>
     <string name="sign_in_again">Se reconnecter</string>
-    <string name="anti_cheat_warning">Jouer en ligne pourrait faire bannir ton compte %3$s de %1$s. Le jeu est protégé par %2$s, qui peut prendre un téléphone pour un PC trafiqué, et il peut ne pas démarrer.</string>
     <string name="warn_memory">Sur PC, il demande %1$d Go de RAM. Ce téléphone en a %2$d Go, dont une partie pour Android. Le jeu peut se fermer.</string>
     <string name="play_anyway">Jouer quand même</string>
     <string name="launch_settings">Réglages de lancement</string>
@@ -438,6 +439,7 @@
     <string name="product_downloading">Téléchargement…</string>
     <string name="fit_yes">Fonctionnera</string>
     <string name="fit_slow">Risque de ralentir</string>
+    <string name="fit_maybe">Peut ne pas démarrer</string>
     <string name="fit_no">Ne fonctionnera pas</string>
     <string name="fit_unknown">Non vérifié</string>
     <string name="fit_ran">A déjà fonctionné sur ce téléphone.</string>
@@ -446,9 +448,8 @@
     <string name="fit_vr">Nécessite un casque VR.</string>
     <string name="fit_memory">Demande %1$d Go de mémoire ; ce téléphone en a %2$d Go.</string>
     <string name="fit_twelve">Nécessite Direct3D 12, que cette puce graphique peut ne pas gérer.</string>
-    <string name="fit_graphics">Peut ne pas marcher : fait pour une puce graphique plus récente que celle-ci (Vulkan 1.3).</string>
+    <string name="fit_graphics">Fait pour une puce graphique plus récente que celle-ci (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Nécessite Direct3D %1$d : lourd pour cette puce graphique.</string>
-    <string name="fit_guard">Protégé par %1$s : il peut ne pas démarrer, et jouer en ligne peut faire bannir le compte.</string>
     <string name="game_about">À propos du jeu</string>
     <string name="game_developer">Développeur</string>
     <string name="game_publisher">Éditeur</string>
@@ -651,6 +652,7 @@
     <string name="dead_zone">Zone morte du stick</string>
     <string name="dead_zone_note">Mouvement du doigt près du centre qui est ignoré</string>
     <string name="dead_zone_usual">La taille normale est 100 %</string>
+    <string name="dead_zone_plain">Normale</string>
     <string name="camera_speed">Vitesse de la caméra</string>
     <string name="camera_speed_note">Vitesse à laquelle le stick droit tourne la caméra</string>
     <string name="mouse_speed">Vitesse de la souris</string>
@@ -947,6 +949,7 @@
     <string name="layout_keep">Enregistrer sous un nom…</string>
     <string name="layout_name">Nom</string>
     <string name="layout_forget">Supprimer une disposition</string>
+    <string name="layout_forget_question">Supprimer la disposition « %1$s » ?</string>
     <string name="layout_copy">Copier en texte</string>
     <string name="layout_paste">Coller depuis le presse-papiers</string>
     <string name="layout_copied">Disposition copiée</string>

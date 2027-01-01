@@ -5,7 +5,7 @@ import java.io.File
 
 /**
  * Which anti-cheat a game carries. Such a program looks for what does not belong on a Windows PC,
- * and nothing here does, so the player is told before each start what may come of it.
+ * and nothing here does, so a game that has one is started with this in mind.
  */
 object AntiCheat {
     private fun listed(context: Context, appId: Int) = File(context.filesDir, "games/$appId.vac")

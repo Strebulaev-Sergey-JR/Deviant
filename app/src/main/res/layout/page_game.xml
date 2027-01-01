@@ -1,10 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/game_page"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
     android:visibility="gone">
+
+    <!-- The game's own art, as light behind the head of the page. -->
+    <app.gamedeck.Backdrop
+        android:id="@+id/game_backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="420dp" />
+
+<LinearLayout 
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -64,7 +74,8 @@
                 <app.gamedeck.HeroLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_tile">
+                    android:background="@drawable/bg_tile"
+                    android:elevation="10dp">
 
                     <ImageView
                         android:id="@+id/game_art"
@@ -220,6 +231,7 @@
                 <LinearLayout
                     android:id="@+id/game_action"
                     style="@style/Primary"
+                    android:elevation="8dp"
                     android:layout_height="wrap_content"
                     android:minHeight="48dp"
                     android:clickable="true"
@@ -283,3 +295,4 @@
     </FrameLayout>
 </ScrollView>
 </LinearLayout>
+</FrameLayout>

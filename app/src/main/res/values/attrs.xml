@@ -9,6 +9,7 @@
     <attr name="text" format="color" />
     <attr name="textMuted" format="color" />
     <attr name="accent" format="color" />
+    <attr name="accent2" format="color" />
     <attr name="accentSoft" format="color" />
     <attr name="onAccent" format="color" />
     <attr name="menuBg" format="color" />

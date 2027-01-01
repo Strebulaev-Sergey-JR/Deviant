@@ -22,7 +22,9 @@
     <string name="confirm">확인</string>
     <string name="sign_out">로그아웃</string>
     <string name="error_password">계정 이름 또는 비밀번호가 틀렸습니다.</string>
+    <string name="error_password_empty">계정 이름과 비밀번호를 입력하세요.</string>
     <string name="error_code">코드가 맞지 않습니다. 현재 코드를 사용해 보세요.</string>
+    <string name="error_code_empty">Steam Guard 코드를 입력하세요.</string>
     <string name="error_rate_limit">시도 횟수가 너무 많습니다. 잠시 후 다시 시도하세요.</string>
     <string name="error_network">연결되지 않았습니다. 인터넷을 확인하세요.</string>
     <string name="error_steam">Steam이 요청을 받아들이지 않았습니다. 다시 시도하세요.</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">Steam이 저장된 로그인을 더 이상 받지 않습니다. 설정에서 로그아웃한 뒤 다시 로그인하세요.</string>
     <string name="session_refused">Steam이 저장된 로그인을 더 이상 받아들이지 않습니다.</string>
     <string name="sign_in_again">다시 로그인</string>
-    <string name="anti_cheat_warning">온라인으로 플레이하면 %3$s 계정이 %1$s에서 차단될 수 있습니다. 이 게임은 %2$s(으)로 보호되며, 휴대폰을 변조된 PC로 볼 수 있어 시작되지 않을 수 있습니다.</string>
     <string name="warn_memory">PC에서는 RAM %1$d GB가 필요합니다. 이 휴대폰은 %2$d GB이며 일부는 Android가 씁니다. 게임이 종료될 수 있습니다.</string>
     <string name="play_anyway">그래도 플레이</string>
     <string name="launch_settings">실행 설정</string>
@@ -438,6 +439,7 @@
     <string name="product_downloading">다운로드 중…</string>
     <string name="fit_yes">실행됩니다</string>
     <string name="fit_slow">느릴 수 있음</string>
+    <string name="fit_maybe">시작되지 않을 수 있음</string>
     <string name="fit_no">실행 불가</string>
     <string name="fit_unknown">확인되지 않음</string>
     <string name="fit_ran">이 휴대전화에서 실행된 적이 있습니다.</string>
@@ -446,9 +448,8 @@
     <string name="fit_vr">VR 헤드셋이 필요합니다.</string>
     <string name="fit_memory">메모리 %1$dGB 필요, 이 휴대전화는 %2$dGB입니다.</string>
     <string name="fit_twelve">Direct3D 12가 필요하며 이 그래픽 칩은 감당하지 못할 수 있습니다.</string>
-    <string name="fit_graphics">실행되지 않을 수 있음: 이 휴대전화보다 최신 그래픽용입니다(Vulkan 1.3).</string>
+    <string name="fit_graphics">이 휴대전화보다 최신 그래픽용입니다(Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Direct3D %1$d 필요: 이 그래픽 칩에는 무겁습니다.</string>
-    <string name="fit_guard">%1$s 보호: 실행되지 않을 수 있고 온라인 플레이 시 계정이 차단될 수 있습니다.</string>
     <string name="game_about">게임 정보</string>
     <string name="game_developer">개발자</string>
     <string name="game_publisher">배급사</string>
@@ -651,6 +652,7 @@
     <string name="dead_zone">스틱 데드존</string>
     <string name="dead_zone_note">중심 근처에서 무시하는 손가락 움직임</string>
     <string name="dead_zone_usual">기본 크기는 100%입니다</string>
+    <string name="dead_zone_plain">기본</string>
     <string name="camera_speed">카메라 속도</string>
     <string name="camera_speed_note">오른쪽 스틱으로 카메라가 도는 속도</string>
     <string name="mouse_speed">마우스 속도</string>
@@ -947,6 +949,7 @@
     <string name="layout_keep">이름으로 저장…</string>
     <string name="layout_name">이름</string>
     <string name="layout_forget">저장한 배치 삭제</string>
+    <string name="layout_forget_question">‘%1$s’ 배치를 삭제할까요?</string>
     <string name="layout_copy">텍스트로 복사</string>
     <string name="layout_paste">클립보드에서 붙여넣기</string>
     <string name="layout_copied">배치를 복사했습니다</string>

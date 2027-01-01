@@ -22,7 +22,9 @@
     <string name="confirm">Підтвердити</string>
     <string name="sign_out">Вийти</string>
     <string name="error_password">Неправильна назва акаунта або пароль.</string>
+    <string name="error_password_empty">Введи назву акаунта й пароль.</string>
     <string name="error_code">Код не підійшов. Спробуй поточний.</string>
+    <string name="error_code_empty">Введи код Steam Guard.</string>
     <string name="error_rate_limit">Забагато спроб. Зачекай трохи та спробуй знову.</string>
     <string name="error_network">Немає з’єднання. Перевір інтернет.</string>
     <string name="error_steam">Steam не прийняв запит. Спробуй ще раз.</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">Steam більше не приймає збережений вхід. Вийди в налаштуваннях і увійди знову.</string>
     <string name="session_refused">Steam більше не приймає збережений вхід.</string>
     <string name="sign_in_again">Увійти знову</string>
-    <string name="anti_cheat_warning">За гру в мережі акаунт %3$s можуть заблокувати в %1$s. Гру захищає %2$s: він може вважати телефон підміною ПК, і гра може не запуститися.</string>
     <string name="warn_memory">На ПК грі потрібно %1$d ГБ пам’яті. У телефоні %2$d ГБ, і частину займає Android. Гра може закритися.</string>
     <string name="play_anyway">Усе одно грати</string>
     <string name="launch_settings">Налаштування запуску</string>
@@ -438,6 +439,7 @@
     <string name="product_downloading">Завантажується…</string>
     <string name="fit_yes">Піде</string>
     <string name="fit_slow">Може гальмувати</string>
+    <string name="fit_maybe">Може не запуститися</string>
     <string name="fit_no">Не запуститься</string>
     <string name="fit_unknown">Не перевірено</string>
     <string name="fit_ran">Уже йшла на цьому телефоні.</string>
@@ -446,9 +448,8 @@
     <string name="fit_vr">Потрібен VR-шолом.</string>
     <string name="fit_memory">Потрібно %1$d ГБ пам’яті, у телефоні %2$d ГБ.</string>
     <string name="fit_twelve">Потрібен Direct3D 12 — цей графічний чип може не впоратися.</string>
-    <string name="fit_graphics">Може не запуститися: розрахована на новішу графіку, ніж у цьому телефоні (Vulkan 1.3).</string>
+    <string name="fit_graphics">Розрахована на новішу графіку, ніж у цьому телефоні (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Потрібен Direct3D %1$d: важко для цього графічного чипа.</string>
-    <string name="fit_guard">Захист %1$s: може не запуститися, а за гру в мережі обліковий запис можуть заблокувати.</string>
     <string name="game_about">Про гру</string>
     <string name="game_developer">Розробник</string>
     <string name="game_publisher">Видавець</string>
@@ -651,6 +652,7 @@
     <string name="dead_zone">Мертва зона стіка</string>
     <string name="dead_zone_note">Рух пальця біля середини, який не враховується</string>
     <string name="dead_zone_usual">Звичайний розмір — 100 %</string>
+    <string name="dead_zone_plain">Звичайна</string>
     <string name="camera_speed">Швидкість камери</string>
     <string name="camera_speed_note">Як швидко правий стік повертає камеру</string>
     <string name="mouse_speed">Швидкість миші</string>
@@ -947,6 +949,7 @@
     <string name="layout_keep">Зберегти під назвою…</string>
     <string name="layout_name">Назва</string>
     <string name="layout_forget">Видалити збережену розкладку</string>
+    <string name="layout_forget_question">Видалити розкладку «%1$s»?</string>
     <string name="layout_copy">Скопіювати текстом</string>
     <string name="layout_paste">Вставити з буфера</string>
     <string name="layout_copied">Розкладку скопійовано</string>

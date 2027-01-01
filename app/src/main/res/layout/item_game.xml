@@ -4,6 +4,8 @@
     android:layout_height="wrap_content"
     android:layout_weight="1"
     android:background="@drawable/bg_tile"
+    android:elevation="6dp"
+    android:stateListAnimator="@animator/press"
     android:clickable="true"
     android:focusable="true"
     android:foreground="@drawable/fg_tile">

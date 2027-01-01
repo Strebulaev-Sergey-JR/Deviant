@@ -137,6 +137,8 @@ class GameActivity : Activity(), Desktop.Events {
         // Touches and controllers come in on this thread, and wait for nothing the game computes.
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
         Look.apply(this)
+        // Nothing of it would be seen behind the game, and drawing it would cost frames.
+        window.setBackgroundDrawable(null)
         // Android brings this screen back when the game's process ends. That must not start it again.
         val launch = intent.getLongExtra(EXTRA_LAUNCH, 0)
         val marker = File(cacheDir, "last-launch")
@@ -176,7 +178,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (installing) mark(ImportJob.STARTED)
         status = layoutInflater.inflate(R.layout.game_status, root, false)
         status.findViewById<TextView>(R.id.start_name).text = title()
-        status.findViewById<View>(R.id.start_cancel).setOnClickListener { cancelStart() }
+        status.findViewById<View>(R.id.start_cancel).setOnClickListener { askToCancel() }
         intent.getStringExtra(EXTRA_ART)?.let { art ->
             images = Images(File(cacheDir, "art")).also { it.header(status.findViewById(R.id.start_art), appId, art) }
         }
@@ -1351,14 +1353,22 @@ class GameActivity : Activity(), Desktop.Events {
         desktop = null
         val view = layoutInflater.inflate(R.layout.game_failed, root, false)
         view.findViewById<TextView>(R.id.failed_why).text = why
-        view.findViewById<View>(R.id.failed_send).setOnClickListener { sendReport("$why ($raw)") }
+        // Where the words send the player to the launch settings, that button leads and the report follows.
+        val adjust = appId != 0 && (why == getString(R.string.no_program) || why == getString(R.string.ended_early))
+        val send = view.findViewById<View>(if (adjust) R.id.failed_send_second else R.id.failed_send)
+        val settings = view.findViewById<View>(if (adjust) R.id.failed_settings_first else R.id.failed_settings)
+        if (adjust) {
+            for (id in listOf(R.id.failed_send, R.id.failed_settings)) view.findViewById<View>(id).visibility = View.GONE
+        }
+        send.visibility = View.VISIBLE
+        send.setOnClickListener { sendReport("$why ($raw)") }
         view.findViewById<View>(R.id.failed_close).setOnClickListener { leave() }
         // Steam's own window is no game of the library's, with a page and settings of its own.
         view.findViewById<View>(R.id.failed_again).run {
             visibility = if (appId != 0) View.VISIBLE else View.GONE
             setOnClickListener { backToApp(ShellActivity.PLAY) }
         }
-        view.findViewById<View>(R.id.failed_settings).run {
+        settings.run {
             visibility = if (appId != 0) View.VISIBLE else View.GONE
             setOnClickListener { backToApp(ShellActivity.OPTIONS) }
         }
@@ -1372,7 +1382,7 @@ class GameActivity : Activity(), Desktop.Events {
             }
         }
         root.addView(view)
-        view.findViewById<View>(R.id.failed_send).requestFocus()
+        (if (adjust) settings else send).requestFocus()
     }
 
     /**

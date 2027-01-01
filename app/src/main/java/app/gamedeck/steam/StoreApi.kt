@@ -74,8 +74,6 @@ class Review(val words: String, val up: Boolean, val minutes: Int)
 class Needs(
     val windows: Boolean,
     val virtualReality: Boolean,
-    /** The anti-cheat the store names. */
-    val guard: String?,
     /** The least memory asked for, in gigabytes; null where the store's words have none. */
     val memory: Double?,
     /** The version of Direct3D asked for. */
@@ -475,7 +473,6 @@ class StoreApi(private val context: Context, private val session: Session) {
         fun needs(shown: JSONObject, data: JSONObject): Needs {
             val categories = shown.optJSONArray("categories")
             val marks = if (categories == null) emptyList() else (0 until categories.length()).mapNotNull { categories.optJSONObject(it)?.optInt("id") }
-            val notices = shown.optString("drm_notice") + " " + shown.optString("ext_user_account_notice")
             val least = data.optJSONObject("pc_requirements")?.optString("minimum").orEmpty().replace(Regex("<[^>]+>"), " ")
             val memory = Regex("Memory:\\s*(\\d+(?:\\.\\d+)?)\\s*(GB|MB)").find(least)?.destructured?.let { (number, unit) ->
                 if (unit == "GB") number.toDouble() else number.toDouble() / 1024
@@ -483,7 +480,6 @@ class StoreApi(private val context: Context, private val session: Session) {
             return Needs(
                 windows = shown.optJSONObject("platforms")?.optBoolean("windows", true) ?: true,
                 virtualReality = VR_ONLY in marks,
-                guard = GUARDS.firstOrNull { notices.contains(it, ignoreCase = true) } ?: "Valve Anti-Cheat".takeIf { VAC in marks },
                 memory = memory,
                 directX = Regex("DirectX:\\s*Version\\s*(\\d+)").find(least)?.groupValues?.get(1)?.toInt(),
             )
@@ -496,7 +492,6 @@ class StoreApi(private val context: Context, private val session: Session) {
         private const val STORE = "https://store.steampowered.com"
         private const val ART = "https://shared.steamstatic.com/store_item_assets/"
         private const val REVIEWS = 4
-        private const val VAC = 8
         private const val VR_ONLY = 54
 
         /** What Steam files extra content under. */
@@ -512,8 +507,6 @@ class StoreApi(private val context: Context, private val session: Session) {
 
         /** Action, adventure, role playing, strategy, simulation, sports, racing, shooters, platformers, puzzles, horror, indie, casual. */
         private val GENRES = listOf(19, 21, 122, 9, 599, 701, 699, 1774, 1625, 1664, 1667, 492, 597)
-
-        private val GUARDS = listOf("Easy Anti-Cheat", "EasyAntiCheat", "BattlEye", "EA AntiCheat", "nProtect GameGuard", "XIGNCODE", "RICOCHET")
 
         /** The marks Steam's reviews are written with. */
         private val MARKUP = Regex("\\[/?(h\\d|b|i|u|strike|spoiler|noparse|url|list|olist|quote|code|hr|table|tr|th|td|\\*)(=[^\\]]*)?\\]")

@@ -58,6 +58,8 @@
         android:layout_height="wrap_content"
         android:layout_marginBottom="10dp"
         android:background="@drawable/bg_tile"
+        android:elevation="8dp"
+        android:stateListAnimator="@animator/press"
         android:clickable="true"
         android:focusable="true"
         android:foreground="@drawable/fg_tile"
@@ -102,15 +104,18 @@
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
                     android:textColor="?attr/text"
-                    android:textSize="20sp" />
+                    android:textSize="23sp" />
 
                 <TextView android:id="@+id/resume_info" style="@style/Note" android:ellipsize="end" android:maxLines="2" />
             </LinearLayout>
 
             <ImageButton
                 android:id="@+id/resume_play"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:elevation="8dp"
+                android:outlineSpotShadowColor="?attr/accent"
+                android:stateListAnimator="@animator/press"
                 android:layout_marginStart="12dp"
                 android:background="@drawable/bg_play"
                 android:contentDescription="@string/play"
@@ -162,11 +167,17 @@
             <ImageButton
                 android:id="@+id/downloading_pause"
                 style="@style/Round"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:padding="11dp"
                 android:layout_marginStart="12dp" />
 
             <ImageButton
                 android:id="@+id/downloading_cancel"
                 style="@style/Round"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:padding="11dp"
                 android:layout_marginStart="8dp"
                 android:contentDescription="@string/cancel_download"
                 android:src="@drawable/ic_close" />
@@ -189,10 +200,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:minHeight="40dp"
+            android:minHeight="32dp"
             android:text="@string/download_during_games"
             android:textColor="?attr/text"
-            android:textSize="14sp" />
+            android:textSize="13sp" />
     </LinearLayout>
     </LinearLayout>
 
