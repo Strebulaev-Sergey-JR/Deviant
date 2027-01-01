@@ -956,7 +956,13 @@ const Internal modules[] = {
         memcpy(all->data, blob.data, blob.size);
         return all;
     }),
-    INTERNAL("System.Reflection.RuntimeModule::GetPEKind", (Image* image, i32* kind, i32* machine) -> void { *kind = 1; *machine = image->machine(); }),
+    INTERNAL("System.Reflection.RuntimeModule::GetPEKind", (Image* image, i32* kind, i32* machine) -> void { *kind = 1; *machine = image->machine();
+#if defined(__aarch64__) || defined(__arm64ec__)
+        // Mod loaders ask the class library's own for the processor whose jumps they write over
+        // methods, and ours are compiled for ARM whatever the game was built for.
+        if (known.corlib && image == known.corlib->image) *machine = 0x1C4;
+#endif
+    }),
 
     INTERNAL("System.MonoCustomAttrs::GetCustomAttributesInternal", (Object* provider, Object* type, bool) -> Object* { return attributesOf(attributedBy(provider), type ? typeFrom(type)->cls : nullptr); }),
     INTERNAL("System.MonoCustomAttrs::GetCustomAttributesDataInternal", (Object* provider) -> Object* { return attributeData(attributedBy(provider)); }),
