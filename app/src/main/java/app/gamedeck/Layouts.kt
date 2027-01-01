@@ -14,6 +14,9 @@ import kotlin.math.min
  * too low for that.
  */
 class HeroLayout(context: Context, attrs: AttributeSet?) : FrameLayout(context, attrs) {
+    /** The library's banner on a short screen with a download under it: as low as its words allow. */
+    var compact = false
+
     init {
         clipToOutline = true
     }
@@ -25,7 +28,7 @@ class HeroLayout(context: Context, attrs: AttributeSet?) : FrameLayout(context, 
         var height = min(available * 215 / 460, resources.displayMetrics.heightPixels * percent / 100)
         // Sideways it is low, so that covers are in view under it.
         if (id == R.id.resume) {
-            val most = if (resources.configuration.isPortrait) 132 else 96
+            val most = if (compact || !resources.configuration.isPortrait) 96 else 132
             height = min(height, (most * resources.displayMetrics.density).toInt())
         }
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))

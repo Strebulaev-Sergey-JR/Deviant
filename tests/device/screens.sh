@@ -253,6 +253,7 @@ options() {
     demo; sleep 4; tap resume && press "$(word launch_settings)" && sleep 2 && shot o-top
     window "$(word option_preset)" o-preset
     for name in option_screen option_frame_limit controls; do window "$(word $name)" "o-$name"; done
+    flip "$(word option_full_steam)" o-full-steam
     press "$(word advanced)" && shot o-advanced
     flip "$(word picture_stretched)" o-stretched
     flip "$(word option_fps)" o-fps
@@ -347,8 +348,8 @@ playing() {
     window "$(word camera_speed)" p-camera
     reach "$(word vibration)" && absent "$(word controller_buttons)" "no controller, no row for its buttons in the game's menu"
     back; shot p-menu-again
-    tap "$(word tab_settings)" && shot p-options && aligned p-options && back
-    tap "$(word steam_more)" && shot p-more && aligned p-more && back
+    # What is changed less often is one page further, behind the settings.
+    tap "$(word tab_settings)" && shot p-options && aligned p-options && press "$(word more_settings)" && shot p-more && aligned p-more && back && back
     look
     # Only the first page has this on its button; "Edit buttons" is on the second.
     if shown "$(word resume_game)" && ! shown "$(word edit_controls)"; then say "PASS the second page leads back to the first"; else say "FAIL the second page leads back to the first"; failed=1; fi
@@ -356,7 +357,7 @@ playing() {
     # The same A button, chosen and pulled up.
     on input swipe $across $down $across $((height - 120 * density / 160)) 600
     sleep 1; shot p-editor-moved
-    tap "$(word pad_more)" && shot p-editor-open
+    tap "$(word pad_more_short)" && shot p-editor-open
     window "$(word pad_button)" p-assign
     window "$(word pad_add)" p-add
     window "$(word pad_layouts_title)" p-layouts
@@ -364,11 +365,11 @@ playing() {
     if on run-as $package cat files/pads/70-pad.json | grep -q '"does":"A"'; then say "PASS the moved buttons are kept"; else say "FAIL the moved buttons are kept"; failed=1; fi
     local layout
     for layout in 1 2; do
-        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_more)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-pad-$layout"
+        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_more_short)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-pad-$layout"
     done
     menu && tap "$(word group_controls)" && tap "$(word controls)" && tap "$(words controls 1)" && back && back && sleep 1 && shot p-keys-0
     for layout in 1 2; do
-        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_more)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-keys-$layout"
+        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_more_short)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-keys-$layout"
     done
 }
 playing_wide() { screen 2340x1080 420; playing; }

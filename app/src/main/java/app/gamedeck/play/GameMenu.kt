@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import app.gamedeck.R
 import app.gamedeck.Rows
@@ -142,6 +143,8 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         up.visibility = if (second) View.VISIBLE else View.GONE
         val header = up.parent as View
         header.setPaddingRelative(header.px(if (second) 18 else 34), header.paddingTop, header.paddingEnd, header.paddingBottom)
+        // A new page is read from its top, not from where the last one was left.
+        (left.parent.parent as ScrollView).scrollTo(0, 0)
         left.removeAllViews()
         right.removeAllViews()
         right.visibility = View.VISIBLE

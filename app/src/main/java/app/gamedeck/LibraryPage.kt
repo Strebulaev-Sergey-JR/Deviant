@@ -424,11 +424,16 @@ class LibraryPage(
         ) View.VISIBLE else View.GONE
         val busy = download != null || waiting.isNotEmpty()
         inTop<View>(R.id.downloading).visibility = if (busy) View.VISIBLE else View.GONE
-        // A short screen held upright has no room for the banner, the download and a game at once.
+        // A short screen held upright gives the banner less room while a download takes some.
         val config = activity.resources.configuration
         val short = config.isPortrait && config.screenHeightDp < SHORT_SCREEN
-        inTop<View>(R.id.resume).visibility =
-            if (last()?.takeIf { showing == Show.ALL } != null && !(busy && short)) View.VISIBLE else View.GONE
+        inTop<HeroLayout>(R.id.resume).run {
+            if (compact != (busy && short)) {
+                compact = busy && short
+                requestLayout()
+            }
+        }
+        inTop<TextView>(R.id.resume_info).maxLines = if (busy && short) 1 else 2
         showLine(waiting)
         inTop<TextView>(R.id.downloading_state).apply {
             visibility = if (download == null) View.GONE else View.VISIBLE
