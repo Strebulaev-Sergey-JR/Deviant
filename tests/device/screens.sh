@@ -472,7 +472,7 @@ upright() {
     if engine; then say "FAIL the library does without the phone's web engine"; failed=1; else say "PASS the library does without the phone's web engine"; fi
     tap filter && shot b-filter && tap "Downloaded  2"
     tap sort && shot b-sort
-    demo; sleep 4; tap tab_settings && tap Theme && shot d-themes && tap "$(word back_plum)" && sleep 3 && shot d-plum
+    demo; sleep 4; tap tab_settings && press Theme && shot d-themes && tap "$(word back_plum)" && sleep 3 && shot d-plum
     # Closing the app puts the icon of the theme on the home screen; one that is only left keeps its screens.
     for _ in 1 2 3 4; do
         on dumpsys activity activities | grep -q "ResumedActivity.*$package/" && back
