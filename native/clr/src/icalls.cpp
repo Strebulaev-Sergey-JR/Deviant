@@ -570,8 +570,10 @@ std::string domainName(const Object* of) {
 }
 // Which of them is meant is not told: the class library asks for the number of the one that runs.
 void unloadDomain() {
-    const std::lock_guard guard(domainsLock);
-    if (madeDomains().empty()) raise(makeException("System", "CannotUnloadAppDomainException", "The default application domain cannot be unloaded."));
+    bool none;
+    { const std::lock_guard guard(domainsLock); none = madeDomains().empty(); }
+    // Raised without the lock: an exception does not give back what C++ holds.
+    if (none) raise(makeException("System", "CannotUnloadAppDomainException", "The default application domain cannot be unloaded."));
 }
 
 // There is one context for everybody, unless a thread is told of another.
