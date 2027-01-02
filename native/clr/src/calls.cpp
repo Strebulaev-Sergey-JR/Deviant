@@ -375,6 +375,21 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
     call(method, arguments, virtually);
 }
 
+// A method that ends by calling itself starts over in the same frame, so that a recursion which relies
+// on that, as F# and some compilers write it, does not run out of stack. False leaves it a plain call.
+bool Importer::tailToItself(u32 token, u32 at) {
+    Level& own = *level;
+    if (own.outer || own.monitor || !c.regions.empty() || own.method->signature()->varargs) return false;
+    if (methodFor(own, token) != own.method || stack.size() != own.arguments.size()) return false;
+    for (const Argument& argument : own.arguments) if (!argument.slot) return false;
+    // Each of them is a value of its own already, so one may take the place of another.
+    for (size_t n = 0; n < stack.size(); n++) storeValue(own.arguments[n].type, slotAddress(own.arguments[n].slot), 0, stack[n], nullptr, 0);
+    stack.clear();
+    for (size_t n = 0; n < own.locals.size(); n++) zero(slotAddress(own.locals[n]), own.localTypes[n]);
+    enter(0, at);
+    return true;
+}
+
 void Importer::importPointerCall(u32 token) {
     Sig* sig;
     if (level->written) {
