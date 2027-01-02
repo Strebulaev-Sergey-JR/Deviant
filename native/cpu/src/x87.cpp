@@ -1,5 +1,9 @@
 // The x87 unit, with doubles in place of its numbers of 80 bits. Which place is the top of its
 // stack is known while translating, so its numbers live in registers like all others.
+//
+// Where a program can tell the difference, all 80 bits are kept next to the double: of numbers that
+// are loaded with them, or as whole ones of 64 bits, and stored again. And where it asks the unit for
+// that precision, what is worked out from such numbers nearby is worked out in software, with all of it.
 #include "registers.h"
 #include "translator.h"
 
@@ -19,6 +23,73 @@ void Translator::arithmetic87(int op, int to, int a, int b) {
         case 6: return v3(single(true, 1), to, a, b);
         default: return v3(single(true, 1), to, b, a);
     }
+}
+
+void Translator::math87(int row, int to, int from) {
+    const auto usual = [&] {
+        const int other = from == 8 ? V0 : number(from);
+        if (row == 2) compare87(number(0), other);
+        else if (row == 8) v2(alone(true, 3), number(0), number(0));
+        else arithmetic87(row, number(to), number(0), other);
+    };
+    if (!isWide87(0) && (from == 8 || !isWide87(from))) {
+        usual();
+        if (row != 2) changed(to);
+        return;
+    }
+    settleAll();
+    carryAsAfter(Carry::Subtracted);
+    const uint32_t what = EXACT_MATH | uint32_t(row) | uint32_t(to) << 4 | uint32_t(from) << 8;
+    Label* const back = wayBack();
+    Label& exactly = atEnd([this, what, back] {
+        if ((what >> 8 & 15) == 8) strV(3, V0, STATE, FIELD(argument) + 8);
+        storeTop();
+        help(helpFloat, what);
+        b(*back);
+    });
+    // The second bit of the precision is set only where all 64 bits are asked for.
+    ldr(2, T0, STATE, FIELD(control));
+    ifBit(true, T0, 8, exactly);
+    usual();
+    bind(*back);
+    if (row == 2) return;
+    changed(to);
+    setWide87(to, true);
+}
+
+void Translator::copy87(int n) {
+    const bool is = isWide87(0);
+    vmov(number(n), number(0));
+    changed(n);
+    setWide87(n, is);
+}
+
+void Translator::exchange87(int n) {
+    if (!n) return;
+    vmov(V0, number(0));
+    vmov(number(0), number(n));
+    vmov(number(n), V0);
+    const int a = place87(0), other = place87(n);
+    const bool first = wholes >> a & 1, second = wholes >> other & 1;
+    if (first || second) {
+        vmov(V0, WHOLE + a);
+        vmov(WHOLE + a, WHOLE + other);
+        vmov(WHOLE + other, V0);
+    }
+    changed(0);
+    changed(n);
+    if (first) wholes |= uint8_t(1 << other);
+    if (second) wholes |= uint8_t(1 << a);
+    const bool top = isWide87(0), below = isWide87(n);
+    setWide87(0, below);
+    setWide87(n, top);
+}
+
+void Translator::ifExact(Label& to) {
+    ldr(3, T1, STATE, FIELD(exactOf) + 8 * place87(0));
+    eor(true, T1, T1, T0);
+    lsl(true, T1, T1, 1);
+    cbz(true, T1, to);
 }
 
 // The answer goes to the unit's own status, and leaves the flags of the processor alone.
@@ -66,10 +137,32 @@ void Translator::storeWhole87(const Instruction& i, int size, bool cut) {
         const Place at = place(i, 8);
         return strV(3, WHOLE + place87(0), at.base, at.offset);
     }
+    // One of 64 bits may have more of them than the register shows.
+    const uint32_t what = cut ? CUT_WHOLE_EXACT : SAVE_WHOLE_EXACT;
+    Label* back = nullptr;
+    if (size == 8) {
+        const Reg where = wholePlace(i);
+        if (isWide87(0)) {
+            str(3, where, STATE, FIELD(argument));
+            return help87(what);
+        }
+        settleAll();
+        carryAsAfter(Carry::Subtracted);
+        back = wayBack();
+        Label& kept = atEnd([this, where, back, what] {
+            str(3, where, STATE, FIELD(argument));
+            storeTop();
+            help(helpFloat, what);
+            b(*back);
+        });
+        fromVector64(T0, number(0));
+        ifExact(kept);
+    }
     if (!cut) round87();
     toWhole(T0, cut ? number(0) : V0, true, size);
     const Place at = place(i, size);
     str(logOf(size), T0, at.base, at.offset);
+    if (back) bind(*back);
 }
 
 void Translator::help87(uint32_t what) {
@@ -112,11 +205,10 @@ void Translator::floating(const Instruction& i) {
                 loadWhole(group == 2 ? 4 : 2, V0);
             }
             if (row == 2 || row == 3) {
-                compare87(number(0), V0);
+                math87(2, 0, 8);
                 return row == 3 ? pop87() : void();
             }
-            arithmetic87(row, number(0), number(0), V0);
-            return changed(0);
+            return math87(row, 0, 8);
         }
         switch (group << 4 | row) {
             case 0x10:
@@ -173,6 +265,9 @@ void Translator::floating(const Instruction& i) {
                 lsr(false, T3, T2, 10);
                 cbnz(false, T3, odd);
                 ifBit(false, T0, 63, odd);
+                // Bits that a double has no room for are for the helper to note down.
+                ubfx(true, T3, T0, 0, 11);
+                cbnz(true, T3, odd);
                 push87();
                 wholeToFloatUnsigned(V0, T0);
                 constantAdd(false, false, false, T2, T2, 1023 - 512 - 63, BRIEF);
@@ -181,9 +276,14 @@ void Translator::floating(const Instruction& i) {
                 lsl(true, T2, T2, 52);
                 toVector(V1, T2);
                 v3(single(true, 0), number(0), V0, V1);
-                return bind(*back);
+                bind(*back);
+                return setWide87(0, true);
             }
             case 0x37: {
+                if (isWide87(0)) {
+                    withAddress(SAVE_EXTENDED);
+                    return pop87();
+                }
                 const Reg where = wholePlace(i);
                 settleAll();
                 carryAsAfter(Carry::Subtracted);
@@ -205,6 +305,7 @@ void Translator::floating(const Instruction& i) {
                 });
                 // Zero goes a way of its own. What is no number or too small for all digits is for the helper.
                 fromVector64(T0, number(0));
+                ifExact(odd);
                 ubfx(true, T1, T0, 52, 11);
                 addSubImm(false, false, false, T2, T1, 1);
                 ubfx(false, T2, T2, 1, 10);
@@ -243,9 +344,25 @@ void Translator::floating(const Instruction& i) {
                 push87();
                 const int kept = options.wide ? V0 : WHOLE + place87(0);
                 load(8, kept);
+                // One that a double cannot hold is noted down as it is.
+                settleAll();
+                carryAsAfter(Carry::Subtracted);
+                Label* const back = wayBack();
+                Label& large = atEnd([this, back] {
+                    str(3, T0, STATE, FIELD(argument));
+                    storeTop();
+                    help(helpFloat, LOAD_WHOLE_EXACT);
+                    b(*back);
+                });
+                fromVector64(T0, kept);
+                movImm(T1, 1ull << 53);
+                add(true, T1, T0, T1);
+                lsr(true, T1, T1, 54);
+                cbnz(true, T1, large);
                 put(0x5E61D800u | uint32_t(kept) << 5 | uint32_t(number(0)));
+                bind(*back);
                 if (!options.wide) wholes |= uint8_t(1 << place87(0));
-                return;
+                return setWide87(0, true);
             }
             case 0x76: withAddress(SAVE_DECIMAL); return pop87();
             case 0x77: storeWhole87(i, 8, false); return pop87();
@@ -261,48 +378,30 @@ void Translator::floating(const Instruction& i) {
     switch (group) {
         case 0: case 4: case 6: {
             if (row == 2 || row == 3) {
-                compare87(number(0), number(n));
+                math87(2, 0, n);
                 if (row == 3) pop87();
                 if (group == 6) pop87();
                 return;
             }
-            const int to = group ? n : 0;
-            arithmetic87(row, number(to), number(0), number(n));
-            changed(to);
+            math87(row, group ? n : 0, n);
             return group == 6 ? pop87() : void();
         }
         case 1:
             switch (row) {
                 case 0: {
                     const int s = number(n), at = place87(n);
+                    const bool is = isWide87(n);
                     push87();
                     vmov(number(0), s);
                     if (wholes >> at & 1) {
                         vmov(WHOLE + place87(0), WHOLE + at);
                         wholes |= uint8_t(1 << place87(0));
                     }
-                    return;
+                    return setWide87(0, is);
                 }
-                case 1: {
-                    if (!n) return;
-                    vmov(V0, number(0));
-                    vmov(number(0), number(n));
-                    vmov(number(n), V0);
-                    const int a = place87(0), other = place87(n);
-                    const bool first = wholes >> a & 1, second = wholes >> other & 1;
-                    if (first || second) {
-                        vmov(V0, WHOLE + a);
-                        vmov(WHOLE + a, WHOLE + other);
-                        vmov(WHOLE + other, V0);
-                    }
-                    changed(0);
-                    changed(n);
-                    if (first) wholes |= uint8_t(1 << other);
-                    if (second) wholes |= uint8_t(1 << a);
-                    return;
-                }
+                case 1: return exchange87(n);
                 case 2: return;
-                case 3: vmov(number(n), number(0)); changed(n); return pop87();
+                case 3: copy87(n); return pop87();
             }
             switch (low) {
                 case 0xE0: changed(0); return v2(alone(true, 2), number(0), number(0));
@@ -317,7 +416,7 @@ void Translator::floating(const Instruction& i) {
                 case 0xEE: return constant(0);
                 case 0xF6: top = (top - 1) & 7; return;
                 case 0xF7: top = (top + 1) & 7; return;
-                case 0xFA: changed(0); return v2(alone(true, 3), number(0), number(0));
+                case 0xFA: return math87(8, 0, 0);
                 case 0xFC: round87(); changed(0); return vmov(number(0), V0);
                 case 0xE5: case 0xF0: case 0xF5: case 0xF8: case 0xFD: case 0xFE: case 0xFF: return help87(uint32_t(low));
                 case 0xF1: case 0xF3: case 0xF9: help87(uint32_t(low)); return pop87();
@@ -326,7 +425,7 @@ void Translator::floating(const Instruction& i) {
             return leave(Stop::Unknown, i.pc);
         case 2: case 3: {
             if (low == 0xE9 && group == 2) {
-                compare87(number(0), number(1));
+                math87(2, 0, 1);
                 pop87();
                 return pop87();
             }
@@ -337,12 +436,15 @@ void Translator::floating(const Instruction& i) {
                 str(2, ZR, STATE, FIELD(status));
                 top = 0;
                 wholes = 0;
+                wides = 0;
                 return;
             }
             if (low == 0xE2 || (group == 3 && row == 4)) return;
             if (row > 3) return leave(Stop::Unknown, i.pc);
             const int to = number(0), s = number(n);
             changed(0);
+            // Which of the two it will be is not known here.
+            if (isWide87(n)) setWide87(0, true);
             if (row == 3) {
                 Label skip;
                 oddParity(T0);
@@ -357,12 +459,12 @@ void Translator::floating(const Instruction& i) {
         case 5:
             switch (row) {
                 case 0: return;
+                case 1: return exchange87(n);  // another name for it, as some below have
                 case 2: case 3:
-                    vmov(number(n), number(0));
-                    changed(n);
+                    copy87(n);
                     return row == 3 ? pop87() : void();
                 case 4: case 5:
-                    compare87(number(0), number(n));
+                    math87(2, 0, n);
                     return row == 5 ? pop87() : void();
             }
             return leave(Stop::Unknown, i.pc);
@@ -378,6 +480,14 @@ void Translator::floating(const Instruction& i) {
                 return pop87();
             }
             if (row == 0) return pop87();
+            if (row == 1) {
+                exchange87(n);
+                return pop87();
+            }
+            if (row == 2 || row == 3) {
+                copy87(n);
+                return pop87();
+            }
             return leave(Stop::Unknown, i.pc);
     }
 }

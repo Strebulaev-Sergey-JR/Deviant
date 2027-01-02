@@ -359,6 +359,7 @@ private:
     // again for every other top it is entered with.
     int top = 0, startTop = 0;
     uint8_t wholes = 0;  // of these numbers the exact whole one is kept as well
+    uint8_t wides = 0;   // these came with all their 80 bits, or were worked out from such
     // What was stored last, and the instruction after that. Compilers round a number by storing it and
     // loading it again at once, and nobody has to wait for memory to get back what is still at hand.
     struct {
@@ -369,11 +370,20 @@ private:
     int place87(int n) const { return (top + n) & 7; }
     int number(int n) const { return 16 + place87(n); }
     void changed(int n) { wholes &= uint8_t(~(1 << place87(n))); }
-    void push87() { top = (top - 1) & 7; changed(0); }
+    void push87() { top = (top - 1) & 7; changed(0); wides &= uint8_t(~(1 << place87(0))); }
+    bool isWide87(int n) const { return wides >> place87(n) & 1; }
+    void setWide87(int n, bool is) { wides = uint8_t((wides & ~(1 << place87(n))) | int(is) << place87(n)); }
     void pop87() { changed(0); top = (top + 1) & 7; }
     void storeTop();
     void floating(const Instruction& i);
     void arithmetic87(int op, int to, int a, int b);
+    // What an instruction does with the top and st(from), or with the number in V0 where `from` is 8. `row`
+    // is as the instructions number them, with 2 for a comparison, and 8 for the root of the top.
+    void math87(int row, int to, int from);
+    void copy87(int n);      // the top to st(n)
+    void exchange87(int n);  // the top with st(n)
+    // Leads there if all 80 bits of the top are noted down. T0 has to hold the top as it is.
+    void ifExact(Label& to);
     void compare87(int a, int b);
     void storeWhole87(const Instruction& i, int size, bool cut);
     void round87();
@@ -442,6 +452,9 @@ void helpCheckSum(State*, uint32_t size);
 void helpDecimal(State*, uint32_t codeAndBase);
 
 // What helpFloat is asked for besides the instructions named by their second byte after D9.
-enum : uint32_t { SAVE_ENVIRONMENT = 0x100, LOAD_ENVIRONMENT, SAVE_FLOAT, LOAD_FLOAT, SAVE_EXTENDED, LOAD_EXTENDED, SAVE_ALL, LOAD_ALL, SAVE_DECIMAL, LOAD_DECIMAL, SAVE_PARTS, LOAD_PARTS };
+enum : uint32_t { SAVE_ENVIRONMENT = 0x100, LOAD_ENVIRONMENT, SAVE_FLOAT, LOAD_FLOAT, SAVE_EXTENDED, LOAD_EXTENDED, SAVE_ALL, LOAD_ALL, SAVE_DECIMAL, LOAD_DECIMAL, SAVE_PARTS, LOAD_PARTS, SAVE_WHOLE_EXACT, CUT_WHOLE_EXACT, LOAD_WHOLE_EXACT };
+// And for arithmetic with all 80 bits, with the row, the place of the result from bit 4, and from bit 8
+// the other operand, as `math87` takes them. The number that V0 holds is then in the second argument.
+constexpr uint32_t EXACT_MATH = 0x1000;
 
 }  // namespace cpu
