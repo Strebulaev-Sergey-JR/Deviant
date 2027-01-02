@@ -161,6 +161,8 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener, TiltTarget 
         val rightTrigger: Int,
         val leftDead: Float,
         val rightDead: Float,
+        /** A steering wheel says where it stands on an axis of its own. */
+        val wheel: Boolean,
     ) {
         /** What the player holds, and what the game is told. */
         val real = PadState()
@@ -268,6 +270,7 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener, TiltTarget 
             first(MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS),
             dead(MotionEvent.AXIS_X, MotionEvent.AXIS_Y),
             dead(rightX, rightY),
+            has(MotionEvent.AXIS_WHEEL),
         )
         changed()
     }
@@ -292,7 +295,8 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener, TiltTarget 
             out.rx = (out.rx + PadState.stick(tiltX)).coerceIn(-PadState.FULL, PadState.FULL)
             out.ry = (out.ry - PadState.stick(tiltY)).coerceIn(-PadState.FULL, PadState.FULL)
         }
-        out.tune(tune, curve = true)
+        // A wheel is steered to where it is wanted: a curve would only bend that.
+        out.tune(tune, curve = !device.wheel)
         out.send(id)
     }
 
@@ -400,6 +404,12 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener, TiltTarget 
         val left = pushed(leftX, leftY, chosen(tune.padDeadLeft, device.leftDead), stickSpeed)
         state.lx = PadState.stick(leftX * left)
         state.ly = PadState.stick(-leftY * left)
+        // Games know a wheel as the left stick, and have no use for a dead middle or a quicker stick there.
+        // Its pedals are the triggers above, where Android names them brake and gas.
+        if (device.wheel) {
+            state.lx = PadState.stick(event.getAxisValue(MotionEvent.AXIS_WHEEL))
+            state.ly = 0
+        }
         val rightX = event.getAxisValue(device.rightX)
         val rightY = event.getAxisValue(device.rightY)
         val right = pushed(rightX, rightY, chosen(tune.padDeadRight, device.rightDead), stickSpeed * cameraSpeed)
@@ -473,7 +483,8 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener, TiltTarget 
             val pad = device.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD
             val stick = device.sources and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
             if (!pad && !stick) return false
-            return device.hasKeys(KeyEvent.KEYCODE_BUTTON_A).any { it } || device.getMotionRange(MotionEvent.AXIS_X) != null
+            return device.hasKeys(KeyEvent.KEYCODE_BUTTON_A).any { it } || device.getMotionRange(MotionEvent.AXIS_X) != null ||
+                device.getMotionRange(MotionEvent.AXIS_WHEEL) != null
         }
 
         /** Whether a controller is plugged in or paired, for screens where no game runs. */

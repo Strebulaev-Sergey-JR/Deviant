@@ -1,0 +1,107 @@
+Vorbis and Theora are decoded by FFmpeg.
+
+This plugin leaves both to libraries that the runtime does not have, so that games with videos or
+music in Ogg showed and played nothing.
+
+--- a/ext/libav/gstavauddec.c
++++ b/ext/libav/gstavauddec.c
+@@ -893,8 +893,7 @@
+     /* MP1 : Use MP3 for decoding */
+     /* MP2 : Use MP3 for decoding */
+     /* Theora: Use libtheora based theoradec */
+-    if (!strcmp (in_plugin->name, "vorbis") ||
+-        !strcmp (in_plugin->name, "wavpack") ||
++    if (!strcmp (in_plugin->name, "wavpack") ||
+         !strcmp (in_plugin->name, "mp1") ||
+         !strcmp (in_plugin->name, "mp2") ||
+         !strcmp (in_plugin->name, "libfaad") ||
+--- a/ext/libav/gstavcodecmap.c
++++ b/ext/libav/gstavcodecmap.c
+@@ -1930,6 +1930,12 @@
+           NULL);
+       break;
+ 
++    case AV_CODEC_ID_VORBIS:
++      caps =
++          gst_ff_aud_caps_new (context, NULL, codec_id, encode,
++          "audio/x-vorbis", NULL);
++      break;
++
+     case AV_CODEC_ID_THEORA:
+       caps =
+           gst_ff_vid_caps_new (context, NULL, codec_id, encode,
+@@ -3850,6 +3856,50 @@
+ }
+ #endif
+ 
++
++/* The three headers of Vorbis or Theora as FFmpeg takes them: their number less one, the lengths
++ * of the first two in bytes of which all but the last are 255, and the three after each other. */
++static void
++gst_ff_xiph_extradata (const GstStructure * str, AVCodecContext * context)
++{
++  const GValue *array = gst_structure_get_value (str, "streamheader");
++  GstBuffer *headers[3];
++  gsize sizes[3], total = 1, at = 0;
++  guint i;
++
++  if (!array || !GST_VALUE_HOLDS_ARRAY (array)
++      || gst_value_array_get_size (array) < 3)
++    return;
++  for (i = 0; i < 3; i++) {
++    const GValue *value = gst_value_array_get_value (array, i);
++
++    if (!GST_VALUE_HOLDS_BUFFER (value))
++      return;
++    headers[i] = gst_value_get_buffer (value);
++    sizes[i] = gst_buffer_get_size (headers[i]);
++    total += sizes[i] + (i < 2 ? sizes[i] / 255 + 1 : 0);
++  }
++  /* Headers of a sound or a picture are some kilobytes. */
++  if (total > (1 << 24))
++    return;
++
++  context->extradata = av_mallocz (total + AV_INPUT_BUFFER_PADDING_SIZE);
++  if (!context->extradata)
++    return;
++  context->extradata_size = total;
++
++  context->extradata[at++] = 2;
++  for (i = 0; i < 2; i++) {
++    gsize left;
++
++    for (left = sizes[i]; left >= 255; left -= 255)
++      context->extradata[at++] = 255;
++    context->extradata[at++] = left;
++  }
++  for (i = 0; i < 3; i++)
++    at += gst_buffer_extract (headers[i], 0, context->extradata + at, sizes[i]);
++}
++
+ /*
+  * caps_with_codecid () transforms a GstCaps for a known codec
+  * ID into a filled-in context.
+@@ -3927,6 +3977,11 @@
+     GST_DEBUG ("no codec data");
+   }
+ 
++  /* Vorbis and Theora come with their three headers in the caps instead. */
++  if (!context->extradata && (codec_id == AV_CODEC_ID_VORBIS
++          || codec_id == AV_CODEC_ID_THEORA))
++    gst_ff_xiph_extradata (str, context);
++
+   switch (codec_id) {
+     case AV_CODEC_ID_MPEG4:
+     {
+--- a/ext/libav/gstavviddec.c
++++ b/ext/libav/gstavviddec.c
+@@ -2847,8 +2847,7 @@
+     /* AV1: Use av1dec, dav1ddec or any of the hardware decoders.
+      *      Also ffmpeg's decoder only works with hardware support!
+      */
+-    if (!strcmp (in_plugin->name, "theora") ||
+-        !strcmp (in_plugin->name, "mpeg1video") ||
++    if (!strcmp (in_plugin->name, "mpeg1video") ||
+         strstr (in_plugin->name, "crystalhd") != NULL ||
+         !strcmp (in_plugin->name, "ass") ||
+         !strcmp (in_plugin->name, "srt") ||

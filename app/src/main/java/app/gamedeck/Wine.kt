@@ -127,6 +127,7 @@ class Wine(
         stop()
         Registry(File(prefix, "user.reg")).apply {
             chooseGraphics()
+            chooseFonts()
             // Without a taskbar Windows puts the icons of programs in the tray, such as Steam's, into a
             // small window of their own, which lies over the game.
             set("Software\\Wine\\Explorer", "ShowSystray", 0)
@@ -189,6 +190,16 @@ class Wine(
         }
     }
 
+    /**
+     * Fonts of Windows that may not be given away, each drawn with the nearest one that there is.
+     * Where a game or a redistributable brings the real one, Wine takes that.
+     */
+    private fun Registry.chooseFonts() {
+        for ((own, names) in STAND_INS) {
+            for (name in names) set("Software\\Wine\\Fonts\\Replacements", name, own)
+        }
+    }
+
     private fun addFonts() {
         val fonts = File(prefix, "drive_c/windows/Fonts")
         fonts.mkdirs()
@@ -197,6 +208,12 @@ class Wine(
             for (source in files) addFont(source, fonts)
         }
         WindowsRuntime.asianFont?.let { addFont(it, fonts) }
+        // The phone's fonts for scripts that none of the runtime's has all letters of.
+        for (source in File("/system/fonts").listFiles().orEmpty()) {
+            if (PHONE_FONTS.any { source.name.startsWith("$it-Regular.") || source.name.startsWith("$it-VF.") }) {
+                addFont(source, fonts)
+            }
+        }
     }
 
     private fun addFont(source: File, fonts: File) {
@@ -341,6 +358,10 @@ class Wine(
             "WINEDEBUG" to "fixme-all,+loaddll,+msgbox",
             // Turnip says in Android's log how far it got in starting up.
             "TU_DEBUG" to "startup",
+            // A program built with Qt that shows web pages, as a launcher of a publisher does: as for the
+            // ones built on Chromium directly, which Wine itself sees to, no sandbox and one process to draw.
+            "QTWEBENGINE_DISABLE_SANDBOX" to "1",
+            "QTWEBENGINE_CHROMIUM_FLAGS" to "--no-sandbox --in-process-gpu",
             // Proton would hand Steam's own libraries over to a Linux Steam, which a phone has not got.
             "PROTON_DISABLE_LSTEAMCLIENT" to "1",
             // Start menu entries mean nothing here.
@@ -402,10 +423,10 @@ class Wine(
         }
 
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
-        private const val PREFIX_VERSION = 9
+        private const val PREFIX_VERSION = 10
 
         /** The same for what [writeRegistry] writes. */
-        private const val REGISTRY_VERSION = 3
+        private const val REGISTRY_VERSION = 4
 
         /**
          * Services of Windows that no game needs, each a process holding memory beside it: the
@@ -418,6 +439,23 @@ class Wine(
 
         /** How many seconds a change of the desktop's size may take. */
         private const val RESIZE_WAIT = 30L
+
+        /** For each font that is there, the names of Windows' fonts that it stands in for. */
+        private val STAND_INS = listOf(
+            "Tahoma" to listOf("Verdana", "Segoe UI", "Segoe UI Light", "Segoe UI Semibold", "Segoe UI Semilight"),
+            "Arial" to listOf(
+                "Arial Black", "Calibri", "Candara", "Century Gothic", "Comic Sans MS", "Corbel",
+                "Franklin Gothic Medium", "Impact", "Lucida Sans Unicode", "Trebuchet MS",
+            ),
+            "Times New Roman" to listOf("Book Antiqua", "Cambria", "Constantia", "Garamond", "Palatino Linotype"),
+            "Courier New" to listOf("Consolas", "Lucida Console"),
+        )
+
+        /** Of the fonts that Android has, by the beginning of their files' names. */
+        private val PHONE_FONTS = listOf(
+            "NotoNaskhArabic", "NotoSansArmenian", "NotoSansBengali", "NotoSansDevanagari", "NotoSansGeorgian",
+            "NotoSansHebrew", "NotoSansTamil", "NotoSansTelugu", "NotoSansThai",
+        )
 
         /** Where 64-bit and 32-bit programs find the libraries of Windows. */
         val SYSTEM_FOLDERS = listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")

@@ -1,0 +1,67 @@
+Launchers that show their windows with Chromium's engine get it without its sandbox and with its
+drawing in one process.
+
+--- a/dlls/kernelbase/process.c
++++ b/dlls/kernelbase/process.c
+@@ -650,6 +650,44 @@ static const WCHAR *hack_append_command_line( const WCHAR *cmd )
+     return NULL;
+ }
+ 
++/*
++ * A program that shows its windows with Chromium's engine: the launchers of publishers above all,
++ * which sign the player in with it. The engine's sandbox changes the code of Windows that it expects,
++ * which does not work where x86 is translated, and a process of its own for drawing shows nothing
++ * here and holds memory. It is known by the engine that lies beside the program, not by its name.
++ * Gives the command line with that said, or NULL to leave it as it is.
++ */
++static WCHAR *browser_engine_command_line( const WCHAR *app_name, const WCHAR *cmd_line )
++{
++    static const WCHAR engine[] = L"libcef.dll";
++    static const WCHAR flags[] = L" --no-sandbox --in-process-gpu";
++    const WCHAR *slash, *forward;
++    WCHAR path[MAX_PATH], *ret;
++    unsigned int len;
++
++    if (!cmd_line) return NULL;
++    /* Helpers that the program starts itself are told what they are, and inherit the rest. Steam's
++     * client gets its own choice from whoever starts it. */
++    if (wcsstr( cmd_line, L"--type=" ) || wcsstr( cmd_line, L"--no-sandbox" )
++        || wcsstr( app_name, L"steamwebhelper.exe" )) return NULL;
++
++    slash = wcsrchr( app_name, '\\' );
++    forward = wcsrchr( app_name, '/' );
++    if (forward && (!slash || forward > slash)) slash = forward;
++    if (!slash) return NULL;
++    len = slash + 1 - app_name;
++    if (len + ARRAY_SIZE(engine) > ARRAY_SIZE(path)) return NULL;
++    memcpy( path, app_name, len * sizeof(WCHAR) );
++    memcpy( path + len, engine, sizeof(engine) );
++    if (GetFileAttributesW( path ) == INVALID_FILE_ATTRIBUTES) return NULL;
++
++    if (!(ret = HeapAlloc( GetProcessHeap(), 0, (wcslen( cmd_line ) + ARRAY_SIZE(flags)) * sizeof(WCHAR) )))
++        return NULL;
++    wcscpy( ret, cmd_line );
++    wcscat( ret, flags );
++    return ret;
++}
++
+ static void sync_env_var_to_unix( WCHAR *env, const char *name )
+ {
+     UNICODE_STRING us_name, us_value;
+@@ -757,6 +795,16 @@ BOOL WINAPI DECLSPEC_HOTPATCH CreateProcessInternalW( HANDLE token, const WCHAR
+     if (battleye_launcher_redirect_hack( app_name, name, ARRAY_SIZE(name), &orig_app_name, product_name ))
+         app_name = name;
+ 
++    {
++        WCHAR *with_engine = browser_engine_command_line( app_name, tidy_cmdline );
++
++        if (with_engine)
++        {
++            if (tidy_cmdline != cmd_line) HeapFree( GetProcessHeap(), 0, tidy_cmdline );
++            tidy_cmdline = with_engine;
++        }
++    }
++
+     /* Warn if unsupported features are used */
+ 
+     if (flags & (IDLE_PRIORITY_CLASS | HIGH_PRIORITY_CLASS | REALTIME_PRIORITY_CLASS |
