@@ -1061,8 +1061,14 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
         }
         case LEAVE: case LEAVE_S: importLeave(ins.at, u32(ins.number)); return true;
         case LDFTN: {
-            Method* const method = methodFor(own, u32(ins.number));
+            Class* const with = constrained;
+            constrained = nullptr;
+            Method* method = methodFor(own, u32(ins.number));
             if (!method) { missingHere(); return true; }
+            // The address of a static method of an interface, for the type in front of it.
+            if (with && method->isStatic() && method->isVirtual() && method->cls->isInterface()) {
+                if (Method* const target = staticTarget(with, method)) method = target;
+            }
             Value value{symbol(SymKind::Entry, method), &known.i->type};
             value.function = method;
             push(value);

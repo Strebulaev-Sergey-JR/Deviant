@@ -272,6 +272,7 @@ Method* findMethod(Class* cls, const char* name, int parameters = -1, bool paren
 Field* findField(Class* cls, const char* name, bool parents = true);
 Method* virtualTarget(Class* cls, Method* method);
 Method* findTarget(Class* cls, Method* method);     // the same without keeping it, for who asks only once
+Method* staticTarget(Class* cls, Method* method);   // of a static method of an interface, or null
 bool sameType(const Type* a, const Type* b);
 bool sameSignature(const Sig* a, const Sig* b);
 const char* missing();  // what the last failed search was after

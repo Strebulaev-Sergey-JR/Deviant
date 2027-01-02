@@ -1181,6 +1181,16 @@ bool needTable(Class* cls) {
             if (declaration->slot >= 0 && size_t(declaration->slot) < slots.size()) slots[size_t(declaration->slot)] = body;
         }
     }
+    // A method that gives more than the one it stands in for has a slot of its own (.NET 5). Whoever
+    // overrides it further down is meant through the old slot as well, the nearest parent first.
+    for (Class* at = parent; at; at = at->parent) {
+        if (!at->overrides) continue;
+        for (const auto& [declaration, body] : *at->overrides) {
+            if (declaration->cls->isInterface() || declaration->slot < 0 || body->slot < 0) continue;
+            if (size_t(declaration->slot) >= slots.size() || size_t(body->slot) >= slots.size() || !body->token) continue;
+            if (hasAttribute(body->cls->image, body->token, "System.Runtime.CompilerServices", "PreserveBaseOverridesAttribute")) slots[size_t(declaration->slot)] = slots[size_t(body->slot)];
+        }
+    }
     cls->slots = typeArena.copy(slots);
     if (parent) cls->finalizer = parent->finalizer;
     if (!cls->isInterface() && known.object && cls != known.object) {
@@ -1527,6 +1537,42 @@ static Method* interfaceTarget(Class* cls, Method* asked) {
         if (!found) continue;
         if (found->slot >= 0) found = cls->slots[size_t(found->slot)];
         return withArguments(found, asked);
+    }
+    Method* const body = byDefault(cls, method);
+    return body ? withArguments(body, asked) : nullptr;
+}
+
+// The body of a static method of an interface for a type that implements it (C# 11): one the type
+// or a parent of it names for it, else a public one alike, else what the interfaces do by default.
+Method* staticTarget(Class* cls, Method* asked) {
+    const Guard guard(typeLock);
+    Method* const method = beforeArguments(asked);
+    Class* const interface = method->cls;
+    needTable(cls);
+    // One that takes less or gives more will do.
+    if (cls != interface && std::find(cls->interfaces.begin(), cls->interfaces.end(), interface) == cls->interfaces.end()) {
+        Class* suitable = nullptr;
+        for (Class* const other : cls->interfaces) if (variantMatch(other, interface)) { suitable = other; break; }
+        if (!suitable) return nullptr;
+        needMethods(interface);
+        needMethods(suitable);
+        for (u32 n = 0; n < interface->methods.count; n++) {
+            if (interface->methods[n] != method) continue;
+            Method* const target = staticTarget(cls, suitable->methods[n]);
+            return target ? withArguments(target, asked) : nullptr;
+        }
+        return nullptr;
+    }
+    Sig* const sig = method->signature();
+    for (Class* at = cls; at; at = at->parent) {
+        needTable(at);
+        if (at->overrides) for (const auto& [declaration, body] : *at->overrides) if (declaration == method) return withArguments(body, asked);
+        if (at->isInterface()) continue;
+        needMethods(at);
+        for (Method* const own : at->methods) {
+            if (!own->isStatic() || (own->flags & flag::ACCESS_MASK) != flag::PUBLIC || !same(own->name, method->name)) continue;
+            if (sameSignature(own->signature(), sig)) return withArguments(own, asked);
+        }
     }
     Method* const body = byDefault(cls, method);
     return body ? withArguments(body, asked) : nullptr;
