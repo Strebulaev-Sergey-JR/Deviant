@@ -1046,4 +1046,8 @@
     <string name="preset_name_usual">Ön ayarım %d</string>
     <string name="preset_overwrite_question">\"%s\" ön ayarı değiştirilsin mi?</string>
     <string name="store_account">Hesap</string>
+    <string name="retry_other_settings">Oyun başlamadı. Başka ayarlarla yeniden deneniyor.</string>
+    <string name="installing_launcher">%1$s kuruluyor. Bu bir kez yapılır.</string>
+    <string name="launcher_sign_in">Bu oyun %1$s üzerinden çalışır. İlk açılışta onun penceresinde oturum aç.</string>
+    <string name="error_launcher_install">%1$s kurulamadı. Bağlantıyı kontrol edip oyunu yeniden başlat.</string>
 </resources>

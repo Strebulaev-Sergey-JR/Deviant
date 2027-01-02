@@ -43,7 +43,7 @@ Family familyOf(IUnknown* object) {
         X(ID3D11Device, Device11) X(ID3D11Multithread, Multithread11) X(ID3DUserDefinedAnnotation, Annotation11) X(IDXGISurface, DxgiSurface11)
         X(IDXGIResource, DxgiResource11) X(IDXGIDevice, DxgiDevice11) X(IDXGIKeyedMutex, KeyedMutex11) X(IDXGISwapChain, SwapChain11)
         X(ID3D11BlendState, Blend11) X(ID3D11DepthStencilState, Depth11) X(ID3D11RasterizerState, Raster11) X(ID3D11SamplerState, Sampler11)
-        X(ID3D11Query, Query11) X(ID3D11CommandList, List11) X(ID3D11ClassLinkage, Linkage11) X(ID3D11DeviceChild, Child11)
+        X(ID3D11Query, Query11) X(ID3D11CommandList, List11) X(ID3D11ClassLinkage, Linkage11) X(ID3D11Fence, Fence11) X(ID3D11DeviceChild, Child11)
         X(IDirect3DTexture9, Flat9) X(IDirect3DCubeTexture9, Cube9) X(IDirect3DVolumeTexture9, Deep9) X(IDirect3DSurface9, Surface9)
         X(IDirect3DVertexBuffer9, Vertices9) X(IDirect3DIndexBuffer9, Indices9) X(IDirect3DDevice9, Device9) X(IDirect3DSwapChain9, SwapChain9)
         X(IDirect3D9, Direct3D9) X(IDirect3DVolume9, Volume9) X(IDirect3DVertexDeclaration9, Declaration9) X(IDirect3DVertexShader9, VertexShader9)

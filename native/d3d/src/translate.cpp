@@ -1680,10 +1680,115 @@ private:
             break;
         case OP_INTERFACE_CALL: fail("classes that are chosen when the shader is bound are not supported"); break;
         case OP_DADD: case OP_DMAX: case OP_DMIN: case OP_DMUL: case OP_DEQ: case OP_DGE: case OP_DLT: case OP_DNE:
-        case OP_DMOV: case OP_DMOVC: case OP_DTOF: case OP_FTOD: fail("double precision is not supported"); break;
+        case OP_DMOV: case OP_DMOVC: case OP_DTOF: case OP_FTOD: case OP_DDIV: case OP_DFMA: case OP_DRCP: case OP_DTOI:
+        case OP_DTOU: case OP_ITOD: case OP_UTOD: doubles(i); break;
+        case OP_MSAD: fail("msad is not supported"); break;
         default:
             if ((i.op >= OP_ATOMIC_AND && i.op <= OP_ATOMIC_UMIN) || (i.op >= OP_IMM_ATOMIC_IADD && i.op <= OP_IMM_ATOMIC_UMIN)) atomic(i);
             break;
+        }
+    }
+
+    // ================ Numbers of 64 bits ================
+    // Each takes a pair of components, xy or zw, with the low half first.
+
+    Id tF64() { return s.type(O::OpTypeFloat, {64}); }
+
+    // The [pair]th double that [o] gives to an instruction that writes pairs or, [pair]th of them, single components.
+    Id readDouble(const Operand& o, int pair) {
+        Id halves;
+        Lanes l;
+        l.n = 2;
+        l.at[0] = uint8_t(2 * pair);
+        l.at[1] = uint8_t(2 * pair + 1);
+        if (o.type == REG_IMM64) {
+            const int from = o.components == 4 ? 2 * pair : 0;
+            halves = s.composite(s.tU32(2), {s.u32(o.imm[from]), s.u32(o.imm[from + 1])});
+        } else {
+            Lanes from;
+            from.n = 2;
+            for (int i = 0; i < 2; i++) from.at[i] = o.components == 4 ? o.swizzle[l.at[i]] : 0;
+            halves = cast(pick(source(o), from), U).id;
+        }
+        Id value = s.op(O::OpBitcast, tF64(), {halves});
+        if (o.absolute) value = s.math(GLSLstd450FAbs, tF64(), {value});
+        if (o.negate) value = s.op(O::OpFNegate, tF64(), {value});
+        return value;
+    }
+
+    void doubles(const Instruction& i) {
+        if (!options_.doubles) return fail("the chip cannot compute with double precision");
+        s.capability(Capability::Float64);
+        const auto& a = i.operands;
+        const Lanes to = lanesOf(a[0].mask);
+        auto precise = [&](Id id) {
+            exact(i, id);
+            return id;
+        };
+        // Writes the doubles of [make] to the pairs that the destination names.
+        auto wide = [&](auto make) {
+            std::vector<std::pair<Id, Operand>> results;
+            for (int pair = 0; pair < 2; pair++) {
+                if (!(a[0].mask >> (2 * pair) & 3)) continue;
+                Id value = precise(make(pair));
+                if (i.saturate()) {
+                    Id zero = s.constant2(tF64(), 0, 0), one = s.constant2(tF64(), 0, 0x3FF00000);
+                    value = s.math(GLSLstd450NClamp, tF64(), {value, zero, one});
+                }
+                Operand target = a[0];
+                target.mask = uint8_t(3 << (2 * pair));
+                results.push_back({s.op(O::OpBitcast, s.tU32(2), {value}), target});
+            }
+            // All are worked out before the first is written, which the second may read.
+            for (auto& [value, target] : results) write(target, {value, U, 2});
+        };
+        auto two = [&](O op) { wide([&](int p) { return s.op(op, tF64(), {readDouble(a[1], p), readDouble(a[2], p)}); }); };
+        auto of = [&](GLSLstd450 number) { wide([&](int p) { return s.math(number, tF64(), {readDouble(a[1], p), readDouble(a[2], p)}); }); };
+        // One result of 32 bits for each component that is written, from the doubles in turn.
+        auto narrow = [&](Kind kind, auto make) {
+            std::vector<Id> parts;
+            for (int k = 0; k < to.n && k < 2; k++) parts.push_back(make(k));
+            write(a[0], join(kind, parts), i.saturate());
+        };
+        auto compare = [&](O op) { narrow(B, [&](int k) { return s.op(op, s.tBool(), {readDouble(a[1], k), readDouble(a[2], k)}); }); };
+        // The [k]th number of 32 bits that a conversion to doubles takes.
+        auto single = [&](const Operand& o, int k, Kind kind) {
+            Lanes l;
+            l.n = 1;
+            l.at[0] = uint8_t(k);
+            return read(o, l, kind).id;
+        };
+        switch (i.op) {
+        case OP_DADD: two(O::OpFAdd); break;
+        case OP_DMUL: two(O::OpFMul); break;
+        case OP_DDIV: two(O::OpFDiv); break;
+        case OP_DMAX: of(GLSLstd450NMax); break;
+        case OP_DMIN: of(GLSLstd450NMin); break;
+        case OP_DFMA: wide([&](int p) { return s.math(GLSLstd450Fma, tF64(), {readDouble(a[1], p), readDouble(a[2], p), readDouble(a[3], p)}); }); break;
+        case OP_DRCP: wide([&](int p) { return s.op(O::OpFDiv, tF64(), {s.constant2(tF64(), 0, 0x3FF00000), readDouble(a[1], p)}); }); break;
+        case OP_DMOV: wide([&](int p) { return readDouble(a[1], p); }); break;
+        case OP_DMOVC:
+            wide([&](int p) {
+                Id test = single(a[1], 2 * p, B);
+                return s.op(O::OpSelect, tF64(), {test, readDouble(a[2], p), readDouble(a[3], p)});
+            });
+            break;
+        case OP_FTOD: wide([&](int p) { return s.op(O::OpFConvert, tF64(), {single(a[1], p, F)}); }); break;
+        case OP_ITOD: wide([&](int p) { return s.op(O::OpConvertSToF, tF64(), {single(a[1], p, I)}); }); break;
+        case OP_UTOD: wide([&](int p) { return s.op(O::OpConvertUToF, tF64(), {single(a[1], p, U)}); }); break;
+        case OP_DTOF: narrow(F, [&](int k) { return s.op(O::OpFConvert, s.tF32(), {readDouble(a[1], k)}); }); break;
+        case OP_DTOI: narrow(I, [&](int k) { return s.op(O::OpConvertFToS, s.tI32(), {readDouble(a[1], k)}); }); break;
+        case OP_DTOU:
+            narrow(U, [&](int k) {
+                Id above = s.math(GLSLstd450NMax, tF64(), {readDouble(a[1], k), s.constant2(tF64(), 0, 0)});
+                return s.op(O::OpConvertFToU, s.tU32(), {above});
+            });
+            break;
+        case OP_DEQ: compare(O::OpFOrdEqual); break;
+        case OP_DNE: compare(O::OpFUnordNotEqual); break;
+        case OP_DLT: compare(O::OpFOrdLessThan); break;
+        case OP_DGE: compare(O::OpFOrdGreaterThanEqual); break;
+        default: break;
         }
     }
 

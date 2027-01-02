@@ -30,6 +30,8 @@ import app.gamedeck.stores.StoreBusy
 import app.gamedeck.stores.StoreIds
 import app.gamedeck.stores.StoreLibrary
 import app.gamedeck.stores.StoreRefused
+import app.gamedeck.stores.LauncherKind
+import app.gamedeck.stores.Launchers
 import app.gamedeck.stores.StoreUnsupported
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
@@ -516,7 +518,8 @@ class GamePage(
         val warnings = when {
             needsLauncher(game) -> listOf(activity.getString(R.string.error_epic_launcher))
             installed || outlook == null -> emptyList()
-            else -> warnings(outlook)
+            else -> listOfNotNull(launcher(game)?.let(Launchers::title)?.let { activity.getString(R.string.launcher_sign_in, it) }) +
+                warnings(outlook)
         }
         view<View>(R.id.game_fit).visibility = if (verdict == null) View.GONE else View.VISIBLE
         if (verdict != null) {
@@ -533,9 +536,16 @@ class GamePage(
         rows.refresh()
     }
 
-    /** A game of Epic that only EA's or Ubisoft's launcher starts. */
-    private fun needsLauncher(game: Game) =
-        game.appId < 0 && StoreLibrary.about(activity, game.appId)?.extra?.optBoolean("launcher") == true
+    /** The launcher of another company that a game of Epic runs through. */
+    private fun launcher(game: Game): LauncherKind? {
+        if (game.appId >= 0) return null
+        val extra = StoreLibrary.about(activity, game.appId)?.extra?.takeIf { it.optBoolean("launcher") } ?: return null
+        // A list kept by an earlier version does not tell which it is.
+        return LauncherKind.entries.firstOrNull { it.name == extra.optString("launcherKind") } ?: LauncherKind.OTHER
+    }
+
+    /** One that cannot be set up here. */
+    private fun needsLauncher(game: Game) = launcher(game) == LauncherKind.OTHER
 
     /** What may keep the game from running here, said before gigabytes are fetched. */
     private fun warnings(outlook: Outlook): List<String> {

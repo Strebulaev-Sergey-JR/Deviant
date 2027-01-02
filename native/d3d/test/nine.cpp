@@ -1472,3 +1472,40 @@ TEST(shown_smaller_by_nine) {
     d = {};
     DestroyWindow(window);
 }
+
+// A device of Ex draws into a texture that a second one opens and reads.
+TEST(nine_shared_between_devices) {
+    auto create = reinterpret_cast<decltype(&Direct3DCreate9Ex)>(reinterpret_cast<void*>(GetProcAddress(LoadLibraryA("d3d9.dll"), "Direct3DCreate9Ex")));
+    P<IDirect3D9Ex> all;
+    CHECK(create && SUCCEEDED(create(D3D_SDK_VERSION, &all)));
+    if (!all) return;
+    D3DPRESENT_PARAMETERS p = {};
+    p.BackBufferWidth = p.BackBufferHeight = SIDE;
+    p.BackBufferFormat = D3DFMT_A8R8G8B8;
+    p.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    p.hDeviceWindow = window9();
+    p.Windowed = TRUE;
+    P<IDirect3DDevice9Ex> first, second;
+    D3DPRESENT_PARAMETERS q = p;
+    OK(all->CreateDeviceEx(0, D3DDEVTYPE_HAL, p.hDeviceWindow, D3DCREATE_HARDWARE_VERTEXPROCESSING, &p, nullptr, &first));
+    OK(all->CreateDeviceEx(0, D3DDEVTYPE_HAL, q.hDeviceWindow, D3DCREATE_HARDWARE_VERTEXPROCESSING, &q, nullptr, &second));
+    HANDLE handle = nullptr;
+    P<IDirect3DTexture9> drawn, opened;
+    OK(first->CreateTexture(SIDE, SIDE, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &drawn, &handle));
+    CHECK(handle != nullptr);
+    OK(second->CreateTexture(SIDE, SIDE, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &opened, &handle));
+    P<IDirect3DSurface9> to, from, memory;
+    OK(drawn->GetSurfaceLevel(0, &to));
+    OK(opened->GetSurfaceLevel(0, &from));
+    OK(first->ColorFill(to, nullptr, D3DCOLOR_ARGB(255, 10, 200, 30)));
+    P<IDirect3DQuery9> done;
+    OK(first->CreateQuery(D3DQUERYTYPE_EVENT, &done));
+    OK(done->Issue(D3DISSUE_END));
+    while (done->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) Sleep(1);
+    OK(second->CreateOffscreenPlainSurface(SIDE, SIDE, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &memory, nullptr));
+    OK(second->GetRenderTargetData(from, memory));
+    D3DLOCKED_RECT locked;
+    OK(memory->LockRect(&locked, nullptr, D3DLOCK_READONLY));
+    CHECK(*static_cast<const D3DCOLOR*>(locked.pBits) == D3DCOLOR_ARGB(255, 10, 200, 30));
+    memory->UnlockRect();
+}

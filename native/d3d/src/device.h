@@ -110,8 +110,8 @@ public:
         return S_OK;
     }
     void STDMETHODCALLTYPE UnregisterDeviceRemoved(DWORD) override {}
-    HRESULT STDMETHODCALLTYPE OpenSharedFence(HANDLE, REFIID, void**) override { return E_NOTIMPL; }
-    HRESULT STDMETHODCALLTYPE CreateFence(UINT64, D3D11_FENCE_FLAG, REFIID, void**) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE OpenSharedFence(HANDLE handle, REFIID iid, void** out) override;
+    HRESULT STDMETHODCALLTYPE CreateFence(UINT64 initial, D3D11_FENCE_FLAG flags, REFIID iid, void** out) override;
 
     // ---- IDXGIDevice ----
     HRESULT STDMETHODCALLTYPE GetParent(REFIID iid, void** out) override { return adapter_->QueryInterface(iid, out); }

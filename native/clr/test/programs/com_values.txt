@@ -1,0 +1,10 @@
+3006
+Int32 5
+String text
+Double 2.5
+Boolean True
+Int16 7
+nothing
+9 True
+True
+4 6

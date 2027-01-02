@@ -382,7 +382,11 @@ bool Module::read(const std::vector<uint32_t>& code) {
             words_.insert(words_.end(), from, from + n);
         };
         switch (op) {
-        case O::OpCapability: case O::OpExtension: case O::OpMemoryModel:
+        // Numbers of 64 bits take up two places where this follows one: such a shader stays as it is.
+        case O::OpCapability:
+            if (n && from[0] == uint32_t(spv::Capability::Float64)) return false;
+            [[fallthrough]];
+        case O::OpExtension: case O::OpMemoryModel:
             head_.insert(head_.end(), &code[at], &code[at] + count);
             // Instructions of others come between the extensions and the memory model.
             break;

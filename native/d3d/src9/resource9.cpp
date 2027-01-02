@@ -66,6 +66,12 @@ HRESULT Storage9::create() {
     if (isDepth()) d.bind |= D3D11_BIND_DEPTH_STENCIL;
     // Bare surfaces may be filled with a colour, which is drawing too.
     else if (drawn || (!desc.texture && format.target)) d.bind |= D3D11_BIND_RENDER_TARGET;
+    // Only now is the handle used: what the game gave to hold it may be gone later.
+    HANDLE* const shared = std::exchange(desc.shared, nullptr);
+    if (shared) {
+        d.misc |= D3D11_RESOURCE_MISC_SHARED;
+        if (*shared) return open(*shared, d);
+    }
     HRESULT hr = device.engine().createImage(d, nullptr, false, image);
     if (FAILED(hr) && d.samples > 1) {
         d.samples = 4;
@@ -76,6 +82,23 @@ HRESULT Storage9::create() {
     // What is drawn into begins black, and has nothing to be brought there.
     if (drawn || isDepth())
         for (auto& s : subs_) s.onChip = true;
+    if (shared) {
+        Com<IDXGIResource> named;
+        if (FAILED(interfaceOf(image.get())->QueryInterface(__uuidof(IDXGIResource), reinterpret_cast<void**>(named.put()))) ||
+            FAILED(named->GetSharedHandle(shared)))
+            return D3DERR_NOTAVAILABLE;
+    }
+    return D3D_OK;
+}
+
+// The texture that another device of this program has made.
+HRESULT Storage9::open(HANDLE handle, const ImageDesc& wanted) {
+    Com<ID3D11Texture2D1> opened;
+    if (FAILED(device.engine().OpenSharedResource(handle, __uuidof(ID3D11Texture2D1), reinterpret_cast<void**>(opened.put())))) return D3DERR_INVALIDCALL;
+    Image* found = static_cast<Texture2D*>(opened.get());
+    if (found->desc.width != wanted.width || found->desc.height != wanted.height || found->desc.format != wanted.format) return D3DERR_INVALIDCALL;
+    image = found;
+    for (auto& s : subs_) s.onChip = true;
     return D3D_OK;
 }
 

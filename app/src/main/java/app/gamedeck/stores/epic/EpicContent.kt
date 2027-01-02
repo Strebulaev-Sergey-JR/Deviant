@@ -10,6 +10,7 @@ import app.gamedeck.stores.Bringer
 import app.gamedeck.stores.Chunk
 import app.gamedeck.stores.ChunkFetcher
 import app.gamedeck.stores.ChunkPiece
+import app.gamedeck.stores.LauncherKind
 import app.gamedeck.stores.Store
 import app.gamedeck.stores.StoreContent
 import app.gamedeck.stores.StoreFiles
@@ -50,7 +51,11 @@ class EpicContent private constructor(
 
         fun load(context: Context, id: String): EpicContent {
             val game = StoreLibrary.about(context, StoreIds.number(context, Store.EPIC, id)) ?: throw NotAvailableException()
-            if (game.extra.optBoolean("launcher")) throw StoreUnsupported(R.string.error_epic_launcher)
+            val launcher = game.extra.takeIf { it.optBoolean("launcher") }?.optString("launcherKind")
+            // EA's games are brought by EA's own launcher, which is put into Windows at the first start.
+            if (launcher == LauncherKind.EA.name) return EpicContent(emptyList(), emptyMap(), JSONObject().put("launcher", launcher))
+            // Also a list kept by an earlier version, which did not tell which launcher it is.
+            if (launcher != null && launcher != LauncherKind.UBISOFT.name) throw StoreUnsupported(R.string.error_epic_launcher)
             val namespace = game.extra.getString("namespace")
             val language = Language.wrap(context).resources.configuration.locales[0]
             val files = LinkedHashMap<String, ContentFile>()
@@ -118,6 +123,7 @@ class EpicContent private constructor(
                 .put("prerequisites", JSONArray(manifest.prerequisites)).put("prerequisite", manifest.prerequisitePath)
                 .put("prerequisiteArguments", manifest.prerequisiteArguments)
                 .put("deployment", if (sidecar.isEmpty()) "" else runCatching { JSONObject(sidecar).optString("deploymentId") }.getOrDefault(""))
+                .put("launcher", launcher.orEmpty())
             return EpicContent(files.values.toList(), sums, about)
         }
 

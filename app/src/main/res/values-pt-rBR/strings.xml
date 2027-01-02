@@ -1046,4 +1046,8 @@
     <string name="preset_name_usual">Minha predefinição %d</string>
     <string name="preset_overwrite_question">Substituir a predefinição \"%s\"?</string>
     <string name="store_account">Conta</string>
+    <string name="retry_other_settings">O jogo não abriu. Tentando de novo com outras configurações.</string>
+    <string name="installing_launcher">Instalando %1$s. Isso é feito uma vez.</string>
+    <string name="launcher_sign_in">Este jogo roda pelo %1$s. Na primeira vez, entre na conta na janela dele.</string>
+    <string name="error_launcher_install">Não foi possível instalar o %1$s. Verifique a conexão e abra o jogo de novo.</string>
 </resources>

@@ -1,4 +1,5 @@
 #include "import.h"
+#include "varargs.h"
 
 #include <algorithm>
 
@@ -660,12 +661,19 @@ bool Importer::importBody(Level& own) {
     Instruction ins;
     for (u32 at = 0; at < own.body.size && read(own.body.code, own.body.size, at, ins); at = ins.next)
         if (ins.op == STARG_S || ins.op == STARG || ins.op == LDARGA_S || ins.op == LDARGA) written.insert(ins.number);
+        // A method that may call itself at its end gets all its arguments anew then.
+        else if (ins.op == TAIL) for (size_t n = 0; n < own.arguments.size(); n++) written.insert(i64(n));
     for (const i64 number : written) {
         if (size_t(number) >= own.arguments.size()) return done(unsupported("an argument that is not there"));
         Argument& argument = own.arguments[size_t(number)];
         if (argument.slot) continue;
         argument.slot = temporary(argument.type);
         storeValue(argument.type, slotAddress(argument.slot), 0, argument.value, nullptr, 0);
+    }
+    if (own.method->signature()->varargs && !own.outer) {
+        own.variable = c.newSlot(8, 8);
+        own.variable->exposed = true;
+        store(M_PTR, slotAddress(own.variable), 0, helper(takeVariables, K_PTR, {}), nullptr, 0);
     }
     enter(0, ~0u);
     while (!own.waiting.empty() && !failed) {
@@ -848,10 +856,13 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
         case CALL: case CALLVIRT: {
             Class* const with = constrained;
             constrained = nullptr;
+            const bool atEnd = tailed;
+            tailed = false;
+            if (atEnd && op == CALL && !with && tailToItself(u32(ins.number), ins.at)) break;
             importCall(u32(ins.number), op, with, ins.at);
             break;
         }
-        case CALLI: importPointerCall(u32(ins.number)); break;
+        case CALLI: tailed = false; importPointerCall(u32(ins.number)); break;
         case NEWOBJ: importNew(u32(ins.number)); break;
         case RET: importReturn(ins.at); return true;
         case SWITCH: {
@@ -1061,8 +1072,14 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
         }
         case LEAVE: case LEAVE_S: importLeave(ins.at, u32(ins.number)); return true;
         case LDFTN: {
-            Method* const method = methodFor(own, u32(ins.number));
+            Class* const with = constrained;
+            constrained = nullptr;
+            Method* method = methodFor(own, u32(ins.number));
             if (!method) { missingHere(); return true; }
+            // The address of a static method of an interface, for the type in front of it.
+            if (with && method->isStatic() && method->isVirtual() && method->cls->isInterface()) {
+                if (Method* const target = staticTarget(with, method)) method = target;
+            }
             Value value{symbol(SymKind::Entry, method), &known.i->type};
             value.function = method;
             push(value);
@@ -1096,7 +1113,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
         }
         case UNALIGNED: break;
         case VOLATILE: ordered = ORDERED; break;
-        case TAIL: break;
+        case TAIL: tailed = true; break;
         case READONLY: readOnly = true; break;
         case 0x119: break;
         case CONSTRAINED: {
@@ -1133,8 +1150,23 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             push({nullptr, &known.runtimeTypeHandle->type, slot});
             break;
         }
-        case ARGLIST: return unsupported("arguments of any number");
-        case JMP: return unsupported("a jump into another method");
+        case ARGLIST: {
+            if (!own.variable) return unsupported("arguments of any number where there are none");
+            Class* const handle = KNOWN("System", "RuntimeArgumentHandle");
+            if (!handle || !needLayout(handle)) { missingHere(); return true; }
+            Slot* const slot = temporary(&handle->type);
+            store(M_PTR, slotAddress(slot), 0, load(M_PTR, slotAddress(own.variable), 0, nullptr, 0), nullptr, 0);
+            push({nullptr, &handle->type, slot});
+            break;
+        }
+        // The other method takes over with the arguments of this one: a call, and its result is ours.
+        case JMP: {
+            if (own.outer) return unsupported("a jump into another method");
+            for (size_t n = 0; n < own.arguments.size(); n++) argument(i64(n));
+            importCall(u32(ins.number), CALL, nullptr, ins.at);
+            if (!failed && now) importReturn(ins.at);
+            break;
+        }
         default: return unsupported("an instruction nobody knows");
     }
     return true;
@@ -1575,7 +1607,8 @@ void Importer::token(u32 token) {
     needLayout(cls);
     value.type = &cls->type;
     value.slot = temporary(value.type);
-    const SymKind kind = isField ? SymKind::FieldPtr : cls == known.runtimeMethodHandle ? SymKind::MethodPtr : SymKind::TypePtr;
+    // The handle of a type holds the object of it in the library of .NET.
+    const SymKind kind = isField ? SymKind::FieldPtr : cls == known.runtimeMethodHandle ? SymKind::MethodPtr : known.core ? SymKind::TypeObject : SymKind::TypePtr;
     store(M_PTR, slotAddress(value.slot), 0, value.token ? symbol(kind, value.token->cls, value.token->byref) : symbol(kind, handle), nullptr, 0);
     push(value);
 }

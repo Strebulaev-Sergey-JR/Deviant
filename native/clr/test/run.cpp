@@ -1,4 +1,5 @@
 // Runs a C# program the way a console does. Usage: clr LIBRARY_FOLDER PROGRAM.exe [arguments]
+// or, for .NET 5 and later, as `dotnet` does: clr --dotnet DOTNET_ROOT PROGRAM.dll [arguments]
 // Built for the engine of 32-bit games as well, as a program of Windows.
 #include <stdlib.h>
 #ifndef _WIN32
@@ -10,6 +11,7 @@
 #include <cstring>
 
 #include "../src/check.h"
+#include "../src/core.h"
 #include "../src/ir.h"
 #include "../src/marshal.h"
 #include "../src/program.h"
@@ -113,5 +115,13 @@ int main(int count, char** all) {
     if (getenv("CLR_STEPS")) clr::setIncremental(true);
     if (getenv("CLR_PRINT")) clr::whenCompiled = print;
     if (getenv("CLR_TELL")) clr::whenCompiled = tell;
+    if (count > 3 && !strcmp(all[1], "--dotnet")) {
+        const std::string library = clr::core::libraryFor(all[3], all[2]);
+        if (library.empty()) {
+            fprintf(stderr, "no .NET for %s\n", all[3]);
+            return 2;
+        }
+        return clr::runProgram(library.c_str(), all[3], count - 4, all + 4);
+    }
     return clr::runProgram(all[1], all[2], count - 3, all + 3);
 }

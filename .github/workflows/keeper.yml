@@ -5,10 +5,10 @@
 name: keeper
 on:
   pull_request:
-    paths: [native/wine/**, native/turnip/**, native/opengl/**, native/passes/**, .github/workflows/keeper.yml]
+    paths: [native/wine/**, native/turnip/**, native/opengl/**, native/gstreamer/**, native/passes/**, .github/workflows/keeper.yml]
   push:
     branches: [main]
-    paths: [native/wine/**, native/turnip/**, native/opengl/**, native/passes/**, .github/workflows/keeper.yml]
+    paths: [native/wine/**, native/turnip/**, native/opengl/**, native/gstreamer/**, native/passes/**, .github/workflows/keeper.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -58,6 +58,14 @@ jobs:
               -o sound native/wine/test/sound.c output.o -pthread -lm
             timeout 200 ./sound
           done
+      # The synthesiser that plays MIDI, and the way to it from a program's messages.
+      - run: |
+          for checker in address,undefined thread; do
+            gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=$checker -fno-sanitize-recover=all -Inative/wine/test \
+              -DSYNTH_TEST -DMIDI_TEST -o midi native/wine/test/midi.c native/wine/wineaaudio.drv/midi.c \
+              native/wine/wineaaudio.drv/synth.c -pthread -lm
+            timeout 300 ./midi
+          done
       - run: |
           gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -D_GNU_SOURCE \
             -DBESIDE_TEST -o beside native/wine/server/beside.c native/wine/test/beside.c
@@ -77,6 +85,15 @@ jobs:
             native/wine/winegstreamer/phone_elements.c native/wine/winegstreamer/picture.c \
             $(pkg-config --cflags --libs gstreamer-1.0 gstreamer-video-1.0)
           ASAN_OPTIONS=detect_leaks=0 ./video
+      # The patch of the videos' decoders still fits the source that the runtime's recipe names.
+      - run: |
+          commit=$(sed -n 's/^  ENGINE_COMMIT: //p' .github/workflows/runtime.yml)
+          recipe=$(curl -fsSL --retry 5 "https://raw.githubusercontent.com/amphora-dev/amphora-engine/$commit/elements/libs/gst-libav.bst")
+          path=$(echo "$recipe" | sed -n 's/^  url: gstreamer://p')
+          curl -sSfLo libav.tar.xz --retry 8 --retry-all-errors --retry-max-time 600 "https://gstreamer.freedesktop.org/src/$path"
+          echo "$(echo "$recipe" | sed -n 's/^  ref: //p')  libav.tar.xz" | sha256sum -c
+          mkdir libav && tar -xJf libav.tar.xz -C libav --strip-components=1
+          for patch in native/gstreamer/*.patch; do patch -d libav -p1 --fuzz=0 < "$patch"; done
   # Wine's own changed files, compiled as in the runtime but alone.
   wine:
     runs-on: ubuntu-24.04
@@ -131,7 +148,7 @@ jobs:
             ../configure -q --host=aarch64-linux-android30 --enable-archs=aarch64 --with-mingw=clang --with-wine-tools=../tools-build \
               --disable-tests --disable-win16 --disable-amd_ags_x64 --enable-wineandroid_drv --with-aaudio --without-freetype \
               --without-gnutls --without-ffmpeg --without-x --without-wayland --without-udev --without-usb
-          files="server/wineserver dlls/ntdll/ntdll.so dlls/wineaaudio.drv/wineaaudio.so dlls/wineaaudio.drv/aarch64-windows/wineaaudio.drv dlls/win32u/sysparams.o"
+          files="server/wineserver dlls/ntdll/ntdll.so dlls/wineaaudio.drv/wineaaudio.so dlls/wineaaudio.drv/aarch64-windows/wineaaudio.drv dlls/win32u/sysparams.o dlls/kernelbase/aarch64-windows/process.o"
           files="$files $(cd .. && grep -l 'pragma makedep unix' dlls/winegstreamer/*.c | sed 's/c$/o/' | tr '\n' ' ')"
           make -s -k -j"$(nproc)" $files
   # The same source, patches and script as in the runtime, whose recipe is read here for all three.

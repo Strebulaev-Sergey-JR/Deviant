@@ -259,13 +259,17 @@ HRESULT Device9::makeTexture(StorageDesc d, DWORD usage, D3DPOOL pool, D3DFORMAT
 }
 
 HRESULT Device9::CreateTexture(UINT width, UINT height, UINT levels, DWORD usage, D3DFORMAT format, D3DPOOL pool, IDirect3DTexture9** out, HANDLE* shared) {
-    if (shared && *shared && !(pool == D3DPOOL_SYSTEMMEM && extended_)) return D3DERR_NOTAVAILABLE;
+    // Devices of Ex share textures, and take the game's own memory for one of the system's.
+    if (shared && !extended_ && *shared) return D3DERR_NOTAVAILABLE;
+    if (shared && *shared && pool != D3DPOOL_SYSTEMMEM && pool != D3DPOOL_DEFAULT) return D3DERR_NOTAVAILABLE;
     StorageDesc d = {};
     d.width = width;
     d.height = height;
     d.levels = levels;
+    if (extended_ && pool == D3DPOOL_DEFAULT && levels == 1) d.shared = shared;
+    else if (shared && *shared && pool != D3DPOOL_SYSTEMMEM) return D3DERR_NOTAVAILABLE;
     HRESULT hr = makeTexture<Flat9>(d, usage, pool, format, out);
-    if (SUCCEEDED(hr) && shared && *shared) {
+    if (SUCCEEDED(hr) && shared && *shared && pool == D3DPOOL_SYSTEMMEM) {
         // The game's own memory is where it begins.
         D3DLOCKED_RECT locked;
         auto& s = *texelsOf(*out)->storage;
@@ -334,9 +338,11 @@ HRESULT Device9::makeSurface(const StorageDesc& d, IDirect3DSurface9** out) {
     return D3D_OK;
 }
 HRESULT Device9::CreateRenderTarget(UINT width, UINT height, D3DFORMAT format, D3DMULTISAMPLE_TYPE multisample, DWORD quality, WINBOOL lockable, IDirect3DSurface9** out,
-                                    HANDLE*) {
+                                    HANDLE* shared) {
     if (!format9(format).target) return D3DERR_INVALIDCALL;
+    if (shared && !extended_ && *shared) return D3DERR_NOTAVAILABLE;
     StorageDesc d = {};
+    if (extended_) d.shared = shared;
     d.width = width;
     d.height = height;
     d.format = format;

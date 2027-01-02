@@ -27,6 +27,7 @@ struct TranslateOptions {
     bool readAnyFormat = false;   // images can be read without naming their format
     bool preserveNan = false, flushDenorms = false;
     bool dualSource = false;      // o1 is the second input of blending
+    bool doubles = false;         // the chip computes with numbers of 64 bits
     uint32_t storageAlignment = 4;
 };
 

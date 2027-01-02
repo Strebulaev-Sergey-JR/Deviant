@@ -534,6 +534,22 @@ collect vulkan
 # phones' drivers do and the software one does not.
 check "a 3D game reaches the graphics driver" '^vulkan device ' "$results/vulkan.test.log"
 
+say "what old games draw with"
+for program in opengl opengl32bit directdraw directdraw32bit; do
+    start "$program.exe" "WINEDEBUG=err+all,warn+d3d,warn+ddraw,+loaddll"
+    wait_for ' done$|failed|no context|no picture format|no shaders' 300
+    sleep 3
+    collect $program
+done
+for program in opengl opengl32bit; do
+    check "$program: fixed functions draw" '^opengl fixed picture right' "$results/$program.test.log"
+    check "$program: a shader draws" '^opengl shader picture right' "$results/$program.test.log"
+done
+for program in directdraw directdraw32bit; do
+    check "$program: Direct3D 7 and copies draw" '^directdraw picture right' "$results/$program.test.log"
+    check "$program: a screen of 256 colours" '^directdraw palette screen right' "$results/$program.test.log"
+done
+
 say "videos as games play them"
 for program in video video32; do
     start "$program.exe" "WINEDEBUG=err+all,warn+mfplat,+loaddll"

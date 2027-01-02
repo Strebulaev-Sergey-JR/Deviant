@@ -3,6 +3,7 @@ package app.gamedeck
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import app.gamedeck.play.DotNetNeeds
 import app.gamedeck.play.Facts
 import app.gamedeck.play.GameSettings
 import app.gamedeck.play.Programs
@@ -171,8 +172,9 @@ object CSharp {
             // A tool that lies beside the game says nothing of it: the program that Play starts
             // tells, and games made with Unity where that one only starts them.
             val programs = programs(context, appId)
-            if (programs.firstOrNull()?.let(Scripts::foreign) == true || programs.drop(1).any { Scripts.unity(it) && Scripts.foreign(it) }) {
-                refuse(context, "the game needs an engine that ours does not stand for: another Mono, or .NET")
+            val foreign = programs.firstOrNull()?.takeIf(Scripts::foreign) ?: programs.drop(1).firstOrNull { Scripts.unity(it) && Scripts.foreign(it) }
+            if (foreign != null) {
+                refuse(context, "the game needs an engine that ours does not stand for: ${DotNetNeeds.of(foreign) ?: "another Mono"}")
             }
             return null
         }

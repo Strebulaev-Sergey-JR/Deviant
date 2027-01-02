@@ -1,5 +1,6 @@
 package app.gamedeck
 
+import app.gamedeck.play.Parts
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentCallbacks2
@@ -524,13 +525,32 @@ class ShellActivity : Activity() {
         if (!broke) return
         // Another start writes over what this run left.
         val app = applicationContext
-        kotlin.concurrent.thread { Report.keepBad(app) }
+        val appId = ran.substringBefore('\n').toIntOrNull()
+        val game = if (appId == null || !begun) null else Shelf.owned(this, session?.steamId, appId)
+        kotlin.concurrent.thread {
+            Report.keepBad(app)
+            // A start that came to nothing is made again at once, with other choices.
+            val again = game != null && !memory && run {
+                Parts.judge(app, File(app.filesDir, "wine/wine.log"))
+                Parts.takeAgain(app, game.appId)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || GameActivity.running(this)) return@runOnUiThread
+                if (again && game != null) {
+                    Toast.makeText(this, R.string.retry_other_settings, Toast.LENGTH_LONG).show()
+                    play(game)
+                } else {
+                    sayEnded(name, appId, game, memory)
+                }
+            }
+        }
+    }
+
+    private fun sayEnded(name: String, appId: Int?, game: Game?, memory: Boolean) {
         val dialog = AlertDialog.Builder(this)
             .setMessage(getString(if (memory) R.string.closed_for_memory else R.string.closed_early, name))
             .setPositiveButton(R.string.send_report) { _, _ -> Report.send(this, name) }
             .setNegativeButton(R.string.close, null)
-        val appId = ran.substringBefore('\n').toIntOrNull()
-        val game = if (appId == null || !begun) null else Shelf.owned(this, session?.steamId, appId)
         // Number 0 is Steam's own window.
         if (appId == 0) dialog.setNeutralButton(R.string.play_again) { _, _ -> openSteam() }
         else if (game != null) dialog.setNeutralButton(R.string.play_again) { _, _ -> play(game) }

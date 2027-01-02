@@ -1,6 +1,7 @@
 // The parts of x86 too rare to be written out in place.
 #include <cstring>
 
+#include "extended.h"
 #include "system.h"
 #include "translator.h"
 
@@ -611,6 +612,52 @@ double fromExtended(const uint8_t* from) {
     return top & 0x8000 ? -value : value;
 }
 
+// ---- All 80 bits of the numbers, where they are more than a double holds ----
+
+constexpr uint64_t NOT_EXACT = ~0ull;
+
+// All 80 bits of what is in a place: those noted down for the double that is there, which may have
+// been moved from another place, or else those of the double itself. The sign is that of the double.
+void writeSlot(const State* state, uint32_t slot, uint8_t* to) {
+    const uint64_t bits = state->media[slot];
+    for (uint32_t n = 0; n < 8; n++) {
+        const uint32_t other = (slot + n) & 7;
+        if (state->exactOf[other] == NOT_EXACT || (state->exactOf[other] ^ bits) << 1) continue;
+        memcpy(to, state->exact[other], 10);
+        to[9] = uint8_t((to[9] & 0x7F) | (bits >> 63) << 7);
+        return;
+    }
+    toExtended(fromBits(bits), to);
+}
+
+void loadSlot(State* state, uint32_t slot, const uint8_t* from) {
+    state->media[slot] = bitsOf(fromExtended(from));
+    // Noted down even where the double says the same: a place is looked at first for its own, and what
+    // another one has for a double that is alike would be taken instead.
+    state->exactOf[slot] = state->media[slot];
+    memcpy(state->exact[slot], from, 10);
+}
+
+extended::Number numberOf(const uint8_t* from) {
+    extended::Number n;
+    memcpy(&n.mantissa, from, 8);
+    memcpy(&n.top, from + 8, 2);
+    return n;
+}
+
+void loadNumber(State* state, uint32_t slot, const extended::Number& n) {
+    uint8_t bytes[10];
+    memcpy(bytes, &n.mantissa, 8);
+    memcpy(bytes + 8, &n.top, 2);
+    loadSlot(state, slot, bytes);
+}
+
+extended::Number exactSlot(const State* state, uint32_t slot) {
+    uint8_t bytes[10];
+    writeSlot(state, slot, bytes);
+    return numberOf(bytes);
+}
+
 constexpr uint32_t C0 = 0x100, C1 = 0x200, C2 = 0x400, C3 = 0x4000;
 
 void remainder(State* state, bool nearest) {
@@ -644,7 +691,49 @@ void saveAll(const State* state, uint8_t* to) {
     memcpy(to + 24, &state->vectorControl, 4);
     const uint32_t mask = 0xFFFF;
     memcpy(to + 28, &mask, 4);
-    for (uint32_t n = 0; n < 8; n++) toExtended(number(state, n), to + 32 + 16 * n);
+    for (uint32_t n = 0; n < 8; n++) writeSlot(state, (state->top + n) & 7, to + 32 + 16 * n);
+}
+
+// Arithmetic with all 80 bits: see EXACT_MATH.
+void exactMath(State* state, uint32_t what) {
+    const uint32_t row = what & 15, to = what >> 4 & 7, from = what >> 8 & 15;
+    const extended::Number a = exactSlot(state, state->top & 7);
+    extended::Number b, result;
+    double other;
+    if (from == 8) {
+        other = fromBits(state->argument[1]);
+        uint8_t bytes[10];
+        toExtended(other, bytes);
+        b = numberOf(bytes);
+    } else {
+        other = number(state, from);
+        b = exactSlot(state, (state->top + from) & 7);
+    }
+    if (row == 2) {
+        const int order = extended::compare(a, b);
+        state->status = order == 2 ? C0 | C2 | C3 : order < 0 ? C0 : order ? 0 : C3;
+        return;
+    }
+    extended::Number minusA = a, minusB = b;
+    minusA.top ^= 0x8000;
+    minusB.top ^= 0x8000;
+    const uint32_t control = state->control;
+    const double first = number(state, 0);
+    bool done;
+    double plain;
+    switch (row) {
+        case 0: done = extended::add(a, b, control, result); plain = first + other; break;
+        case 1: done = extended::multiply(a, b, control, result); plain = first * other; break;
+        case 4: done = extended::add(a, minusB, control, result); plain = first - other; break;
+        case 5: done = extended::add(b, minusA, control, result); plain = other - first; break;
+        case 6: done = extended::divide(a, b, control, result); plain = first / other; break;
+        case 7: done = extended::divide(b, a, control, result); plain = other / first; break;
+        default: done = extended::squareRoot(a, control, result); plain = __builtin_sqrt(first); break;
+    }
+    const uint32_t slot = (state->top + to) & 7;
+    if (done) return loadNumber(state, slot, result);
+    state->media[slot] = bitsOf(plain);
+    state->exactOf[slot] = NOT_EXACT;
 }
 
 }  // namespace
@@ -663,13 +752,15 @@ void State::loadFloat(const uint8_t* from) {
     uint32_t mode;
     memcpy(&mode, from + 24, 4);
     setVectorControl(mode);
-    for (uint32_t n = 0; n < 8; n++) setNumber(this, n, fromExtended(from + 32 + 16 * n));
+    for (uint32_t n = 0; n < 8; n++) loadSlot(this, (top + n) & 7, from + 32 + 16 * n);
     memcpy(vector, from + 160, 256);
 }
 
 void helpFloat(State* state, uint32_t what) {
     auto* const memory = reinterpret_cast<uint8_t*>(uintptr_t(state->argument[0]));
+    if (what & EXACT_MATH) return exactMath(state, what);
     const double a = number(state, 0), b = number(state, 1);
+    const uint32_t first = state->top & 7;
     switch (what) {
         case 0xE5: {
             uint32_t kind = !isNumber(a) ? C0 : !isFinite(a) ? C0 | C2 : a == 0 ? C3 : exponentOf(a) ? C2 : C2 | C3;
@@ -722,16 +813,30 @@ void helpFloat(State* state, uint32_t what) {
         case LOAD_ENVIRONMENT: return loadEnvironment(state, memory);
         case SAVE_FLOAT:
             saveEnvironment(state, memory);
-            for (uint32_t n = 0; n < 8; n++) toExtended(number(state, n), memory + 28 + 10 * n);
+            for (uint32_t n = 0; n < 8; n++) writeSlot(state, (state->top + n) & 7, memory + 28 + 10 * n);
             state->control = 0x37F;
             state->status = state->top = 0;
             return;
         case LOAD_FLOAT:
             loadEnvironment(state, memory);
-            for (uint32_t n = 0; n < 8; n++) setNumber(state, n, fromExtended(memory + 28 + 10 * n));
+            for (uint32_t n = 0; n < 8; n++) loadSlot(state, (state->top + n) & 7, memory + 28 + 10 * n);
             return;
-        case SAVE_EXTENDED: return toExtended(a, memory);
-        case LOAD_EXTENDED: return push(state, fromExtended(memory));
+        // Who stores all of a number takes it off the stack, so the note of it has served.
+        case SAVE_EXTENDED:
+            writeSlot(state, first, memory);
+            state->exactOf[first] = NOT_EXACT;
+            return;
+        case LOAD_EXTENDED:
+            state->top = (state->top - 1) & 7;
+            return loadSlot(state, state->top, memory);
+        case SAVE_WHOLE_EXACT: case CUT_WHOLE_EXACT: {
+            const int64_t whole = extended::toWhole(exactSlot(state, first), what == CUT_WHOLE_EXACT ? 3 : state->control >> 10 & 3);
+            memcpy(memory, &whole, 8);
+            state->exactOf[first] = NOT_EXACT;
+            return;
+        }
+        // The top has made room for it already.
+        case LOAD_WHOLE_EXACT: return loadNumber(state, first, extended::ofWhole(int64_t(state->argument[0])));
         case SAVE_ALL: return state->saveFloat(memory);
         case SAVE_PARTS: case LOAD_PARTS: {
             // The same with a mask of the parts that are meant, and with the upper halves of AVX

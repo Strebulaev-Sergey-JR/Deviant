@@ -7,11 +7,13 @@
 #include <map>
 
 #include "code.h"
+#include "core.h"
 #include "helpers.h"
 #include "locks.h"
 #include "marshal.h"
 #include "program.h"
 #include "reflection.h"
+#include "standin.h"
 #include "threads.h"
 
 namespace clr {
@@ -90,12 +92,14 @@ void addInternalCall(const char* name, const void* function) {
     const Guard guard(internalLock);
     others()[name] = function;
 }
+static bool ofCore(const Method* method) { return known.core && method->cls->image == known.corlib->image; }
 void* internalFor(Method* method, bool* foreign) {
-    void* const function = find(method, foreign);
+    *foreign = false;
+    void* const function = ofCore(method) ? core::find(method) : find(method, foreign);
     if (function) method->internal = function;
     return function;
 }
-bool hasInternal(Method* method) { bool foreign; return find(method, &foreign) != nullptr; }
+bool hasInternal(Method* method) { bool foreign; return (ofCore(method) ? core::find(method) : find(method, &foreign)) != nullptr; }
 bool isLibrary(const Image* image) {
     const std::string& name = image->assembly->name.name;
     for (const char* const one : {"mscorlib", "netstandard", "System", "Microsoft.CSharp"}) if (name == one) return true;
@@ -547,6 +551,35 @@ Object* loadPath(const std::string& path) {
     return assemblyObject(found);
 }
 
+// ---- Other application domains
+//
+// There is one domain in which everything runs. A program that makes another one gets an object of its
+// own with its own name; what it has made and called there is made and called here, and shares the
+// statics. So a loader of plugins works, and unloading only forgets the name.
+
+struct Made { Object* domain; std::string name; };
+std::mutex domainsLock;
+std::vector<Made>& madeDomains() { static std::vector<Made> all; return all; }
+
+Object* makeDomain(String* name) {
+    Object* const made = permanent(newObject(KNOWN("System", "AppDomain")));
+    const std::lock_guard guard(domainsLock);
+    madeDomains().push_back({made, text(name)});
+    return made;
+}
+std::string domainName(const Object* of) {
+    const std::lock_guard guard(domainsLock);
+    for (const Made& one : madeDomains()) if (one.domain == of) return one.name;
+    return programName();
+}
+// Which of them is meant is not told: the class library asks for the number of the one that runs.
+void unloadDomain() {
+    bool none;
+    { const std::lock_guard guard(domainsLock); none = madeDomains().empty(); }
+    // Raised without the lock: an exception does not give back what C++ holds.
+    if (none) raise(makeException("System", "CannotUnloadAppDomainException", "The default application domain cannot be unloaded."));
+}
+
 // There is one context for everybody, unless a thread is told of another.
 Object* defaultContext() {
     static Object* const context = [] {
@@ -638,14 +671,15 @@ const Internal system_[] = {
         *page = usual ? -1 : 3;
         return usual && named ? newString(format("CP%u", usual)) : nullptr;
     }),
-    INTERNAL("System.Runtime.Remoting.RemotingServices::IsTransparentProxy", (Object*) -> bool { return false; }),
+    INTERNAL("System.Runtime.Remoting.RemotingServices::IsTransparentProxy", (Object* object) -> bool { return isProxy(object); }),
     INTERNAL("System.Runtime.Remoting.Contexts.Context::RegisterContext", (Object*) -> void {}),
     INTERNAL("System.Runtime.Remoting.Contexts.Context::ReleaseContext", (Object*) -> void {}),
     INTERNAL("System.Runtime.Remoting.Activation.ActivationServices::AllocateUninitializedClassInstance", (Object* type) -> Object* { return newObject(typeFrom(type)->cls); }),
     INTERNAL("System.Runtime.Remoting.Messaging.AsyncResult::Invoke", (Object* result) -> Object* { return runAsync(result); }),
 
     INTERNAL("System.AppDomain::getSetup", (Object*) -> Object* { return setupOf(); }),
-    INTERNAL("System.AppDomain::getFriendlyName", (Object*) -> Object* { return newString(programName()); }),
+    INTERNAL("System.AppDomain::getFriendlyName", (Object* self) -> Object* { return newString(domainName(self)); }),
+    INTERNAL("System.AppDomain::createDomain", (String* name, Object*) -> Object* { if (!name) raiseNull("friendlyName"); return makeDomain(name); }),
     INTERNAL("System.AppDomain::getCurDomain", () -> Object* { return domain; }),
     INTERNAL("System.AppDomain::getRootDomain", () -> Object* { return domain; }),
     INTERNAL("System.AppDomain::InternalSetDomain", (Object* other) -> Object* { return other; }),
@@ -658,7 +692,7 @@ const Internal system_[] = {
     INTERNAL("System.AppDomain::InternalGetDefaultContext", () -> Object* { return defaultContext(); }),
     INTERNAL("System.AppDomain::InternalGetProcessGuid", (String* wanted) -> Object* { static String* const guid = static_cast<String*>(permanent(wanted)); return guid; }),
     INTERNAL("System.AppDomain::InternalIsFinalizingForUnload", (i32) -> bool { return false; }),
-    INTERNAL("System.AppDomain::InternalUnload", (i32) -> void { raise(makeException("System", "CannotUnloadAppDomainException", "The default application domain cannot be unloaded.")); }),
+    INTERNAL("System.AppDomain::InternalUnload", (i32) -> void { unloadDomain(); }),
     INTERNAL("System.AppDomain::ExecuteAssembly", (Object*, Object* assembly, Array* arguments) -> i32 { return runMain(assemblyFrom(assembly), arguments); }),
     INTERNAL("System.AppDomain::GetAssemblies", (Object*, bool) -> Object* {
         std::vector<Assembly*> all;

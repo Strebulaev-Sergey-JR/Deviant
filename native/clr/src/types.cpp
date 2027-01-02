@@ -1,9 +1,11 @@
 #include "types.h"
+#include "standin.h"
 
 #include <algorithm>
 #include <cstdarg>
 #include <cstdlib>
 
+#include "core.h"
 #include "runtime.h"
 #include "system.h"
 
@@ -218,6 +220,14 @@ bool layFieldsOut(Class* cls) {
     if (cls->valueType && size > 0x100000) return fail(cls, "it is larger than a megabyte");
     std::sort(words.begin(), words.end());
     words.erase(std::unique(words.begin(), words.end()), words.end());
+    if (known.core && known.corlib && image == known.corlib->image && same(cls->name, "RawArrayData")) {
+        for (Field& field : cls->fields) {
+            if (same(field.name, "Length")) field.offset = ARRAY_LENGTH;
+            else if (same(field.name, "Padding")) field.offset = ARRAY_LENGTH + 4;
+            else if (same(field.name, "Data")) field.offset = ARRAY_DATA;
+        }
+        size = ARRAY_DATA + 8;
+    }
     cls->pointers = pack(words);
     cls->hasPointers = cls->pointers.any();
     cls->size = size;
@@ -753,8 +763,9 @@ Sig* readSignature(Image* image, Reader& reader, const Context& context, Arena& 
     sig->ret = readType(image, reader, context);
     if (!sig->ret) return nullptr;
     std::vector<Type*> params;
+    sig->fixed = count;
     for (u32 n = 0; n < count; n++) {
-        if (El(reader.peek()) == El::Sentinel) reader.byte();
+        if (El(reader.peek()) == El::Sentinel) { reader.byte(); sig->fixed = n; }
         params.push_back(readType(image, reader, context));
         if (!params.back()) return nullptr;
     }
@@ -943,7 +954,9 @@ bool needFields(Class* cls) {
         Image* const image = cls->image;
         u32 first, last;
         image->range(TYPE_DEF, cls->token & 0xFFFFFF, column::TYPE_FIELDS, FIELD, first, last);
-        Span<Field> fields{reinterpret_cast<Field*>(typeArena.take(sizeof(Field) * (last - first + 1))), last - first};
+        std::vector<Field> added;
+        if (known.core && known.corlib && image == known.corlib->image) core::addFields(cls, added);
+        Span<Field> fields{reinterpret_cast<Field*>(typeArena.take(sizeof(Field) * (last - first + u32(added.size()) + 1))), last - first + u32(added.size())};
         for (u32 row = first; row < last; row++) {
             Field& field = *new (&fields[row - first]) Field();
             field.parent = cls;
@@ -960,6 +973,7 @@ bool needFields(Class* cls) {
             }
             if (cls->enumType && !field.isStatic()) cls->element = field.type->cls;
         }
+        for (u32 n = 0; n < added.size(); n++) new (&fields[last - first + n]) Field(added[n]);
         cls->fields = fields;
     }
     cls->hasFields = true;
@@ -1062,6 +1076,13 @@ bool needMethods(Class* cls) {
         if (image == (known.corlib ? known.corlib->image : nullptr) && same(cls->name, "AnonHostModuleHolder") && cls->cctor) {
             cls->cctor->rva = 0;
             cls->cctor->impl |= flag::INTERNAL_CALL;
+        }
+        // Of the library of .NET, what is ours to do is an internal call from here on, whatever it was.
+        if (known.core && known.corlib && image == known.corlib->image) for (Method* const method : cls->methods) {
+            if (!core::owns(cls, method)) continue;
+            method->rva = 0;
+            method->flags &= u16(~flag::PINVOKE);
+            method->impl |= flag::INTERNAL_CALL;
         }
     }
     cls->hasMethods = true;
@@ -1179,6 +1200,16 @@ bool needTable(Class* cls) {
             if (declaration->cls->isInterface()) continue;
             needTable(declaration->cls);
             if (declaration->slot >= 0 && size_t(declaration->slot) < slots.size()) slots[size_t(declaration->slot)] = body;
+        }
+    }
+    // A method that gives more than the one it stands in for has a slot of its own (.NET 5). Whoever
+    // overrides it further down is meant through the old slot as well, the nearest parent first.
+    for (Class* at = parent; at; at = at->parent) {
+        if (!at->overrides) continue;
+        for (const auto& [declaration, body] : *at->overrides) {
+            if (declaration->cls->isInterface() || declaration->slot < 0 || body->slot < 0) continue;
+            if (size_t(declaration->slot) >= slots.size() || size_t(body->slot) >= slots.size() || !body->token) continue;
+            if (hasAttribute(body->cls->image, body->token, "System.Runtime.CompilerServices", "PreserveBaseOverridesAttribute")) slots[size_t(declaration->slot)] = slots[size_t(body->slot)];
         }
     }
     cls->slots = typeArena.copy(slots);
@@ -1363,6 +1394,8 @@ Method* methodFromToken(Image* image, u32 token, const Context& context) {
             Reader reader{blob.data, blob.data + blob.size};
             Sig* const sig = readSignature(image, reader, contextOf(definition), once);
             if (!sig) return nullptr;
+            // A call with arguments of any number names them all; the method has the fixed ones.
+            if (sig->varargs) sig->params = {sig->params.begin(), sig->fixed};
             if (Method* const found = findBySignature(cls, name, sig, true)) return found;
             Sig* const closed = inflate(sig, contextOf(cls), once);
             for (Class* at = cls->parent; at; at = at->parent) if (Method* const found = findBySignature(at, name, closed, false)) return found;
@@ -1482,6 +1515,13 @@ static Method* interfaceTarget(Class* cls, Method* asked) {
     Method* const method = beforeArguments(asked);
     Class* interface = method->cls;
     needTable(cls);
+    if (cls->type.el == El::SzArray && isArrayInterface(interface) && known.core) {
+        // SZArrayHelper's methods are called with the array in the place of the helper.
+        Class* const helper = findKnown("System", "SZArrayHelper");
+        Method* const found = helper ? findMethod(helper, method->name, -1, false) : nullptr;
+        if (!found) return nullptr;
+        return found->arguments ? instantiate(found, {interface->arguments[0]}) : found;
+    }
     if (cls->type.el == El::SzArray && isArrayInterface(interface)) {
         const char* const kind = interface->definition->name;
         const bool list = same(kind, "IList`1");
@@ -1532,10 +1572,47 @@ static Method* interfaceTarget(Class* cls, Method* asked) {
     return body ? withArguments(body, asked) : nullptr;
 }
 
+// The body of a static method of an interface for a type that implements it (C# 11): one the type
+// or a parent of it names for it, else a public one alike, else what the interfaces do by default.
+Method* staticTarget(Class* cls, Method* asked) {
+    const Guard guard(typeLock);
+    Method* const method = beforeArguments(asked);
+    Class* const interface = method->cls;
+    needTable(cls);
+    // One that takes less or gives more will do.
+    if (cls != interface && std::find(cls->interfaces.begin(), cls->interfaces.end(), interface) == cls->interfaces.end()) {
+        Class* suitable = nullptr;
+        for (Class* const other : cls->interfaces) if (variantMatch(other, interface)) { suitable = other; break; }
+        if (!suitable) return nullptr;
+        needMethods(interface);
+        needMethods(suitable);
+        for (u32 n = 0; n < interface->methods.count; n++) {
+            if (interface->methods[n] != method) continue;
+            Method* const target = staticTarget(cls, suitable->methods[n]);
+            return target ? withArguments(target, asked) : nullptr;
+        }
+        return nullptr;
+    }
+    Sig* const sig = method->signature();
+    for (Class* at = cls; at; at = at->parent) {
+        needTable(at);
+        if (at->overrides) for (const auto& [declaration, body] : *at->overrides) if (declaration == method) return withArguments(body, asked);
+        if (at->isInterface()) continue;
+        needMethods(at);
+        for (Method* const own : at->methods) {
+            if (!own->isStatic() || (own->flags & flag::ACCESS_MASK) != flag::PUBLIC || !same(own->name, method->name)) continue;
+            if (sameSignature(own->signature(), sig)) return withArguments(own, asked);
+        }
+    }
+    Method* const body = byDefault(cls, method);
+    return body ? withArguments(body, asked) : nullptr;
+}
+
 Method* findTarget(Class* cls, Method* method) {
     if (!method->isVirtual() || !method->cls->isInterface()) return virtualTarget(cls, method);
     const Guard guard(typeLock);
-    return interfaceTarget(cls, method);
+    Method* const target = interfaceTarget(cls, method);
+    return !target && cls->standIn ? standInMethod(cls, method) : target;
 }
 
 Method* virtualTarget(Class* cls, Method* method) {
@@ -1544,7 +1621,8 @@ Method* virtualTarget(Class* cls, Method* method) {
         const Guard guard(typeLock);
         auto& known = targets[mix(cls, uintptr_t(method))];
         for (const auto& [key, target] : known) if (key.first == cls && key.second == method) return target;
-        Method* const target = interfaceTarget(cls, method);
+        Method* target = interfaceTarget(cls, method);
+        if (!target && cls->standIn) target = standInMethod(cls, method);
         targets[mix(cls, uintptr_t(method))].push_back({{cls, method}, target});
         return target;
     }
@@ -1675,11 +1753,12 @@ bool initTypes(Assembly* corlib) {
     // Nothing may look into signatures until all of them are there.
     for (const auto& [to, name] : wanted) if (!(*to = findClass(image, "System", name))) return lose<Class>("System.%s is not in the class library", name);
     known.corlib = corlib;
+    known.core = corlib->name.name == "System.Private.CoreLib";
     // Old players' library names the type of its types otherwise, and a thread is one object there.
-    known.mono2 = !findClass(image, "System.Threading", "InternalThread");
+    known.mono2 = !known.core && !findClass(image, "System.Threading", "InternalThread");
     if (!(known.runtimeType = findClass(image, "System", known.mono2 ? "MonoType" : "RuntimeType"))) return lose<Class>("System.%s is not in the class library", known.mono2 ? "MonoType" : "RuntimeType");
     known.thread = findKnown("System.Threading", "Thread");
-    known.internalThread = known.mono2 ? known.thread : findKnown("System.Threading", "InternalThread");
+    known.internalThread = known.mono2 || known.core ? known.thread : findKnown("System.Threading", "InternalThread");
     known.threadAbort = findKnown("System.Threading", "ThreadAbortException");
     return known.thread && known.internalThread && known.threadAbort;
 }

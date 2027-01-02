@@ -78,6 +78,11 @@ struct alignas(16) State {
     // The place in the processor's own code at which the thread was last stopped. Others are told only of the
     // program's place there, and whoever asks where the time goes wants to know the other.
     uint64_t stoppedAt = 0;
+    // All 80 bits of numbers of the x87 unit that a helper put into the places of `media`, which may be
+    // more than a double holds, and the double that was made of them. Each counts only while that double
+    // is still there, whatever its sign, and all bits set stands for none.
+    uint64_t exactOf[8] = {~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull};
+    uint8_t exact[8][16] = {};
 
     uint32_t flags() const;  // as x86 keeps them
     void setFlags(uint32_t flags);

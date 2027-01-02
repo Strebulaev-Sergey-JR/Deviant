@@ -7,6 +7,8 @@
 #include "import.h"
 #include "marshal.h"
 #include "written.h"
+#include "standin.h"
+#include "varargs.h"
 
 namespace clr {
 
@@ -307,6 +309,7 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
     Sig* const sig = method->signature();
     if (sig->convention == 0xFF || !needLayout(method->cls)) return missingHere();
     needTable(method->cls);
+    if (sig->varargs) return callVariable(method, token);
     const size_t count = sig->params.count + (sig->hasThis ? 1 : 0);
     if (stack.size() < count) { unsupported("its stack is empty where something is needed"); return; }
     std::vector<Value> arguments(stack.end() - long(count), stack.end());
@@ -333,6 +336,14 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
                     if (target) { method = target; virtually = false; }
                 }
             }
+        }
+    } else if (with && method->isVirtual() && method->cls->isInterface()) {
+        // A static method of an interface, as generic code calls it for the type it was made for.
+        Method* const target = staticTarget(with, method);
+        if (target) {
+            if (!needLayout(target->cls)) return missingHere();
+            needTable(target->cls);
+            method = target;
         }
     }
     if (sig->hasThis && op == CALLVIRT && !method->cls->valueType) {
@@ -375,6 +386,61 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
     call(method, arguments, virtually);
 }
 
+// A method that ends by calling itself starts over in the same frame, so that a recursion which relies
+// on that, as F# and some compilers write it, does not run out of stack. False leaves it a plain call.
+bool Importer::tailToItself(u32 token, u32 at) {
+    Level& own = *level;
+    if (own.outer || own.monitor || !c.regions.empty() || own.method->signature()->varargs) return false;
+    if (methodFor(own, token) != own.method || stack.size() != own.arguments.size()) return false;
+    for (const Argument& argument : own.arguments) if (!argument.slot) return false;
+    // Each of them is a value of its own already, so one may take the place of another.
+    for (size_t n = 0; n < stack.size(); n++) storeValue(own.arguments[n].type, slotAddress(own.arguments[n].slot), 0, stack[n], nullptr, 0);
+    stack.clear();
+    for (size_t n = 0; n < own.locals.size(); n++) zero(slotAddress(own.locals[n]), own.localTypes[n]);
+    enter(0, at);
+    return true;
+}
+
+// A call with arguments of any number: those behind the fixed ones are written down with their types,
+// and where is said right before the call.
+void Importer::callVariable(Method* method, u32 token) {
+    Sig* const sig = method->signature();
+    // What is handed beyond the fixed arguments stands only at the call.
+    Sig* said = nullptr;
+    if (token >> 24 == MEMBER_REF && !level->written) {
+        const Blob blob = level->image->blob(MEMBER_REF, token & 0xFFFFFF, column::MEMBER_SIGNATURE);
+        Reader reader{blob.data, blob.data + blob.size};
+        const Guard guard(typeLock);
+        said = readSignature(level->image, reader, level->context);
+        if (!said) return missingHere();
+    }
+    const u32 more = said ? said->params.count - said->fixed : 0;
+    const size_t count = sig->params.count + (sig->hasThis ? 1 : 0);
+    if (stack.size() < count + more) { unsupported("its stack is empty where something is needed"); return; }
+    const size_t one = sizeof(Variable);
+    Slot* const list = c.newSlot(u32(sizeof(uptr) + (more ? more : 1) * one), 8);
+    list->exposed = true;
+    store(M_PTR, slotAddress(list), 0, number(K_PTR, more), nullptr, 0);
+    for (u32 n = more; n-- > 0;) {
+        Type* const type = said->params[said->fixed + n];
+        if (!type->byref && type->cls->valueType && !needLayout(type->cls)) return missingHere();
+        const Value value = pop();
+        Slot* const slot = value.isStruct() ? value.slot : temporary(type);
+        slot->exposed = true;
+        if (!value.isStruct()) storeValue(type, slotAddress(slot), 0, value, nullptr, 0);
+        const i64 at = i64(sizeof(uptr) + n * one);
+        store(M_PTR, slotAddress(list), at, symbol(SymKind::TypePtr, type->cls, type->byref), nullptr, 0);
+        store(M_PTR, slotAddress(list), at + i64(sizeof(void*)), slotAddress(slot), nullptr, 0);
+        store(M_PTR, slotAddress(list), at + 2 * i64(sizeof(void*)), symbol(SymKind::ClassPtr, type->cls), nullptr, 0);
+    }
+    std::vector<Value> arguments(stack.end() - long(count), stack.end());
+    stack.resize(stack.size() - count);
+    if (sig->hasThis && !method->cls->valueType) nullCheck(arguments[0].ins);
+    helper(handVariables, K::None, {slotAddress(list)});
+    // Such methods are hardly ever virtual; if one is, the object decides as for any other.
+    call(method, arguments, method->isVirtual() && !(method->flags & flag::FINAL));
+}
+
 void Importer::importPointerCall(u32 token) {
     Sig* sig;
     if (level->written) {
@@ -415,6 +481,12 @@ void Importer::importNew(u32 token) {
     std::vector<Value> arguments(stack.end() - long(count), stack.end());
     stack.resize(stack.size() - count);
     if (cls->isArray()) { arrayCall(method, arguments); return; }
+    // A class that is only described here: the object is made by Windows.
+    if ((cls->flags & flag::IMPORT) && !cls->valueType && !cls->delegate && !count) {
+        Ins* const made = helper(comCreate, K_PTR, {symbol(SymKind::ClassPtr, cls)});
+        made->flags |= NOT_NULL;
+        return push(made, &cls->type);
+    }
     if (cls->flags & flag::ABSTRACT_TYPE) {
         helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("InvalidOperationException")), number(K_PTR, 0)}, false);
         return;
@@ -609,11 +681,21 @@ bool Importer::tryInline(Method* method, std::vector<Value>& arguments) {
 bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
     Class* const cls = method->cls;
     if (cls->image != known.corlib->image && !same(cls->name, "Unsafe")) return false;
+    if (known.core && cls->image == known.corlib->image && coreIntrinsic(method, arguments)) return true;
     const char *const space = cls->space, *const owner = cls->name, *const name = method->name;
     Sig* const sig = method->signature();
     const u32 count = sig->params.count;
     const auto at = [&](size_t n) { return arguments[n].ins; };
     const auto gives = [&](Ins* value) { push(value, sig->ret); return true; };
+    // A domain that was made is the object itself, not a stand-in for one elsewhere (see icalls.cpp).
+    if (same(space, "System.Runtime.Remoting") && same(owner, "RemotingServices") && same(name, "GetDomainProxy") && count == 1) return gives(at(0));
+    // Straight to the object of COM: the class library would go by way of a proxy of its own.
+    if (same(space, "System.Runtime.InteropServices") && same(owner, "Marshal") && same(name, "GetObjectForIUnknown") && count == 1)
+        return gives(helper(comObjectFor, K_PTR, {at(0)}));
+    if (same(space, "System.Runtime.InteropServices") && same(owner, "Marshal") && count == 1 && !sig->hasThis) {
+        if (same(name, "IsComObject")) return gives(helper(isComObjectCall, K::I32, {at(0)}));
+        if (same(name, "ReleaseComObject")) return gives(helper(releaseComObject, K::I32, {at(0)}));
+    }
     if (same(space, "System")) {
         if (same(owner, "Math") || same(owner, "MathF")) {
             if (!count || !isPlain(sig->params[0])) return false;

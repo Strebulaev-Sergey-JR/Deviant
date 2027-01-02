@@ -52,6 +52,11 @@ public:
     Id pointer(spv::StorageClass where, Id to) { return type(spv::Op::OpTypePointer, {uint32_t(where), to}); }
 
     Id constant(Id type, uint32_t bits) { return once(spv::Op::OpConstant, type, &bits, 1); }
+    // One of 64 bits, by its halves.
+    Id constant2(Id type, uint32_t low, uint32_t high) {
+        const uint32_t words[] = {low, high};
+        return once(spv::Op::OpConstant, type, words, 2);
+    }
     Id u32(uint32_t v) { return constant(tU32(), v); }
     Id i32(int32_t v) { return constant(tI32(), uint32_t(v)); }
     Id f32(float v) { return constant(tF32(), std::bit_cast<uint32_t>(v)); }

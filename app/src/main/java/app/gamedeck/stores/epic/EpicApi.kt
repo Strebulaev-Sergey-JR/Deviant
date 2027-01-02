@@ -1,6 +1,7 @@
 package app.gamedeck.stores.epic
 
 import android.content.Context
+import app.gamedeck.stores.LauncherKind
 import app.gamedeck.stores.StoreGame
 import app.gamedeck.stores.StoreHttp
 import org.json.JSONArray
@@ -93,15 +94,12 @@ object EpicApi {
         fun image(vararg types: String) = types.firstNotNullOfOrNull { images[it]?.takeIf { url -> url.startsWith("https://") } }
         val extra = JSONObject()
             .put("namespace", namespace).put("item", item)
-            // Games of EA and Ubisoft start only through their launchers.
-            .put(
-                "launcher",
-                values["thirdpartymanagedapp"].orEmpty().isNotEmpty() || values["thirdpartymanagedprovider"].orEmpty().isNotEmpty() ||
-                    values["partnerlinktype"].orEmpty().isNotEmpty(),
-            )
             .put("offline", !values["canrunoffline"].equals("false", ignoreCase = true))
             .put("token", values["ownershiptoken"].equals("true", ignoreCase = true))
             .put("arguments", values["additionalcommandline"].orEmpty())
+        // Games of EA and Ubisoft start only through their launchers.
+        LauncherKind.of(listOf("thirdpartymanagedapp", "thirdpartymanagedprovider", "partnerlinktype").map { values[it].orEmpty() })
+            ?.let { extra.put("launcher", true).put("launcherKind", it.name) }
         return StoreGame(
             record.getString("appName"), about.optString("title").ifEmpty { record.optString("sandboxName") },
             image("DieselGameBoxTall", "Thumbnail"), image("DieselGameBox", "Thumbnail"), extra,

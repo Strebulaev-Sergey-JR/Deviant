@@ -16,7 +16,9 @@ import android.widget.TextView
 import android.widget.Toast
 import app.gamedeck.Language
 import app.gamedeck.R
+import app.gamedeck.lowScreen
 import app.gamedeck.notice
+import app.gamedeck.px
 import app.gamedeck.showFullscreen
 import app.gamedeck.size
 import app.gamedeck.themed
@@ -54,6 +56,21 @@ object ReportDialog {
         // The system may have cleared its cache meanwhile.
         draft.files.removeAll { it.stored == null && !it.file.exists() }
         message.setText(draft.text)
+        if (activity.lowScreen) {
+            // Little height: the buttons in the window's middle come first, where they are seen whole
+            // however long the words under them are.
+            val actions = view.findViewById<View>(R.id.report_actions)
+            val column = actions.parent as LinearLayout
+            column.removeView(actions)
+            (actions.layoutParams as LinearLayout.LayoutParams).run {
+                topMargin = 0
+                bottomMargin = actions.px(8)
+            }
+            column.addView(actions, 0)
+            column.setPadding(column.paddingLeft, 0, column.paddingRight, 0)
+            message.minLines = 2
+            message.maxLines = 4
+        }
         // Files go only to our own address.
         if (address.isEmpty()) {
             attach.visibility = View.GONE

@@ -713,6 +713,7 @@ HRESULT askFace(Interface* owner, Device* device, std::atomic<Face*>& slot, REFI
 
 #define FACES(Interface) template HRESULT askFace<Interface>(Interface*, Device*, std::atomic<Face*>&, REFIID, void**);
 FACES(ID3D11Buffer)
+FACES(ID3D11Fence)
 FACES(ID3D11Texture1D)
 FACES(ID3D11Texture2D1)
 FACES(ID3D11Texture3D1)

@@ -62,6 +62,7 @@ u8* nearStart() { return base + CODE; }
 u8* nearEnd() { return base + CODE + NEAR; }
 u8* heapStart() { return base + CODE + NEAR; }
 u8* heapEnd() { return base + CODE + NEAR + HEAP; }
+u8* moreHeap(size_t) { return nullptr; }
 u8* poolStart() { return heapEnd(); }
 u8* poolEnd() { return heapEnd() + POOL; }
 bool commit(u8* at, size_t size) { return mprotect(at, size, PROT_READ | PROT_WRITE | (at < codeEnd() ? PROT_EXEC : 0)) == 0; }
