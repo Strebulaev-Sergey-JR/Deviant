@@ -43,7 +43,10 @@ PROJECT
     failed=1
     echo "failed  $name ($way): ended with $ours instead of $right"
     diff -a "$work/right" "$work/ours" | head -30
-    tail -40 "$work/ours.err"
+    head -60 "$work/ours.err"
+    tail -20 "$work/ours.err"
+    # The methods it got to: the last ones say where it went wrong.
+    CLR_TELL=1 timeout 60 "$engine" --dotnet "$root" "$out/$name.dll" 2>&1 >/dev/null | grep '^compiled:' | tail -40 | cut -c1-200
     [ $ours -ge 128 ] && gdb -q -batch -ex run -ex bt --args "$engine" --dotnet "$root" "$out/$name.dll" 2>&1 | grep -v "^\[\|^warning" | tail -40 | cut -c1-200
     # The first one that does not run says most; the others would say the same.
     [ $name = a_hello ] && exit 1

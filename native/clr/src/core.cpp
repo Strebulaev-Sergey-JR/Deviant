@@ -257,14 +257,44 @@ void started() {
 
 void ending() { run(staticMethod("System", "AppContext", "OnProcessExit", 0), nullptr); }
 
+namespace {
+
+// What the engine can tell of an exception by itself, for one that cannot be asked: its class, what
+// it was given to say, where it came from, and what is inside of it.
+std::string told(Object* exception, int depth) {
+    std::string all = nameOf(exception->cls());
+    if (!isInstance(exception, known.exception)) return all;
+    const auto textOf = [&](const char* name) {
+        const Field* const field = findField(exception->cls(), name);
+        const Object* const value = field ? exception->at<Object*>(field->offset) : nullptr;
+        return value && value->cls() == known.string ? clr::text(static_cast<const String*>(value)) : std::string();
+    };
+    if (const std::string message = textOf("_message"); !message.empty()) all += ": " + message;
+    if (const std::string type = textOf("_typeName"); !type.empty()) all += " [type " + type + "]";
+    if (const std::string argument = textOf("_paramName"); !argument.empty()) all += " [parameter " + argument + "]";
+    const auto* const trace = static_cast<const Array*>(get<Object*>(exception, CLR_FIELD(known.exception, "_stackTrace")));
+    for (u64 n = 0; trace && n + 1 < trace->length && n < 60; n += 2) {
+        const u64* const words = reinterpret_cast<const u64*>(trace->data);
+        all += "\n   at " + nameOf(reinterpret_cast<const Method*>(uintptr_t(words[n])), true) + " IL " + std::to_string(i64(words[n + 1]));
+    }
+    if (Object* const inner = get<Object*>(exception, CLR_FIELD(known.exception, "_innerException")); inner && depth < 6)
+        all += "\n ---> " + told(inner, depth + 1);
+    return all;
+}
+
+} // namespace
+
 void unhandled(Object* exception) {
-    std::string text = "an exception that cannot tell its own name";
+    fflush(stdout);
+    // First what needs nothing of the program: asking it may fail as well.
+    fprintf(stderr, "Unhandled exception. %s\n", told(exception, 0).c_str());
+    fflush(stderr);
     Object* again = nullptr;
     if (Method* const say = findMethod(known.object, "ToString", 0)) {
-        if (Object* const said = invoke(virtualTarget(exception->cls(), say), exception, nullptr, &again); said && !again) text = clr::text(static_cast<String*>(said));
+        Object* const said = invoke(virtualTarget(exception->cls(), say), exception, nullptr, &again);
+        if (again) fprintf(stderr, "Its ToString failed: %s\n", told(again, 0).c_str());
+        else if (said) fprintf(stderr, "It says: %s\n", clr::text(static_cast<String*>(said)).c_str());
     }
-    fflush(stdout);
-    fprintf(stderr, "Unhandled exception. %s\n", text.c_str());
 }
 
 } // namespace clr::core

@@ -37,6 +37,11 @@ bool Importer::coreIntrinsic(Method* method, std::vector<Value>& arguments) {
     if (startsWith(space, "System.Runtime.Intrinsics") && (same(name, "get_IsSupported") || same(name, "get_IsHardwareAccelerated"))) return gives(number(K::I32, 0));
     if (same(space, "System.Numerics") && same(name, "get_IsHardwareAccelerated")) return gives(number(K::I32, 0));
 
+    // Its body calls itself, which stands for an instruction.
+    if (same(space, "System.Threading") && same(owner, "Interlocked") && same(name, "ReadMemoryBarrier")) {
+        place(c.make(Op::Fence, K::None));
+        return true;
+    }
     if (same(space, "System.Runtime.InteropServices") && same(owner, "MemoryMarshal") && same(name, "GetArrayDataReference")) {
         nullCheck(at(0));
         return gives(offset(at(0), ARRAY_DATA));

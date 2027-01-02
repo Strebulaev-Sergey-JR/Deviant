@@ -487,6 +487,31 @@ const Entry internals[] = {
     FUNCTION("System.Delegate::InternalEqualMethodHandles/2", [](Object* a, Object* b) -> bool { return methodOf(a) == methodOf(b); }),
     FUNCTION("System.Delegate::GetTarget/0", [](Object* delegate) -> Object* { return get<Object*>(delegate, CLR_FIELD(known.delegate, "m_target")); }),
 
+    // The environment
+    FUNCTION("System.Environment::get_CurrentManagedThreadId/0", []() -> i32 { return get<i32>(currentThread(), threadField("managed_id")); }),
+    FUNCTION("System.Environment::get_ExitCode/0", []() -> i32 { return exitCode; }),
+    FUNCTION("System.Environment::set_ExitCode/1", [](i32 code) -> void { exitCode = code; }),
+    FUNCTION("System.Environment::get_TickCount/0", []() -> i32 { return i32(sys::ticks() / 10000); }),
+    FUNCTION("System.Environment::get_TickCount64/0", []() -> i64 { return i64(sys::ticks() / 10000); }),
+    FUNCTION("System.Environment::FailFast/1", [](String* message) -> void { fatal("the program gave up: %s", text(message).c_str()); }),
+    FUNCTION("System.Environment::FailFast/2", [](String* message, Object*) -> void { fatal("the program gave up: %s", text(message).c_str()); }),
+    FUNCTION("System.Environment::FailFast/3", [](String* message, Object*, String*) -> void { fatal("the program gave up: %s", text(message).c_str()); }),
+    FUNCTION("System.Diagnostics.Debugger::get_IsAttached/0", []() -> bool { return false; }),
+    FUNCTION("System.Diagnostics.Debugger::IsLogging/0", []() -> bool { return false; }),
+    FUNCTION("System.IO.Stream::HasOverriddenBeginEndRead/0", [](Object*) -> bool { return false; }),
+    FUNCTION("System.IO.Stream::HasOverriddenBeginEndWrite/0", [](Object*) -> bool { return false; }),
+    FUNCTION("System.Threading.ThreadPool::GetNextConfigUInt32Value/4", [](i32, u32* value, u8* isBoolean, void** name) -> i32 {
+        *value = 0;
+        *isBoolean = 0;
+        *name = nullptr;
+        return -1;
+    }),
+    FUNCTION("System.Array::GetCorElementTypeOfElementType/0", [](Array* array) -> i32 {
+        Class* const element = array->cls()->element;
+        return element->enumType ? i32(enumBase(element)->type.el) : elementTypeOf(&element->type);
+    }),
+    FUNCTION("System.GC::GetMemoryInfo/2", [](Object*, i32) -> void {}),
+
     // Exceptions
     FUNCTION("System.Exception::GetStackTrace/0", [](Object* exception) -> Object* {
         const Array* const trace = static_cast<Array*>(get<Object*>(exception, CLR_FIELD(known.exception, "_stackTrace")));
@@ -719,7 +744,45 @@ const Entry qcalls[] = {
     }),
     FUNCTION("NativeLibrary_FreeLib", [](void*) -> void {}),
 
-    // On Linux the library asks the engine for what Windows' kernel has.
+    FUNCTION("ReflectionInvocation_RunModuleConstructor", [](OfType) -> void {}),
+    FUNCTION("ObjectNative_GetMonitorLockContentionCount", []() -> i64 { return 0; }),
+
+    // On Linux the library asks the engine for what Windows' kernel has. It reads why a call failed
+    // from errno, as the numbers Windows has for that.
+    FUNCTION("GetEnvironmentVariableW", [](const char16* name, char16* buffer, u32 size) -> u32 {
+        std::string value;
+        if (!name || !sys::variable(toUtf8(name, std::char_traits<char16>::length(name)).c_str(), value)) {
+            sys::setLastError(203);                  // ERROR_ENVVAR_NOT_FOUND
+            return 0;
+        }
+        const std::u16string wide = toUtf16(value);
+        sys::setLastError(0);
+        if (wide.size() + 1 > size) return u32(wide.size() + 1);
+        memcpy(buffer, wide.c_str(), (wide.size() + 1) * 2);
+        return u32(wide.size());
+    }),
+    FUNCTION("SetEnvironmentVariableW", [](const char16* name, const char16* value) -> i32 {
+        if (!name) return 0;
+        const std::string key = toUtf8(name, std::char_traits<char16>::length(name));
+        const std::string text = value ? toUtf8(value, std::char_traits<char16>::length(value)) : std::string();
+        sys::setVariable(key.c_str(), value ? text.c_str() : nullptr);
+        return 1;
+    }),
+    FUNCTION("GetEnvironmentStringsW", []() -> char16* {
+        std::u16string all;
+        for (const std::string& name : sys::variables()) {
+            std::string value;
+            if (!sys::variable(name.c_str(), value)) continue;
+            all += toUtf16(name + "=" + value);
+            all += u'\0';
+        }
+        all += u'\0';
+        auto* const block = static_cast<char16*>(sys::allocateNative(all.size() * 2));
+        memcpy(block, all.data(), all.size() * 2);
+        return block;
+    }),
+    FUNCTION("FreeEnvironmentStringsW", [](char16* block) -> i32 { sys::freeNative(block); return 1; }),
+    FUNCTION("FormatMessageW", [](i32, void*, u32, i32, void*, i32, void*) -> i32 { return 0; }),
     FUNCTION("CreateEventExW", [](void*, const char16* name, u32 flags, u32) -> sys::Handle {
         i32 error = 0;
         const int length = name ? int(std::char_traits<char16>::length(name)) : 0;
