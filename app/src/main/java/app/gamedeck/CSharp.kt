@@ -3,7 +3,7 @@ package app.gamedeck
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import app.gamedeck.play.DotNetCore
+import app.gamedeck.play.DotNetNeeds
 import app.gamedeck.play.Facts
 import app.gamedeck.play.GameSettings
 import app.gamedeck.play.Programs
@@ -174,7 +174,7 @@ object CSharp {
             val programs = programs(context, appId)
             val foreign = programs.firstOrNull()?.takeIf(Scripts::foreign) ?: programs.drop(1).firstOrNull { Scripts.unity(it) && Scripts.foreign(it) }
             if (foreign != null) {
-                refuse(context, "the game needs an engine that ours does not stand for: ${DotNetCore.needs(foreign) ?: "another Mono"}")
+                refuse(context, "the game needs an engine that ours does not stand for: ${DotNetNeeds.of(foreign) ?: "another Mono"}")
             }
             return null
         }

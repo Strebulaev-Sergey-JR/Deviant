@@ -53,7 +53,7 @@ class Scripts(val name: String, val engine: File, val code: File, val player: Fi
         /** Whether a game brings an engine for C# that [of] is not for, another Mono or .NET: it must not run with that one. */
         fun foreign(program: File): Boolean {
             val folder = program.parentFile ?: return false
-            if (DotNetCore.needs(program) != null) return true
+            if (DotNetCore.stands(program)) return true
             val data = Unity.find(folder, program.nameWithoutExtension + "_Data") ?: return false
             return Unity.find(data, "Managed")?.isDirectory == true && of(program) == null
         }
