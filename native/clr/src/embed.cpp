@@ -766,7 +766,7 @@ API void mono_jit_cleanup(Domain*) { endIt(); }
 
 // Pictures of the memory, for the profiler of a development build.
 namespace { struct Piece { void* at; size_t size; }; }
-API void mono_unity_gc_heap_foreach(void (*each)(void*, void*), void* data) { Piece all{sys::heapStart(), size_t(heapBytes())}; each(&all, data); }
+API void mono_unity_gc_heap_foreach(void (*each)(void*, void*), void* data) { eachHeapPiece([&](u8* at, size_t size) { Piece piece{at, size}; each(&piece, data); }); }
 API void mono_unity_gc_handles_foreach_get_target(void (*each)(void*, void*), void* data) { eachHeld([&](Object* object) { each(object, data); }); }
 API void mono_unity_domain_mempool_chunk_foreach(Domain*, void (*each)(void*, void*), void* data) { Piece all{sys::nearStart(), nearUsed()}; each(&all, data); }
 API void mono_unity_root_domain_mempool_chunk_foreach(void (*)(void*, void*), void*) {}
@@ -829,19 +829,19 @@ struct Liveness {
     void* data;
     // Memory of its own, with room for any number of objects the heap can hold: while the world
     // stands still nobody may ask the C library for some.
-    size_t heap;
+    size_t places, most;
     u64* seen;                              // a bit for each place an object can be at
     struct List { Object** all; size_t count; } waiting, results;
 };
 }
 namespace {
 void liveObject(Liveness& state, Object* object) {
-    const u8* const at = reinterpret_cast<const u8*>(object);
-    if (!object || at < sys::heapStart() || at >= sys::heapStart() + state.heap) return;
-    const u64 number = u64(at - sys::heapStart()) / 16;
+    size_t number;
+    if (!object || !heapPlace(object, &number) || number >= state.places) return;
     u64& word = state.seen[number / 64];
     if (word >> (number % 64) & 1) return;
     word |= 1ull << (number % 64);
+    if (state.results.count >= state.most || state.waiting.count >= state.most) return;
     const Class* const cls = object->cls();
     if (!state.filter || cls == state.filter || subclassOf(object->cls(), state.filter)) state.results.all[state.results.count++] = object;
     const bool holds = cls->isArray() ? isReference(&cls->element->type) || cls->element->hasPointers : cls->hasPointers;
@@ -863,12 +863,13 @@ void liveAll(Liveness& state) {
 }
 static void prepare(Liveness& state) {
     if (state.seen) return;
-    state.heap = size_t(alignUp(heapBytes(), 1 << 20));
-    state.seen = reinterpret_cast<u64*>(sys::pages(state.heap / 128));
-    for (Liveness::List* const list : {&state.waiting, &state.results}) list->all = reinterpret_cast<Object**>(sys::pages(state.heap / 16 * sizeof(Object*)));
+    state.places = heapPlaces();
+    state.most = std::max<size_t>(heapMostObjects(), 1);
+    state.seen = reinterpret_cast<u64*>(sys::pages(state.places / 8));
+    for (Liveness::List* const list : {&state.waiting, &state.results}) list->all = reinterpret_cast<Object**>(sys::pages(state.most * sizeof(Object*)));
     if (!state.seen || !state.waiting.all || !state.results.all) fatal("there is no memory to look for assets that are used");
 }
-API Liveness* mono_unity_liveness_allocate_struct(Class* filter, u32, void (*found)(void**, int, void*), void* data, void*) { return new Liveness{filter, found, data, 0, nullptr, {}, {}}; }
+API Liveness* mono_unity_liveness_allocate_struct(Class* filter, u32, void (*found)(void**, int, void*), void* data, void*) { return new Liveness{filter, found, data, 0, 0, nullptr, {}, {}}; }
 API void mono_unity_liveness_calculation_from_root(Object* object, Liveness* state) {
     prepare(*state);
     liveObject(*state, object);
@@ -883,8 +884,8 @@ API void mono_unity_heap_validation_from_statics(Liveness*) {}
 API void mono_unity_liveness_finalize(Liveness*) {}
 API void mono_unity_liveness_free_struct(Liveness* state) {
     if (state->seen) {
-        sys::freePages(reinterpret_cast<u8*>(state->seen), state->heap / 128);
-        for (const Liveness::List* const list : {&state->waiting, &state->results}) sys::freePages(reinterpret_cast<u8*>(list->all), state->heap / 16 * sizeof(Object*));
+        sys::freePages(reinterpret_cast<u8*>(state->seen), state->places / 8);
+        for (const Liveness::List* const list : {&state->waiting, &state->results}) sys::freePages(reinterpret_cast<u8*>(list->all), state->most * sizeof(Object*));
     }
     delete state;
 }

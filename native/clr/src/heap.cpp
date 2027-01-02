@@ -1,4 +1,6 @@
-// Memory for objects. Nothing ever moves, because the player holds bare addresses. What is alive
+// Memory for objects. Nothing ever moves, because the player holds bare addresses. A game of 32 bits
+// has no room to set much aside, so the memory of its objects is one stretch at first and gets more,
+// wherever there are addresses left, when that one is full. What is alive
 // is found while the program runs on: it only stands still for a few moments, to agree that marking
 // has begun and to look at what the stacks hold. A player that does not ask for steps
 // may store references without telling. With that one everything alive is read once more, in the
@@ -18,7 +20,8 @@ void (*onCollection)(int stage);
 namespace {
 
 constexpr u32 BLOCK = 16 << 10, GRANULES = BLOCK / 16;
-enum Kind : u8 { FREE, SMALL, LARGE, REST, DIRTY, LEAVING };  // DIRTY: free, with what was in it. LEAVING: free soon
+// DIRTY: free, with what was in it. LEAVING: free soon. OUTSIDE: not a place for objects.
+enum Kind : u8 { FREE, SMALL, LARGE, REST, DIRTY, LEAVING, OUTSIDE };
 bool isFree(u8 kind) { return kind == FREE || kind == DIRTY; }
 
 struct Block {
@@ -30,11 +33,36 @@ struct Block {
     u64 marks[GRANULES / 64], used[GRANULES / 64];
 };
 
+// Blocks are numbered by where they are from the base. Where memory may be got anywhere the base is
+// address zero, so that every address has its block.
 u8* base;
 u8* kinds;                   // of each block
 u32* distances;              // how far a later block of a large object is from its first one
-Block* blocks;
-u32 blockCount, highest, lowestFree;
+u32 blockCount;              // of all that can have a number
+
+// The books of the blocks, made for so many at a time, and only once one of them is used.
+constexpr u32 CHUNK = 1024, CHUNKS = 256;
+Block* books[CHUNKS];
+u32 chunks[CHUNKS];          // which have books, in the order they got them
+u32 places[CHUNKS];          // where each of them is in that order
+std::atomic<u32> chunkCount;
+
+// A stretch of reserved addresses. No object and nothing that is given back lies across two of them.
+struct Segment { u32 from, to, committed, lowest; };  // in blocks; nothing is free below lowest
+constexpr u32 SEGMENTS = 1024;
+Segment segments[SEGMENTS];
+u32 segmentCount, committedBlocks;
+
+Block& blockAt(u32 number) { return books[number / CHUNK][number % CHUNK]; }
+u8* addressOf(u32 number) { return reinterpret_cast<u8*>(uptr(base) + uptr(number) * BLOCK); }
+// To go through all blocks that have books, by their place in the order of those.
+u32 cells() { return chunkCount.load(std::memory_order_acquire) * CHUNK; }
+u32 numberAt(u32 cell) { return chunks[cell / CHUNK] * CHUNK + cell % CHUNK; }
+Segment& segmentOf(u32 number) {
+    u32 n = 0;
+    while (n + 1 < segmentCount && (number < segments[n].from || number >= segments[n].to)) n++;
+    return segments[n];
+}
 std::atomic<u32> epoch{1};               // one for each collection: it goes on where its marking ends
 
 std::mutex heapLock;
@@ -157,15 +185,19 @@ Stack grey;
 struct Handed { Handed* next; u32 count, epoch; Object* items[510]; };
 std::atomic<Handed*> handed;
 
-u32 blockOf(const void* at) { return u32((static_cast<const u8*>(at) - base) / BLOCK); }
-bool inside(const void* at) { return at >= base && at < base + size_t(highest) * BLOCK; }
+u32 blockOf(const void* at) { return u32((uptr(at) - uptr(base)) / BLOCK); }
+u32 offsetOf(const void* at) { return u32(uptr(at) % BLOCK); }          // the base is a multiple of it
+bool inside(const void* at) {
+    const uptr number = (uptr(at) - uptr(base)) / BLOCK;
+    return number < blockCount && kinds[number] != OUTSIDE;
+}
 
 // Sets the mark; false when it was there already.
 bool mark(Object* object) {
     const u32 number = blockOf(object);
-    Block& block = blocks[number];
+    Block& block = blockAt(number);
     if (kinds[number] == LARGE) return !(std::atomic_ref<u64>(block.marks[0]).fetch_or(1, std::memory_order_relaxed) & 1);
-    const u32 granule = u32((reinterpret_cast<u8*>(object) - base) % BLOCK) / 16;
+    const u32 granule = offsetOf(object) / 16;
     const u64 bit = 1ull << (granule % 64);
     std::atomic_ref<u64> word(block.marks[granule / 64]);
     if (word.load(std::memory_order_relaxed) & bit) return false;
@@ -173,9 +205,9 @@ bool mark(Object* object) {
 }
 bool marked(const Object* object) {
     const u32 number = blockOf(object);
-    if (kinds[number] == LARGE) return blocks[number].marks[0] & 1;
-    const u32 granule = u32((reinterpret_cast<const u8*>(object) - base) % BLOCK) / 16;
-    return blocks[number].marks[granule / 64] >> (granule % 64) & 1;
+    if (kinds[number] == LARGE) return blockAt(number).marks[0] & 1;
+    const u32 granule = offsetOf(object) / 16;
+    return blockAt(number).marks[granule / 64] >> (granule % 64) & 1;
 }
 void reach(Object* object, Stack& to = grey) { if (object && inside(object) && mark(object)) to.push(object); }
 
@@ -273,18 +305,20 @@ bool take(Stack& own) {
 // What is marked in a few blocks, for references that came there after it was looked at.
 bool lookAgain(Stack& own) {
     constexpr u32 FEW = 8;
-    if (together.block.load(std::memory_order_relaxed) >= highest) return false;
+    const u32 all = cells();
+    if (together.block.load(std::memory_order_relaxed) >= all) return false;
     const u32 first = together.block.fetch_add(FEW);
-    for (u32 number = first; number < std::min(first + FEW, highest); number++) {
-        Block& block = blocks[number];
-        u8* const at = base + size_t(number) * BLOCK;
+    for (u32 cell = first; cell < std::min(first + FEW, all); cell++) {
+        const u32 number = numberAt(cell);
+        Block& block = blockAt(number);
+        u8* const at = addressOf(number);
         if (kinds[number] == LARGE && marked(reinterpret_cast<Object*>(at))) look(reinterpret_cast<Object*>(at), own);
         if (kinds[number] != SMALL || !block.hasReferences) continue;
         for (u32 n = 0; n < GRANULES / 64; n++)
             for (u64 bits = std::atomic_ref<u64>(block.marks[n]).load(std::memory_order_relaxed); bits; bits &= bits - 1)
                 look(reinterpret_cast<Object*>(at + (n * 64 + u32(__builtin_ctzll(bits))) * 16), own);
     }
-    return first < highest;
+    return first < all;
 }
 // Who is counted as looking may still put something on the shelf, so all is found when nobody is.
 void lookTogether(Stack& own) {
@@ -335,7 +369,7 @@ void callHelpers() {
     together.asked.notify_all();
 }
 void drainTogether(bool again) {
-    together.block = again ? 0 : highest;
+    together.block = again ? 0 : cells();
     together.looking = 1;
     together.stage = Together::Now;
     lookTogether(grey);
@@ -347,15 +381,15 @@ Object* find(const void* pointer) {
     if (!inside(pointer)) return nullptr;
     u32 number = blockOf(pointer);
     if (kinds[number] == REST) number -= distances[number];
-    if (kinds[number] == LARGE) return reinterpret_cast<Object*>(base + size_t(number) * BLOCK);
+    if (kinds[number] == LARGE) return reinterpret_cast<Object*>(addressOf(number));
     if (kinds[number] != SMALL) return nullptr;
-    const Block& block = blocks[number];
-    const u32 offset = u32((static_cast<const u8*>(pointer) - base) % BLOCK);
+    const Block& block = blockAt(number);
+    const u32 offset = offsetOf(pointer);
     const u32 start = u32(u64(offset) * block.inverse >> 32) * block.size;
     if (start + block.size > BLOCK) return nullptr;
     const u32 granule = start / 16;
     if (!(block.used[granule / 64] >> (granule % 64) & 1)) return nullptr;
-    return reinterpret_cast<Object*>(base + size_t(number) * BLOCK + start);
+    return reinterpret_cast<Object*>(addressOf(number) + start);
 }
 
 // Anything that looks like an address of an object keeps it.
@@ -366,20 +400,58 @@ void search(const void* from, const void* to) {
 
 // ---- Blocks
 
-u32 takeBlocks(u32 wanted) {
-    u32 start = lowestFree, run = 0;
-    for (u32 n = start; n < blockCount; n++) {
+// The books for the blocks up to a number, false when there is no room for them.
+bool keepBooks(u32 from, u32 to) {
+    for (u32 chunk = from / CHUNK; chunk <= (to - 1) / CHUNK; chunk++) {
+        if (books[chunk]) continue;
+        u8* const made = sys::pages(CHUNK * sizeof(Block));
+        if (!made) return false;
+        books[chunk] = reinterpret_cast<Block*>(made);
+        const u32 count = chunkCount.load(std::memory_order_relaxed);
+        chunks[count] = chunk;
+        places[chunk] = count;
+        chunkCount.store(count + 1, std::memory_order_release);
+    }
+    return true;
+}
+void addSegment(const u8* start, size_t size) {
+    const u32 from = blockOf(start), to = from + u32(size / BLOCK);
+    memset(kinds + from, FREE, to - from);
+    segments[segmentCount++] = {from, to, from, from};
+}
+// A run of free blocks in one stretch.
+u32 takeIn(Segment& segment, u32 wanted) {
+    u32 start = segment.lowest, run = 0;
+    for (u32 n = start; n < segment.to; n++) {
         if (!isFree(kinds[n])) { run = 0; start = n + 1; continue; }
         if (++run < wanted) continue;
-        if (n + 1 > highest) {
-            const u32 from = highest, to = u32(alignUp(n + 1, 64));
-            if (!sys::commit(base + size_t(from) * BLOCK, size_t(std::min(to, blockCount) - from) * BLOCK)) return ~0u;
-            highest = std::min(to, blockCount);
+        if (n + 1 > segment.committed) {
+            const u32 from = segment.committed, to = std::min(u32(alignUp(n + 1, 64)), segment.to);
+            if (!keepBooks(from, to) || !sys::commit(addressOf(from), size_t(to - from) * BLOCK)) return ~0u;
+            segment.committed = to;
+            committedBlocks += to - from;
         }
-        if (start == lowestFree) lowestFree = n + 1;
+        if (start == segment.lowest) segment.lowest = n + 1;
         return start;
     }
     return ~0u;
+}
+// Another stretch, large when there is room for that, and at least as large as what is wanted now.
+bool grow(u32 wanted) {
+    constexpr size_t MUCH = 64 << 20, STEP = 64 << 10;     // the system reserves in steps of 64 KB
+    if (segmentCount == SEGMENTS || wanted >= (3u << 30) / BLOCK) return false;
+    const size_t least = alignUp(size_t(wanted) * BLOCK, STEP);
+    for (size_t size = std::max(least, MUCH);; size = std::max(least, size_t(alignUp(size / 2, STEP)))) {
+        if (u8* const at = sys::moreHeap(size)) { addSegment(at, size); return true; }
+        if (size == least) return false;
+    }
+}
+u32 takeBlocks(u32 wanted) {
+    for (u32 n = 0; n < segmentCount; n++) {
+        const u32 taken = takeIn(segments[n], wanted);
+        if (taken != ~0u) return taken;
+    }
+    return grow(wanted) ? takeIn(segments[segmentCount - 1], wanted) : ~0u;
 }
 struct Stretch { u32 from, count; };
 std::vector<Stretch> leaving;               // only the collector's thread has to do with it
@@ -387,12 +459,13 @@ void letGo(u32 number, u32 length) {
     // As much as is used until the next collection, or it would go and come back every time.
     const bool keeps = freeKept + length <= threshold / BLOCK;
     for (u32 n = number; n < number + length; n++) kinds[n] = keeps ? DIRTY : LEAVING;
+    Segment& segment = segmentOf(number);
     if (keeps) {
-        lowestFree = std::min(lowestFree, number);
+        segment.lowest = std::min(segment.lowest, number);
         freeKept += length;
         return;
     }
-    if (!leaving.empty() && leaving.back().from + leaving.back().count == number) leaving.back().count += length;
+    if (!leaving.empty() && leaving.back().from + leaving.back().count == number && number != segment.from) leaving.back().count += length;
     else leaving.push_back({number, length});
 }
 // Giving back takes the system long, and the more often it is asked the longer. So whole stretches go
@@ -402,17 +475,19 @@ void giveBack(bool all) {
     while (!leaving.empty() && (all || leaving.size() > 1 || leaving[0].count >= MANY)) {
         const Stretch one = leaving.front();
         leaving.erase(leaving.begin());
-        sys::giveBack(base + size_t(one.from) * BLOCK, size_t(one.count) * BLOCK);
+        sys::giveBack(addressOf(one.from), size_t(one.count) * BLOCK);
         const std::lock_guard guard(heapLock);
         memset(kinds + one.from, FREE, one.count);
-        lowestFree = std::min(lowestFree, one.from);
+        Segment& segment = segmentOf(one.from);
+        segment.lowest = std::min(segment.lowest, one.from);
     }
 }
 
 // After a collection what has a mark is what there is.
 void sweep(u32 number) {
-    Block& block = blocks[number];
-    if (block.epoch == epoch || isFree(kinds[number]) || kinds[number] == REST || kinds[number] == LEAVING) return;
+    if (isFree(kinds[number]) || kinds[number] == REST || kinds[number] == LEAVING || kinds[number] == OUTSIDE) return;
+    Block& block = blockAt(number);
+    if (block.epoch == epoch) return;
     block.epoch = epoch;
     if (kinds[number] == LARGE) {
         const bool alive = block.marks[0];
@@ -438,9 +513,9 @@ void settleCache(Thread* thread, int references, int number) {
     Thread::Cache& cache = thread->caches[references][number];
     u8*& start = thread->begun[references][number];
     if (!start) return;
-    Block& block = blocks[blockOf(cache.end - 1)];
+    Block& block = blockAt(blockOf(cache.end - 1));
     for (; start < cache.at; start += block.size) {
-        const u32 granule = u32((start - base) % BLOCK) / 16;
+        const u32 granule = offsetOf(start) / 16;
         block.used[granule / 64] |= 1ull << (granule % 64);
     }
 }
@@ -448,15 +523,15 @@ void settleCaches(Thread* thread) { for (int r = 0; r < 2; r++) for (int n = 0; 
 
 // The next stretch of free places from a place on.
 bool stretch(u32 number, u32 from, u8** start, u8** end) {
-    const Block& block = blocks[number];
+    const Block& block = blockAt(number);
     const auto taken = [&](u32 offset) { const u32 granule = offset / 16; return block.used[granule / 64] >> (granule % 64) & 1; };
     u32 at = from;
     while (at + block.size <= BLOCK && taken(at)) at += block.size;
     if (at + block.size > BLOCK) return false;
     u32 to = at;
     while (to + block.size <= BLOCK && !taken(to)) to += block.size;
-    *start = base + size_t(number) * BLOCK + at;
-    *end = base + size_t(number) * BLOCK + to;
+    *start = addressOf(number) + at;
+    *end = addressOf(number) + to;
     return true;
 }
 
@@ -469,9 +544,9 @@ bool refill(Thread* thread, int references, int number) {
         const u32 current = blockOf(cache.end - 1);
         sweep(current);
         settleCache(thread, references, number);
-        const u32 after = u32(cache.end - (base + size_t(current) * BLOCK));
+        const u32 after = u32(cache.end - addressOf(current));
         if (!stretch(current, after, &start, &end)) {
-            blocks[current].owned = false;
+            blockAt(current).owned = false;
             start = nullptr;
         }
     }
@@ -479,15 +554,15 @@ bool refill(Thread* thread, int references, int number) {
     while (!start && !some.empty()) {
         const u32 next = some.back();
         some.pop_back();
-        if (kinds[next] != SMALL || blocks[next].owned || blocks[next].number != number || blocks[next].hasReferences != references) continue;
+        if (kinds[next] != SMALL || blockAt(next).owned || blockAt(next).number != number || blockAt(next).hasReferences != references) continue;
         if (!stretch(next, 0, &start, &end)) { start = nullptr; continue; }
-        blocks[next].owned = true;
+        blockAt(next).owned = true;
     }
     if (!start) {
         const u32 fresh = takeBlocks(1);
         if (fresh == ~0u) return false;
         if (kinds[fresh] == DIRTY) freeKept--;
-        Block& block = blocks[fresh];
+        Block& block = blockAt(fresh);
         memset(&block, 0, sizeof(block));
         block.size = classSize(number);
         block.inverse = u32((0x100000000ull + block.size - 1) / block.size);
@@ -496,7 +571,7 @@ bool refill(Thread* thread, int references, int number) {
         block.number = u8(number);
         block.owned = true;
         kinds[fresh] = SMALL;
-        start = base + size_t(fresh) * BLOCK;
+        start = addressOf(fresh);
         end = start + BLOCK / block.size * block.size;
     }
     memset(start, 0, size_t(end - start));
@@ -546,11 +621,11 @@ Object* takeLarge(u64 size) {
     const u32 length = u32((size + BLOCK - 1) / BLOCK);   // in 64 bits: the size may be near all of 32
     const u32 number = takeBlocks(length);
     if (number == ~0u) return nullptr;
-    Block& block = blocks[number];
+    Block& block = blockAt(number);
     memset(&block, 0, sizeof(block));
     block.size = u32(size);
     block.epoch = epoch;
-    u8* const at = base + size_t(number) * BLOCK;
+    u8* const at = addressOf(number);
     for (u32 n = 0; n < length; n++) {
         if (kinds[number + n] == DIRTY) { freeKept--; memset(at + size_t(n) * BLOCK, 0, BLOCK); }
         kinds[number + n] = n ? REST : LARGE;
@@ -682,12 +757,10 @@ void run() {
     constexpr u64 LITTLE = 2000;
     // A thread that was storing as the last marking ended may have set a mark after the books were put
     // right. With it the object would pass for looked at, and what it holds would be lost.
-    u32 end;
-    {
-        const std::lock_guard heap(heapLock);
-        end = highest;
+    for (u32 cell = 0, end = cells(); cell < end; cell++) {
+        Block& block = blockAt(numberAt(cell));
+        memset(block.marks, 0, sizeof(block.marks));
     }
-    for (u32 n = 0; n < end; n++) memset(blocks[n].marks, 0, sizeof(blocks[n].marks));
     bool first = true;
     for (int turn = 0; turn < 6; turn++) {
         {
@@ -727,11 +800,13 @@ void run() {
         goOn();
         if (toFinalize) finalizeAsked.notify_all();
     }
-    for (u32 n = 0; n < highest; n++) {
+    for (u32 cell = 0; cell < cells(); cell++) {
+        const u32 number = numberAt(cell);
+        if (kinds[number] == OUTSIDE) continue;
         while (wanting) sys::yield();
         {
             const std::lock_guard guard(heapLock);
-            sweep(n);
+            sweep(number);
         }
         giveBack(false);
     }
@@ -782,11 +857,17 @@ u32 classSize(int number) {
 }
 
 void startHeap() {
-    base = sys::heapStart();
-    blockCount = u32((sys::heapEnd() - base) / BLOCK);
-    kinds = table<u8>(blockCount);
+    u8* const start = sys::heapStart();
+    const size_t size = size_t(sys::heapEnd() - start);
+    // A 32-bit program can get more memory anywhere among its 4 GB of addresses.
+    base = CLR_X86 ? nullptr : start;
+    blockCount = CLR_X86 ? CHUNKS * CHUNK : u32(size / BLOCK);
+    if (blockCount > CHUNKS * CHUNK) fatal("the memory for objects is larger than its books");
+    const size_t all = alignUp(blockCount, CHUNK);
+    kinds = table<u8>(all);
+    memset(kinds, OUTSIDE, all);
     distances = table<u32>(blockCount);
-    blocks = table<Block>(blockCount);
+    addSegment(start, size);
     rootStatics = [](u8* at, Class* cls) { statics.add({at, cls}); };
     setLimits();
     sys::start(work, nullptr, 512 << 10);
@@ -813,12 +894,15 @@ Object* allocate(VTable* table, u32 size) {
     }
     if (!object) {
         static thread_local bool again;
-        if (again) fatal("there is no memory left for objects");
+        if (again) return nullptr;
         again = true;
         collect(true);
         object = allocate(table, size);
         again = false;
-        return object;
+        if (object) return object;
+        // The program can do without one large thing, and is told as it would be by any engine.
+        if (size >= 1 << 20) raise("OutOfMemoryException");
+        fatal("there is no memory left for objects");
     }
     object->table = table;
     if (table->cls->finalizer) wantFinalizer(object, true);
@@ -834,7 +918,7 @@ void leaveHeap(Thread* thread) {
         const u32 number = blockOf(cache.end - 1);
         sweep(number);
         settleCache(thread, r, n);
-        blocks[number].owned = false;
+        blockAt(number).owned = false;
         partly[r][n].push_back(number);
         first = nullptr;
         thread->caches[r][n] = {};
@@ -908,7 +992,28 @@ bool isIncremental() { return incremental; }
 void setCollecting(bool on) { on ? paused-- : paused++; }
 bool isCollecting() { return !paused.load(); }
 u64 usedBytes() { return used + allocated; }
-u64 heapBytes() { return u64(highest) * BLOCK; }
+u64 heapBytes() { return u64(committedBlocks) * BLOCK; }
+bool heapPlace(const void* at, size_t* place) {
+    if (!inside(at)) return false;
+    const u32 number = blockOf(at);
+    if (!books[number / CHUNK]) return false;
+    *place = (size_t(places[number / CHUNK]) * CHUNK + number % CHUNK) * GRANULES + offsetOf(at) / 16;
+    return true;
+}
+size_t heapPlaces() { return size_t(cells()) * GRANULES; }
+size_t heapMostObjects() {
+    size_t most = 0;
+    for (u32 cell = 0, end = cells(); cell < end; cell++) {
+        const u32 number = numberAt(cell);
+        if (kinds[number] == LARGE) most++;
+        else if (kinds[number] == SMALL) most += BLOCK / blockAt(number).size;
+    }
+    return most;
+}
+void eachHeapPiece(const std::function<void(u8*, size_t)>& each) {
+    for (u32 n = 0; n < segmentCount; n++)
+        if (segments[n].committed > segments[n].from) each(addressOf(segments[n].from), size_t(segments[n].committed - segments[n].from) * BLOCK);
+}
 int collections() { return count; }
 Object* objectAt(const void* pointer) { return find(pointer); }
 bool isMarked(const Object* object) { return !inside(object) || marked(object); }

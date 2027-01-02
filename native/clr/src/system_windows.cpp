@@ -116,6 +116,7 @@ u8* nearStart() { return nears.at; }
 u8* nearEnd() { return nears.at + nears.size; }
 u8* heapStart() { return heaps.at; }
 u8* heapEnd() { return heaps.at + heaps.size; }
+u8* moreHeap(size_t size) { return static_cast<u8*>(VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_READWRITE)); }
 u8* poolStart() { return pools.at; }
 u8* poolEnd() { return pools.at + pools.size; }
 bool commit(u8* at, size_t size) { return VirtualAlloc(at, size, MEM_COMMIT, at >= codeStart() && at < codeEnd() ? PAGE_EXECUTE_READWRITE : PAGE_READWRITE); }
@@ -130,6 +131,7 @@ u8* nearStart() { return base + CODE; }
 u8* nearEnd() { return base + CODE + NEAR_SIZE; }
 u8* heapStart() { return base + CODE + NEAR_SIZE; }
 u8* heapEnd() { return base + CODE + NEAR_SIZE + HEAP; }
+u8* moreHeap(size_t) { return nullptr; }
 u8* poolStart() { return heapEnd(); }
 u8* poolEnd() { return heapEnd() + POOL; }
 bool commit(u8* at, size_t size) {

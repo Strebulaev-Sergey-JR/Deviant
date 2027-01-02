@@ -141,6 +141,11 @@ void setCollecting(bool on);
 bool isCollecting();
 u64 usedBytes();
 u64 heapBytes();
+// A number for every place an object can be at, with no two alike, false for what is none.
+bool heapPlace(const void* at, size_t* place);
+size_t heapPlaces();                        // one more than the largest of them so far
+size_t heapMostObjects();                   // that there can be in the memory as it is now
+void eachHeapPiece(const std::function<void(u8* at, size_t size)>& each);
 int collections();
 Object* objectAt(const void* pointer);                     // the object an address belongs to, if any
 bool isMarked(const Object* object);                       // while the world stands still
