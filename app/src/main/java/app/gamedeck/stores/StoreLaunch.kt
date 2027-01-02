@@ -19,7 +19,7 @@ object StoreLaunch {
     }
 
     /** Before a start, with Windows set up: what is done once, then what the program is to be given. */
-    fun prepare(context: Context, wine: Wine, appId: Int): List<String> {
+    fun prepare(context: Context, wine: Wine, appId: Int, installing: (String) -> Unit): List<String> {
         if (StoreIds.store(appId) == Store.LOCAL) {
             // The program is not known: no sign-in of any store is left for it in Windows.
             EpicLaunch.forget(wine)
@@ -35,7 +35,7 @@ object StoreLaunch {
                 emptyList()
             }
             Store.EPIC -> {
-                EpicLaunch.prepare(context, wine, appId)
+                EpicLaunch.prepare(context, wine, appId, installing)
                 EpicLaunch.arguments(context, wine, appId)
             }
             Store.STEAM -> emptyList()

@@ -1,6 +1,7 @@
 package app.gamedeck.stores.epic
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import app.gamedeck.Explained
 import app.gamedeck.Games
@@ -9,6 +10,8 @@ import app.gamedeck.R
 import app.gamedeck.Wine
 import app.gamedeck.play.LaunchOption
 import app.gamedeck.play.Programs
+import app.gamedeck.stores.LauncherKind
+import app.gamedeck.stores.Launchers
 import app.gamedeck.stores.Store
 import app.gamedeck.stores.StoreAccount
 import app.gamedeck.stores.StoreAccounts
@@ -42,8 +45,25 @@ object EpicLaunch {
         Programs.save(context, appId, listOf(LaunchOption(program, "", "", "default", "windows", "", "", "")))
     }
 
+    /** Which launcher of another company the game runs through, if any. */
+    fun launcher(context: Context, appId: Int): LauncherKind? =
+        StoreFiles.read(context, appId).optString("launcher").let { said -> LauncherKind.entries.firstOrNull { it.name == said } }
+
+    /**
+     * What EA's launcher is handed to bring and start its game: the words a game of Epic gets, as an
+     * address. It carries a sign-in.
+     */
+    fun eaAddress(context: Context, appId: Int, words: List<String>): String {
+        val name = StoreLibrary.about(context, appId)?.id.orEmpty()
+        val asked = words.filter { it.startsWith("-") && '=' in it }.joinToString("") {
+            "&${it.substring(1).substringBefore('=')}=${Uri.encode(it.substringAfter('='))}"
+        }
+        return "link2ea://launchgame/${Uri.encode(name)}?platform=epic&theme=${Uri.encode(name)}$asked"
+    }
+
     /** Runs what the game brings to make Windows ready for it, once. */
-    fun prepare(context: Context, wine: Wine, appId: Int) {
+    fun prepare(context: Context, wine: Wine, appId: Int, installing: (String) -> Unit) {
+        launcher(context, appId)?.let { Launchers.ensure(context, wine, it, installing) }
         val about = StoreFiles.read(context, appId)
         val path = about.optString("prerequisite")
         if (path.isEmpty()) return

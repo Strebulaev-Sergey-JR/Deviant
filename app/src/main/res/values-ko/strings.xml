@@ -1046,4 +1046,8 @@
     <string name="preset_name_usual">내 프리셋 %d</string>
     <string name="preset_overwrite_question">프리셋 \"%s\"을(를) 바꿀까요?</string>
     <string name="store_account">계정</string>
+    <string name="retry_other_settings">게임이 시작되지 않았습니다. 다른 설정으로 다시 시도합니다.</string>
+    <string name="installing_launcher">%1$s 설치 중입니다. 한 번만 진행됩니다.</string>
+    <string name="launcher_sign_in">이 게임은 %1$s을(를) 통해 실행됩니다. 처음 실행할 때 해당 창에서 로그인하세요.</string>
+    <string name="error_launcher_install">%1$s을(를) 설치하지 못했습니다. 연결을 확인하고 게임을 다시 시작하세요.</string>
 </resources>

@@ -1046,4 +1046,8 @@
     <string name="preset_name_usual">Mon préréglage %d</string>
     <string name="preset_overwrite_question">Remplacer le préréglage « %s » ?</string>
     <string name="store_account">Compte</string>
+    <string name="retry_other_settings">Le jeu n’a pas démarré. Nouvel essai avec d’autres réglages.</string>
+    <string name="installing_launcher">Installation de %1$s. Cela se fait une seule fois.</string>
+    <string name="launcher_sign_in">Ce jeu passe par %1$s. Au premier lancement, connecte-toi dans sa fenêtre.</string>
+    <string name="error_launcher_install">Impossible d’installer %1$s. Vérifie la connexion et relance le jeu.</string>
 </resources>

@@ -1046,4 +1046,8 @@
     <string name="preset_name_usual">我的预设 %d</string>
     <string name="preset_overwrite_question">替换预设“%s”？</string>
     <string name="store_account">帐户</string>
+    <string name="retry_other_settings">游戏未能启动。正在换用其他设置重试。</string>
+    <string name="installing_launcher">正在安装 %1$s。只需一次。</string>
+    <string name="launcher_sign_in">此游戏通过 %1$s 运行。首次启动时请在其窗口中登录。</string>
+    <string name="error_launcher_install">无法安装 %1$s。请检查网络连接后重新启动游戏。</string>
 </resources>

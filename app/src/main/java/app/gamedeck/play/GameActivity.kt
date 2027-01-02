@@ -74,7 +74,9 @@ import app.gamedeck.steam.ChatWatch
 import app.gamedeck.steam.Voice
 import app.gamedeck.stores.PlayLog
 import app.gamedeck.stores.Secrets
+import app.gamedeck.stores.LauncherKind
 import app.gamedeck.stores.StoreLaunch
+import app.gamedeck.stores.epic.EpicLaunch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.CountDownLatch
 import java.io.File
@@ -331,7 +333,7 @@ class GameActivity : Activity(), Desktop.Events {
                 this,
                 withLoader(variables() + more),
                 store = if (besideSteam || intent.getBooleanExtra(EXTRA_STEAM, false)) Wine.STEAM else appId.toString(),
-                saving = settings.saveMemory,
+                saving = settings.saveMemory && !without(Own.SAVING),
             )
             Ready.alone(this, ::say) {
                 WindowsRuntime.install(this, ::say)
@@ -385,8 +387,17 @@ class GameActivity : Activity(), Desktop.Events {
                 }
             }
             if (cancelled) return
+            // The installers the game brought along, also of one that no install script names.
+            if (appId != 0 && !installing && !intent.getBooleanExtra(EXTRA_STEAM, false)) {
+                try {
+                    Redistributables.run(wine, Games.folder(this, appId)) { say(getString(R.string.installing_extras)) }
+                } catch (e: IOException) {
+                    Log.w(TAG, "the installers of $appId could not be run", e)
+                }
+            }
+            if (cancelled) return
             // What a store other than Steam needs done, and what it gives the program.
-            if (appId < 0) storeArguments = StoreLaunch.prepare(this, wine, appId)
+            if (appId < 0) storeArguments = StoreLaunch.prepare(this, wine, appId) { say(getString(R.string.installing_launcher, it)) }
             if (cancelled) return
             reached(if (opensSteam || besideSteam) Stage.CLIENT else Stage.GAME)
             val command = command()
@@ -419,13 +430,14 @@ class GameActivity : Activity(), Desktop.Events {
         variables["WINE_ANDROID_RESOLV_CONF"] = File(filesDir, "wine/resolv.conf").path
         if (!settings.fastSync || without(Own.FAST_SYNC)) variables["WINEFSYNC"] = "0"
         if (settings.fastCores) fastCores()?.let { variables["WINE_CPU_TOPOLOGY"] = it }
+        if (without(Own.CORES) && fewCoresTried) variables["WINE_CPU_TOPOLOGY"] = fewCores()
         if (settings.avx || without(Own.AVX)) variables["GAMEDECK_CPU_AVX"] = "1"
         if (outOfOrder && !besideSteam) variables += FAST_TRANSLATION
         if (settings.shortQueue) {
             variables["GAMEDECK_SHORT_QUEUE"] = "1"
         }
         // Off with the saving of memory, as the switch is hidden there.
-        if (settings.saveMemory && settings.smallTextures) variables["GAMEDECK_TEXTURE_SMALL"] = "1"
+        if (settings.saveMemory && !without(Own.SAVING) && settings.smallTextures) variables["GAMEDECK_TEXTURE_SMALL"] = "1"
         settings.textures.skipped?.let { variables["GAMEDECK_TEXTURE_SKIP"] = it }
         // Wine's driver reads its limit once. Where our Direct3D drew the last time, it keeps the limit by
         // itself, which can also be raised while the game runs.
@@ -456,6 +468,21 @@ class GameActivity : Activity(), Desktop.Events {
         settings.fastTranslation && !without(Own.TRANSLATION) && !Facts.of(this, appId).order
     }
 
+    /** Whether there are more cores than a game gets that is shown few, and the player has not chosen. */
+    private val fewCoresTried get() = !settings.fastCores && Runtime.getRuntime().availableProcessors() > FEW_CORES
+
+    /** Four cores as Wine wants them listed, the fastest where they can be told apart. */
+    private fun fewCores(): String {
+        val cores = fastest()?.takeIf { it.size >= FEW_CORES }?.takeLast(FEW_CORES) ?: (0 until FEW_CORES).toList()
+        return "${cores.size}:${cores.joinToString(",")}"
+    }
+
+    /** Whether the program chosen for this start could also be told to draw with Direct3D 11. */
+    private var couldDrawOlder = false
+
+    /** Whether this start runs a program of the game's own, which can be told another version of Windows. */
+    private var programChosen = false
+
     /** Whether this start leaves [part] out after a start that came to nothing, see [Parts]. */
     private fun without(part: Own) = ::parts.isInitialized && part in parts.without
 
@@ -465,6 +492,10 @@ class GameActivity : Activity(), Desktop.Events {
         Own.AVX.takeIf { !settings.avx },
         Own.FAST_SYNC.takeIf { settings.fastSync },
         Own.TRANSLATION.takeIf { outOfOrder },
+        Own.DIRECT3D.takeIf { couldDrawOlder },
+        Own.SAVING.takeIf { settings.saveMemory && !Memory.little(this) },
+        Own.CORES.takeIf { fewCoresTried },
+        Own.OLD_WINDOWS.takeIf { programChosen },
         Own.RESOLUTION.takeIf { settings.screen == Screen.AUTO && autoScreen(this) != Screen.LOW },
     ).filterNot(::without).toSet()
 
@@ -498,15 +529,34 @@ class GameActivity : Activity(), Desktop.Events {
             SteamClient.install(this, wine, ::say)
             return SteamClient.open(this, wine, signIn()) to wine.prefix
         }
+        // EA's games have no files of their own here: its launcher brings them and starts them.
+        if (appId < 0 && EpicLaunch.launcher(this, appId) == LauncherKind.EA) {
+            val address = EpicLaunch.eaAddress(this, appId, storeArguments)
+            return listOf(START, "/wait", address) to Games.folder(this, appId)
+        }
         val start = Programs.choose(this, appId, settings, intent.getBooleanExtra(EXTRA_OFFLINE, false))?.let {
             val fast = fastest()?.size ?: Runtime.getRuntime().availableProcessors()
             val arguments = "${it.arguments} ${intent.getStringExtra(EXTRA_JOIN).orEmpty()}".trim()
             var said = Unity.arguments(it.program, arguments, fast, quiet = !parts.cameToNothing && !Pace.detailed(this))
             // Where Direct3D 12 cannot draw, a game that can also draw with 11 is told to.
-            if (Phone.olderChip || !Phone.drawsOwn(this)) said = Renderer.older(it.program, said)
+            val older = Renderer.older(it.program, said)
+            if (Phone.olderChip || !Phone.drawsOwn(this)) {
+                said = older
+            } else {
+                couldDrawOlder = older != said
+                if (without(Own.DIRECT3D)) said = older
+            }
             Programs.Start(it.program, said, it.folder)
         } ?: throw Explained(getString(R.string.no_program))
         if (Pe.sixteenBit(start.program)) throw Explained(getString(R.string.failed_sixteen_bit))
+        if (appId != 0) {
+            programChosen = true
+            try {
+                WindowsVersion.set(wine, start.program.name, without(Own.OLD_WINDOWS))
+            } catch (e: IOException) {
+                Log.w(TAG, "could not set the version of Windows for ${start.program.name}", e)
+            }
+        }
         light?.let { return it.start(wine, start.program, start.arguments, start.folder, this::askWhichSaves) to start.folder }
         if (besideSteam) {
             SteamClient.install(this, wine, ::say)
@@ -671,6 +721,13 @@ class GameActivity : Activity(), Desktop.Events {
             }
             trial?.ended()
             light?.finish()
+            // A start that came to nothing is made again at once, with other choices. Where the driver
+            // ends this process first, the library does it.
+            if (!shown && appId != 0 && Parts.takeAgain(this, appId)) {
+                trial = null
+                runOnUiThread { if (!isDestroyed && !cancelled) restart(R.string.retry_other_settings) }
+                return@Thread
+            }
             // The driver normally ends this process by itself. If it is still here, finish the job.
             Thread.sleep(EXIT_GRACE)
             if (shown) leave() else fail(getString(R.string.ended_early), "exit code $code")
@@ -814,15 +871,15 @@ class GameActivity : Activity(), Desktop.Events {
 
     private fun offerRestart(words: Int) {
         if (isDestroyed || cancelled) return
-        ask(getString(words), R.string.restart_now, done = ::restart)
+        ask(getString(words), R.string.restart_now) { restart() }
     }
 
     /** Ends the game and has the app start it anew. */
-    private fun restart() {
+    private fun restart(words: Int = R.string.closing) {
         trial?.left()
         trial = null
         calledOff()
-        waiting(R.string.closing)
+        waiting(words)
         Thread {
             wine.stop()
             light?.finish()
@@ -1666,6 +1723,8 @@ class GameActivity : Activity(), Desktop.Events {
         private val FAST_TRANSLATION = mapOf("GAMEDECK_CPU_STRICT" to "0")
 
         private const val DPI = 96
+        private const val FEW_CORES = 4
+        private const val START = "C:\\windows\\system32\\start.exe"
         private const val OFTEN = 3_000L
         private const val SELDOM = 10_000L
         private const val SETTLED_AFTER = 30L

@@ -7,5 +7,8 @@ object Secrets {
     /** The player's name may have spaces in it, up to the next argument. */
     private val NAME = Regex("(-epicusername=)[^\\n\"]*?(?=\\s+-|\"|$)", RegexOption.MULTILINE)
 
-    fun hide(text: String): String = text.replace(CODES, "$1<hidden>").replace(NAME, "$1<hidden>")
+    /** The same in an address, as EA's launcher is given them. */
+    private val ASKED = Regex("([?&](?:AUTH_PASSWORD|epicusername|epicuserid)=)[^&\\s\"]+")
+
+    fun hide(text: String): String = text.replace(ASKED, "$1<hidden>").replace(CODES, "$1<hidden>").replace(NAME, "$1<hidden>")
 }

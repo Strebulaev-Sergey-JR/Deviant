@@ -8,6 +8,14 @@ enum class Own {
     FAST_SYNC,
     /** The faster translation, where the player has turned it on. */
     TRANSLATION,
+    /** Direct3D 12: a game that can also draw with 11 is told to. */
+    DIRECT3D,
+    /** The saving of memory. */
+    SAVING,
+    /** All the processor's cores: old games may break with many, so they are shown four. */
+    CORES,
+    /** Windows 10: the game is told it runs on Windows 7. */
+    OLD_WINDOWS,
     /** The resolution that the app chooses: leaving it out draws fewer points. */
     RESOLUTION,
 }

@@ -1046,4 +1046,8 @@
     <string name="preset_name_usual">Mój preset %d</string>
     <string name="preset_overwrite_question">Zastąpić preset „%s”?</string>
     <string name="store_account">Konto</string>
+    <string name="retry_other_settings">Gra się nie uruchomiła. Kolejna próba z innymi ustawieniami.</string>
+    <string name="installing_launcher">Instalowanie: %1$s. To dzieje się tylko raz.</string>
+    <string name="launcher_sign_in">Ta gra działa przez %1$s. Przy pierwszym uruchomieniu zaloguj się w jego oknie.</string>
+    <string name="error_launcher_install">Nie udało się zainstalować: %1$s. Sprawdź połączenie i uruchom grę ponownie.</string>
 </resources>

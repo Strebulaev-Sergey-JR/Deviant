@@ -16,9 +16,12 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.accessibility.AccessibilityEvent
+import android.widget.AbsListView
 import android.widget.ArrayAdapter
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.RadioButton
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
@@ -28,17 +31,28 @@ import java.lang.ref.WeakReference
 /** The window in which something was last chosen: what opens while it is still there was opened from it. */
 private var chosenIn: WeakReference<AlertDialog>? = null
 
+/** In dp: below this height a screen is a low one, and how wide a window on it may be. */
+private const val LOW_SCREEN = 480
+private const val WIDEST = 640
+private const val BESIDE = 48
+
 /**
  * A window of its own would bring the system bars back over the full-screen app. The buttons named
  * in [dangerous] take something away that does not come back, and look like it.
  *
  * Opened from another window, "Cancel", "Close" and "Back" lead back to that one; a touch outside
  * leaves them all.
+ *
+ * Every button is to be seen whole, on any screen, in any language and with large letters: on a
+ * screen of little height the window is wider and its buttons share a row, and what does not fit
+ * between the title and the buttons can be scrolled to.
  */
 fun AlertDialog.Builder.showFullscreen(vararg dangerous: Int): AlertDialog {
     val from = chosenIn?.get()?.takeIf { it.isShowing }
     val dialog = create()
     dialog.show()
+    dialog.widen()
+    dialog.letScroll()
     var back = false
     dialog.layOutButtons(dangerous) { pressed ->
         val words = pressed.text.toString()
@@ -69,6 +83,37 @@ fun AlertDialog.Builder.showFullscreen(vararg dangerous: Int): AlertDialog {
         })
     }
     return dialog
+}
+
+/** A phone on its side, mostly: too little height for buttons in rows one over another. */
+val Context.lowScreen get() = resources.configuration.screenHeightDp < LOW_SCREEN
+
+private fun AlertDialog.widen() {
+    if (!context.lowScreen) return
+    val metrics = context.resources.displayMetrics
+    val room = metrics.widthPixels - (BESIDE * metrics.density).toInt()
+    window?.setLayout(minOf((WIDEST * metrics.density).toInt(), room), ViewGroup.LayoutParams.WRAP_CONTENT)
+}
+
+/** What a window was given to show is cut off where it is too tall, unless it can be scrolled. */
+private fun AlertDialog.letScroll() {
+    val holder = findViewById<ViewGroup>(android.R.id.custom) ?: return
+    val shown = holder.getChildAt(0) ?: return
+    if (scrolls(shown)) return
+    val params = shown.layoutParams
+    holder.removeView(shown)
+    val scroll = ScrollView(context)
+    scroll.addView(shown, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    holder.addView(scroll, params)
+}
+
+/** Whether [view] scrolls by itself, or holds what does or what takes the height that is left over. */
+private fun scrolls(view: View): Boolean {
+    if (view is ScrollView || view is AbsListView) return true
+    // A view with a share of the height would get none inside a scroll.
+    val params = view.layoutParams as? LinearLayout.LayoutParams
+    if (params != null && params.weight > 0 && params.height == 0) return true
+    return view is ViewGroup && (0 until view.childCount).any { scrolls(view.getChildAt(it)) }
 }
 
 /** The screen a window belongs to, under the themes its context is wrapped in. */
@@ -114,7 +159,8 @@ private fun AlertDialog.layOutButtons(dangerous: IntArray, pressed: (TextView) -
     val panel = bar.parent as ViewGroup
     val pills = PillRows(context).apply {
         mainLast = true
-        setPadding(px(20), px(12), px(20), px(14))
+        val low = context.lowScreen
+        setPadding(px(20), px(if (low) 6 else 12), px(20), px(if (low) 8 else 14))
     }
     for ((which, button) in shown) {
         val main = which == AlertDialog.BUTTON_POSITIVE
@@ -144,7 +190,8 @@ private fun AlertDialog.layOutButtons(dangerous: IntArray, pressed: (TextView) -
             }
         }
         // One by itself is wider, to be hit without aiming.
-        if (shown.size == 1 || main && shown.size > 2) button.tag = PillRows.ALONE
+        // Where height is short, three share a row as far as their words fit.
+        if (shown.size == 1 || main && shown.size > 2 && !context.lowScreen) button.tag = PillRows.ALONE
         pills.addView(button, ViewGroup.MarginLayoutParams(-2, -2))
     }
     panel.removeView(bar)
