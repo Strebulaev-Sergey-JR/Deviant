@@ -452,6 +452,7 @@ template <class R>
 uint64_t wordsOf(R result) {
     if constexpr (std::is_pointer_v<R>) return addressOf(result);
     else if constexpr (std::is_same_v<R, float>) return std::bit_cast<uint32_t>(result);
+    else if constexpr (std::is_integral_v<R> && sizeof(R) == 8) return static_cast<uint64_t>(result);
     else return static_cast<uint32_t>(result);
 }
 

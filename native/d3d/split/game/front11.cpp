@@ -307,7 +307,7 @@ void fillTables(uint32_t (&out)[FAMILIES + 1]) {
     unread(tables[RECORDS]);
 
     keepObjects<Family::Buffer11, Family::Line11, Family::Flat11, Family::Deep11, Family::Srv11, Family::Uav11, Family::Rtv11, Family::Dsv11, Family::Blend11,
-                Family::Depth11, Family::Raster11, Family::Sampler11, Family::Child11, Family::Query11, Family::List11, Family::Linkage11>();
+                Family::Depth11, Family::Raster11, Family::Sampler11, Family::Child11, Family::Query11, Family::List11, Family::Linkage11, Family::Fence11>();
     keepObjectsOfDxgi<Family::DxgiDevice11, Family::DxgiResource11, Family::DxgiSurface11, Family::KeyedMutex11, Family::SwapChain11>();
     Private<Family::Device11, ID3D11Device>::put(table(Family::Device11));
 

@@ -1,6 +1,7 @@
 #include "device.h"
 
 #include "context.h"
+#include "fence.h"
 #include "log.h"
 #include "store.h"
 
@@ -531,6 +532,31 @@ public:
 HRESULT Device::CreateClassLinkage(ID3D11ClassLinkage** out) {
     Ref<ClassLinkage> made = new ClassLinkage(this);
     return give(made, out);
+}
+
+// ================ Fences ================
+
+HRESULT Device::CreateFence(UINT64 initial, D3D11_FENCE_FLAG flags, REFIID iid, void** out) {
+    if (out) *out = nullptr;
+    Ref<Fence> made = new Fence(this, makeFenceState(gpu_, initial), flags);
+    if (!out) return S_FALSE;
+    made->AddRef();
+    const HRESULT hr = made->QueryInterface(iid, out);
+    made->Release();
+    return hr;
+}
+
+HRESULT Device::OpenSharedFence(HANDLE handle, REFIID iid, void** out) {
+    if (!out) return E_INVALIDARG;
+    *out = nullptr;
+    auto state = sharedFence(handle);
+    // A fence of another program, or of another chip, whose progress is not seen from here.
+    if (!state) return E_INVALIDARG;
+    Ref<Fence> made = new Fence(this, std::move(state), D3D11_FENCE_FLAG_SHARED);
+    made->AddRef();
+    const HRESULT hr = made->QueryInterface(iid, out);
+    made->Release();
+    return hr;
 }
 
 // ================ Queries and contexts ================
