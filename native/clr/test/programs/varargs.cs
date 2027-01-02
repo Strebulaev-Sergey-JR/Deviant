@@ -22,7 +22,7 @@ class Program {
     struct Pair { public int one, other; public override string ToString() { return one + "/" + other; } }
 
     static void Main() {
-        Console.WriteLine(Read("none"));
+        Console.WriteLine(Read("none", __arglist()));
         Console.WriteLine(Read("three", __arglist(1, "two", 3.5)));
         Console.WriteLine(Read("struct", __arglist(new Pair { one = 4, other = 5 }, 'c', 6L)));
         var n = 21;

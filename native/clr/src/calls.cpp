@@ -692,6 +692,10 @@ bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
     // Straight to the object of COM: the class library would go by way of a proxy of its own.
     if (same(space, "System.Runtime.InteropServices") && same(owner, "Marshal") && same(name, "GetObjectForIUnknown") && count == 1)
         return gives(helper(comObjectFor, K_PTR, {at(0)}));
+    if (same(space, "System.Runtime.InteropServices") && same(owner, "Marshal") && count == 1 && !sig->hasThis) {
+        if (same(name, "IsComObject")) return gives(helper(isComObjectCall, K::I32, {at(0)}));
+        if (same(name, "ReleaseComObject")) return gives(helper(releaseComObject, K::I32, {at(0)}));
+    }
     if (same(space, "System")) {
         if (same(owner, "Math") || same(owner, "MathF")) {
             if (!count || !isPlain(sig->params[0])) return false;

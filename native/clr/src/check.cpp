@@ -47,13 +47,15 @@ bool leadsElsewhere(const Class* cls) {
     if (cls->image != known.object->image) return false;
     if (same(cls->name, "ContextBoundObject")) return true;
     if (!startsWith(cls->space, "System.Runtime.Remoting")) return false;
+    // A proxy of an interface lives here (standin.cpp), with the messages it is handed.
+    if (startsWith(cls->space, "System.Runtime.Remoting.Messaging") || startsWith(cls->space, "System.Runtime.Remoting.Proxies") || same(cls->name, "RemotingException")) return false;
     for (const char* const one : {"AsyncResult", "CallContext", "LogicalCallContext", "IllogicalCallContext", "ILogicalThreadAffinative", "RemotingServices"}) if (same(cls->name, one)) return false;
     return true;
 }
 bool leadsElsewhere(const Method* method) {
     if (method->cls->image != known.object->image) return false;
     // Whether an object is a stand-in is asked everywhere.
-    if (same(method->cls->name, "RemotingServices")) return !same(method->name, "IsTransparentProxy") && !same(method->name, "IsObjectOutOfAppDomain");
+    if (same(method->cls->name, "RemotingServices")) return !same(method->name, "IsTransparentProxy") && !same(method->name, "IsObjectOutOfAppDomain") && !same(method->name, "GetRealProxy");
     if (same(method->cls->name, "Marshal")) return same(method->name, "GetObjectForIUnknown") || same(method->name, "GetTypedObjectForIUnknown") || same(method->name, "CreateWrapperOfType");
     return leadsElsewhere(method->cls);
 }

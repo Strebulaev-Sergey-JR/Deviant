@@ -183,6 +183,7 @@ const Outside* comOutsideOf(Method* method) {
     }
     const Sig* const sig = method->signature();
     if (sig->ret->el != El::Void || sig->ret->byref) usual(all->result, said[0]);
+    if (all->result.sizeParam >= 0) all->result.sizeParam++;
     all->arguments.insert(all->arguments.begin(), Passing{});   // the object itself, a pointer as it is
     return all;
 }
@@ -321,6 +322,17 @@ const Internal all[] = {
 
 bool isComObject(Object* object) { return object && comClass() && object->cls() == comClass(); }
 bool isProxy(Object* object) { return object && proxyClass() && object->cls() == proxyClass(); }
+i32 isComObjectCall(Object* object) {
+    if (!object) raiseNull("o");
+    return isComObject(object);
+}
+// As Marshal.ReleaseComObject: how many are left, and there is one object for each.
+i32 releaseComObject(Object* object) {
+    if (!object) raiseNull("o");
+    if (!isComObject(object)) raise("ArgumentException", "Value must be a Com object.");
+    releaseCom(object);
+    return 0;
+}
 
 bool standInIs(Object* object, Class* cls) {
     Class* const own = object->cls();

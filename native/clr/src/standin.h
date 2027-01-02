@@ -11,6 +11,10 @@ bool standInIs(Object* object, Class* cls);
 Method* standInMethod(Class* cls, Method* method);
 bool isComObject(Object* object);
 bool isProxy(Object* object);
+// What Marshal.IsComObject and ReleaseComObject do: some class libraries were built to say that there
+// is no COM, and are not asked.
+i32 isComObjectCall(Object* object);
+i32 releaseComObject(Object* object);
 Object* comObjectFor(void* pointer);                 // the one object for it, as long as that lives
 void* comInterfaceOf(Object* object, Class* wanted); // null when it does not have that interface
 Object* comCreate(Class* cls);                       // a new object of a class of Windows, by its GUID
