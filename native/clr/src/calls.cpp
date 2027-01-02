@@ -629,6 +629,8 @@ bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
     const u32 count = sig->params.count;
     const auto at = [&](size_t n) { return arguments[n].ins; };
     const auto gives = [&](Ins* value) { push(value, sig->ret); return true; };
+    // A domain that was made is the object itself, not a stand-in for one elsewhere (see icalls.cpp).
+    if (same(space, "System.Runtime.Remoting") && same(owner, "RemotingServices") && same(name, "GetDomainProxy") && count == 1) return gives(at(0));
     if (same(space, "System")) {
         if (same(owner, "Math") || same(owner, "MathF")) {
             if (!count || !isPlain(sig->params[0])) return false;
