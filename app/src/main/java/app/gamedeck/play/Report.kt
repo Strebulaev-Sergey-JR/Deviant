@@ -250,7 +250,7 @@ object Report {
         section("Phone during the run", Flight.told(context, PHONE_LINES, CUT_LINES))
         section("Crash", log?.let(::crash).orEmpty())
         // By name, what the game asked Windows for in vain.
-        section("Missing", log?.let(Missing::of).orEmpty())
+        section("Missing", log?.let { Missing.of(it) }.orEmpty())
         section("Errors", log?.let { file -> tail(file, ERROR_LINES, 160, ALIKE) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
         // Whether the chip runs as fast as it can comes before the figures, which mean little without it.
         section("Speed", Pace.told(context, PACE_LINES))
