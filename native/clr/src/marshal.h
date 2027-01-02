@@ -53,6 +53,7 @@ const Outside* outsideOf(Image* image, const Sig* sig);   // a function of the s
 Object* newDelegate(Class* cls, Object* target, Method* method);
 void setDelegate(Object* delegate, Object* target, Method* method, void* entry = nullptr);
 void makeMulticast(Object* delegate);
+void* multicastEntry(Class* delegate);   // what calls all of a list, for a delegate of that class
 Method* methodOf(Object* delegate);
 Object* delegateFor(void* function, Class* cls);
 void* functionFor(Object* delegate);

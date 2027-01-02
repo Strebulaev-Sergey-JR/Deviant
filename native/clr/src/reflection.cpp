@@ -1,5 +1,6 @@
 #include "emitted.h"
 #include "reflection.h"
+#include "core.h"
 
 #include <map>
 
@@ -230,13 +231,18 @@ Object* typeObject(Type* type) {
     // The one place that knows of it is not looked at by the collector, so it is kept for good.
     Type* const own = type->byref ? &type->cls->byref : &type->cls->type;
     Object* const object = permanent(newObject(known.runtimeType));
-    object->at<Type*>(CLR_FIELD(known.type, "_impl")->offset) = own;
+    if (known.core) object->at<u8*>(CLR_FIELD(known.runtimeType, "m_handle")->offset) = core::methodTable(own);
+    else object->at<Type*>(CLR_FIELD(known.type, "_impl")->offset) = own;
     std::atomic_ref<Object*>(place).store(object, std::memory_order_release);
     return object;
 }
 Type* typeFrom(Object* object) {
     if (!object) return nullptr;
     if (!isInstance(object, known.type)) raise("ArgumentException", "Type must be a type provided by the runtime.");
+    if (known.core) {
+        if (object->cls() != known.runtimeType) raise("ArgumentException", "Type must be a type provided by the runtime.");
+        return core::typeOfTable(get<u8*>(object, CLR_FIELD(known.runtimeType, "m_handle")));
+    }
     Type* const type = get<Type*>(object, CLR_FIELD(known.type, "_impl"));
     return type ? type : emittedType(object);
 }

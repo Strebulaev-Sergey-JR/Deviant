@@ -473,6 +473,7 @@ void* resolveNative(Method* method) {
     // First next to the game's code, then where the player says, then where the system looks.
     if (findPlugin) if (const char* const path = static_cast<const char*>(findPlugin(library.c_str()))) if (handle = sys::loadLibrary(path, &why); !handle) note("%s cannot be loaded: %s", path, why.c_str());
     if (!handle && image->assembly && !image->assembly->folder.empty() && library.find('/') == std::string::npos) handle = sys::loadLibrary((image->assembly->folder + library).c_str(), &why);
+    if (!handle && known.core && !sys::WINDOWS && startsWith(library.c_str(), "libSystem.")) handle = sys::loadLibrary((searchFolders[0] + "/" + library + ".so").c_str(), &why);
     if (!handle) handle = sys::loadLibrary(library == "__Internal" ? "" : library.c_str(), &why);
     const Fallback* inside = nullptr;
     for (const Fallback* const one : others) if (!handle && (handle = one->load(library.c_str(), 1, nullptr, one->data))) inside = one;
@@ -837,13 +838,13 @@ bool Importer::importMade(Level& own) {
 
 namespace {
 
-struct Parts { u32 pointer, impl, target, method, extra, code, info, data, isVirtual, all; };
+struct Parts { u32 pointer, impl, target, method, extra, code, info, data, isVirtual, all, count; };
 const Parts& parts() {
     static const Parts all = [] {
         Class* const cls = known.delegate;
         const auto at = [&](const char* name) { return fieldOf(cls, name)->offset; };
         return Parts{at("method_ptr"), at("invoke_impl"), at("m_target"), at("method"), at("extra_arg"), at("method_code"), at("method_info"), at("data"), at("method_is_virtual"),
-            known.mono2 ? 0 : fieldOf(known.multicast, "delegates")->offset};
+            known.mono2 ? 0 : fieldOf(known.multicast, "delegates")->offset, known.core ? fieldOf(known.multicast, "_invocationCount")->offset : 0};
     }();
     return all;
 }
@@ -907,7 +908,8 @@ Method* callAll(Class* cls) {
             ? to.helper(help::delegateChain, K_PTR, {own.arguments[0].value.ins})
             : to.load(M_PTR, own.arguments[0].value.ins, parts().all, nullptr, 0);
         list->flags |= NOT_NULL;
-        Ins* const count = to.load(M::I32, list, ARRAY_LENGTH, &aliasLength, 0);
+        // The library of .NET keeps lists longer than what is in them.
+        Ins* const count = known.core ? to.load(M::I32, own.arguments[0].value.ins, parts().count, nullptr, 0) : to.load(M::I32, list, ARRAY_LENGTH, &aliasLength, 0);
         Block *const again = to.fresh(), *const end = to.fresh();
         to.jump(again);
         to.now = again;
@@ -967,7 +969,7 @@ void setDelegate(Object* delegate, Object* target, Method* method, void* entry) 
     }
     delegate->at<void*>(at.pointer) = entry ? entry : entryOf(method);
     if (own->hasThis && method->isVirtual() && !method->cls->valueType) {
-        if (!known.mono2) delegate->at<u8>(at.isVirtual) = 1;
+        if (!known.mono2 && !known.core) delegate->at<u8>(at.isVirtual) = 1;
         delegate->at<void*>(at.impl) = madeEntry(cls, &Made::openVirtual, [](Class* of) { return openCall(of, true); });
         return;
     }
@@ -981,6 +983,8 @@ void makeMulticast(Object* delegate) {
     }
     delegate->at<void*>(parts().impl) = madeEntry(delegate->cls(), &Made::many, callAll);
 }
+
+void* multicastEntry(Class* cls) { return madeEntry(cls, &Made::many, callAll); }
 
 Object* newDelegate(Class* cls, Object* target, Method* method) {
     Object* const delegate = newObject(cls);
@@ -1015,6 +1019,7 @@ Object* delegateFor(void* function, Class* cls) {
     Object* const delegate = newObject(cls);
     delegate->at<void*>(parts().extra) = function;
     delegate->at<Method*>(parts().method) = invokeOf(cls);
+    if (known.core) delegate->at<iptr>(parts().count) = -1;     // how the library knows an unmanaged one
     delegate->at<void*>(parts().impl) = madeEntry(cls, &Made::outside, callFunction);
     return delegate;
 }

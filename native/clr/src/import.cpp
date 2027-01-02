@@ -1581,7 +1581,8 @@ void Importer::token(u32 token) {
     needLayout(cls);
     value.type = &cls->type;
     value.slot = temporary(value.type);
-    const SymKind kind = isField ? SymKind::FieldPtr : cls == known.runtimeMethodHandle ? SymKind::MethodPtr : SymKind::TypePtr;
+    // The handle of a type holds the object of it in the library of .NET.
+    const SymKind kind = isField ? SymKind::FieldPtr : cls == known.runtimeMethodHandle ? SymKind::MethodPtr : known.core ? SymKind::TypeObject : SymKind::TypePtr;
     store(M_PTR, slotAddress(value.slot), 0, value.token ? symbol(kind, value.token->cls, value.token->byref) : symbol(kind, handle), nullptr, 0);
     push(value);
 }

@@ -5,6 +5,7 @@
 #include <condition_variable>
 
 #include "code.h"
+#include "core.h"
 #include "locks.h"
 #include "threads.h"
 
@@ -199,6 +200,8 @@ static const char* mono2Name(const char* name) {
     return name;
 }
 Field* fieldOf(Class* cls, const char* name) {
+    // The library of .NET names the fields of a delegate otherwise.
+    if (known.core && (cls == known.delegate || cls == known.multicast)) name = core::delegateField(name);
     Field* field = findField(cls, name);
     if (!field && known.mono2) field = findField(cls, mono2Name(name));
     if (!field || !needLayout(field->parent)) fatal("the class library has no %s.%s", nameOf(cls).c_str(), name);
@@ -493,7 +496,9 @@ void start(const char* library) {
     makeStubs();
     searchFolders.push_back(library);
     std::string why;
-    Assembly* const corlib = loadAssembly((std::string(library) + "/mscorlib.dll").c_str(), &why);
+    // The shared folder of .NET has a library by the name of Mono's as well, which only sends on.
+    const std::string newer = std::string(library) + "/System.Private.CoreLib.dll";
+    Assembly* const corlib = loadAssembly(sys::exists(newer.c_str()) ? newer.c_str() : (std::string(library) + "/mscorlib.dll").c_str(), &why);
     if (!corlib) fatal("the class library cannot be loaded: %s", why.c_str());
     if (!initTypes(corlib)) fatal("the class library is not one we know: %s", missing());
     attach();

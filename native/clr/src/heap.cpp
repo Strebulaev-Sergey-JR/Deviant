@@ -1022,5 +1022,6 @@ void freeHandle(u32 handle) {
     freeHandles = handle >> 3;
 }
 Hold handleHold(u32 handle) { return Hold(handle >> 1 & 3); }
+void* handleAddress(u32 handle) { return isHandle(handle) ? &handles[(handle >> 3) - 1].object : nullptr; }
 
 } // namespace clr

@@ -7,6 +7,7 @@
 #include <map>
 
 #include "code.h"
+#include "core.h"
 #include "helpers.h"
 #include "locks.h"
 #include "marshal.h"
@@ -90,12 +91,14 @@ void addInternalCall(const char* name, const void* function) {
     const Guard guard(internalLock);
     others()[name] = function;
 }
+static bool ofCore(const Method* method) { return known.core && method->cls->image == known.corlib->image; }
 void* internalFor(Method* method, bool* foreign) {
-    void* const function = find(method, foreign);
+    *foreign = false;
+    void* const function = ofCore(method) ? core::find(method) : find(method, foreign);
     if (function) method->internal = function;
     return function;
 }
-bool hasInternal(Method* method) { bool foreign; return find(method, &foreign) != nullptr; }
+bool hasInternal(Method* method) { bool foreign; return (ofCore(method) ? core::find(method) : find(method, &foreign)) != nullptr; }
 bool isLibrary(const Image* image) {
     const std::string& name = image->assembly->name.name;
     for (const char* const one : {"mscorlib", "netstandard", "System", "Microsoft.CSharp"}) if (name == one) return true;

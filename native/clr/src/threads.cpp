@@ -5,6 +5,7 @@
 #include <condition_variable>
 
 #include "code.h"
+#include "core.h"
 #include "locks.h"
 #include "pool.h"
 #include "program.h"
@@ -39,6 +40,12 @@ Object* setUp(Object* internal) {
     internal->at<i32>(CLR_FIELD(known.internalThread, "priority")->offset) = 2;
     internal->at<u8>(CLR_FIELD(known.internalThread, "apartment_state")->offset) = 2;
     internal->at<u32>(CLR_FIELD(known.internalThread, "state")->offset) = UNSTARTED;
+    if (known.core) {
+        // The library of .NET asks about a thread by this, and hands it to QCalls.
+        const u32 weak = newHandle(internal, Hold::Weak);
+        internal->at<void*>(CLR_FIELD(known.thread, "_DONT_USE_InternalThread")->offset) = handleAddress(weak);
+        internal->at<i32>(CLR_FIELD(known.thread, "_managedThreadId")->offset) = internal->at<i32>(CLR_FIELD(known.thread, "managed_id")->offset);
+    }
     return internal;
 }
 Object* newInternal() { return setUp(newObject(known.internalThread)); }
@@ -56,6 +63,7 @@ void belongTo(Thread* thread, Object* internal) {
 
 // Calls those who listen to an event of the domain.
 void tellDomain(const char* event, Object* about) {
+    if (!domain) return;                 // the library of .NET has none
     Object* const listener = get<Object*>(domain, fieldOf(domain->cls(), event));
     if (!listener) return;
     Object* thrown = nullptr;
@@ -102,6 +110,7 @@ void hearOfAssemblies() {
 }
 
 void unhandled(Object* exception) {
+    if (known.core) return core::unhandled(exception);
     Object* again = nullptr;
     Class* const cls = findKnown("System", "UnhandledExceptionEventArgs");
     if (Method* const make = constructorOf(cls, {known.object, known.boolean})) {
@@ -124,6 +133,7 @@ struct Starting { Object* internal; Object* managed; Object* start; Object* argu
 
 void runThread(void* argument) {
     auto* const starting = static_cast<Starting*>(argument);
+    Object* volatile managed = starting->managed;
     Thread* const thread = attach();
     thread->ownStart = true;
     belongTo(thread, starting->internal);
@@ -132,10 +142,15 @@ void runThread(void* argument) {
     Object* volatile given = starting->argument;
     changeState(thread->object, RUNNING, UNSTARTED);
     starting->ready = 1;  // from here on it belongs to nobody but the one who made it
-    Method* const run = findMethod(start->cls(), "Invoke", -1, false);
     Object* thrown = nullptr;
-    void* arguments[] = {given};
-    invoke(run, start, arguments, &thrown);
+    if (known.core) {
+        // The library has kept what is to run, and runs it with the culture and context it took along.
+        invoke(findMethod(known.thread, "StartCallback", 0, false), managed, nullptr, &thrown);
+    } else {
+        Method* const run = findMethod(start->cls(), "Invoke", -1, false);
+        void* arguments[] = {given};
+        invoke(run, start, arguments, &thrown);
+    }
     if (thrown && !isInstance(thrown, known.threadAbort)) {
         unhandled(thrown);
         if (!threadsMayFail()) endAtOnce(1);
@@ -223,11 +238,11 @@ Object* currentThread() {
     Thread* const thread = self();
     if (!thread->managed) {
         Object* const internal = internalOf(thread);
-        Object* const managed = known.mono2 ? internal : newObject(known.thread);
-        if (!known.mono2) store(&managed->at<Object*>(CLR_FIELD(known.thread, "internal_thread")->offset), internal);
+        Object* const managed = known.mono2 || known.core ? internal : newObject(known.thread);
+        if (!known.mono2 && !known.core) store(&managed->at<Object*>(CLR_FIELD(known.thread, "internal_thread")->offset), internal);
         store(&thread->managed, managed);
     }
-    if (!known.mono2) {
+    if (!known.mono2 && !known.core) {
         Field* const current = CLR_FIELD(known.thread, "current_thread");
         store(reinterpret_cast<Object**>(thread->statics + current->offset), thread->managed);
     }
@@ -237,11 +252,11 @@ Object* currentThread() {
 Thread* threadOf(Object* internal) { return internal ? lifeOf(internal)->thread.load() : nullptr; }
 
 void constructInternal(Object* managed) {
-    if (known.mono2) setUp(managed);
+    if (known.mono2 || known.core) setUp(managed);
     else store(&managed->at<Object*>(CLR_FIELD(known.thread, "internal_thread")->offset), newInternal());
 }
 i32 nextManagedId() { return i32(nextId++); }
-Object* innerOf(Object* managed) { return known.mono2 ? managed : get<Object*>(managed, CLR_FIELD(known.thread, "internal_thread")); }
+Object* innerOf(Object* managed) { return known.mono2 || known.core ? managed : get<Object*>(managed, CLR_FIELD(known.thread, "internal_thread")); }
 
 void forgetThread(Object* internal) {
     Life* const life = lifeOf(internal);
@@ -256,7 +271,7 @@ bool startThread(Object* managed, Object* start) {
     Object* const internal = innerOf(managed);
     if (!(stateOf(internal) & UNSTARTED)) raise(makeException("System.Threading", "ThreadStateException", "Thread has already been started."));
     // Kept alive by this stack until the thread has taken it over.
-    Starting starting{internal, managed, start, get<Object*>(managed, CLR_FIELD(known.thread, "m_ThreadStartArg")), {0}};
+    Starting starting{internal, managed, start, known.core ? nullptr : get<Object*>(managed, CLR_FIELD(known.thread, "m_ThreadStartArg")), {0}};
     const i32 stack = get<i32>(internal, CLR_FIELD(known.internalThread, "stack_size"));
     if (!sys::start(runThread, &starting, stack > 0 ? size_t(stack) : 1 << 20)) return false;
     while (!starting.ready) sys::yield();
@@ -347,10 +362,12 @@ void waitForForeground() {
 void startThreads() {
     internalOf(self());
     currentThread();
-    Class* const cls = findKnown("System", "AppDomain");
-    domain = permanent(newObject(cls));
-    static int anything;
-    domain->at<void*>(CLR_FIELD(cls, "_mono_app_domain")->offset) = &anything;
+    if (!known.core) {
+        Class* const cls = findKnown("System", "AppDomain");
+        domain = permanent(newObject(cls));
+        static int anything;
+        domain->at<void*>(CLR_FIELD(cls, "_mono_app_domain")->offset) = &anything;
+    }
     sys::start(finalize, nullptr, 1 << 20);
 }
 

@@ -617,6 +617,7 @@ bool Importer::tryInline(Method* method, std::vector<Value>& arguments) {
 bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
     Class* const cls = method->cls;
     if (cls->image != known.corlib->image && !same(cls->name, "Unsafe")) return false;
+    if (known.core && cls->image == known.corlib->image && coreIntrinsic(method, arguments)) return true;
     const char *const space = cls->space, *const owner = cls->name, *const name = method->name;
     Sig* const sig = method->signature();
     const u32 count = sig->params.count;

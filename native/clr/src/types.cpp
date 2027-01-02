@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <cstdlib>
 
+#include "core.h"
 #include "runtime.h"
 #include "system.h"
 
@@ -218,6 +219,14 @@ bool layFieldsOut(Class* cls) {
     if (cls->valueType && size > 0x100000) return fail(cls, "it is larger than a megabyte");
     std::sort(words.begin(), words.end());
     words.erase(std::unique(words.begin(), words.end()), words.end());
+    if (known.core && known.corlib && image == known.corlib->image && same(cls->name, "RawArrayData")) {
+        for (Field& field : cls->fields) {
+            if (same(field.name, "Length")) field.offset = ARRAY_LENGTH;
+            else if (same(field.name, "Padding")) field.offset = ARRAY_LENGTH + 4;
+            else if (same(field.name, "Data")) field.offset = ARRAY_DATA;
+        }
+        size = ARRAY_DATA + 8;
+    }
     cls->pointers = pack(words);
     cls->hasPointers = cls->pointers.any();
     cls->size = size;
@@ -943,7 +952,9 @@ bool needFields(Class* cls) {
         Image* const image = cls->image;
         u32 first, last;
         image->range(TYPE_DEF, cls->token & 0xFFFFFF, column::TYPE_FIELDS, FIELD, first, last);
-        Span<Field> fields{reinterpret_cast<Field*>(typeArena.take(sizeof(Field) * (last - first + 1))), last - first};
+        std::vector<Field> added;
+        if (known.core && known.corlib && image == known.corlib->image) core::addFields(cls, added);
+        Span<Field> fields{reinterpret_cast<Field*>(typeArena.take(sizeof(Field) * (last - first + u32(added.size()) + 1))), last - first + u32(added.size())};
         for (u32 row = first; row < last; row++) {
             Field& field = *new (&fields[row - first]) Field();
             field.parent = cls;
@@ -960,6 +971,7 @@ bool needFields(Class* cls) {
             }
             if (cls->enumType && !field.isStatic()) cls->element = field.type->cls;
         }
+        for (u32 n = 0; n < added.size(); n++) new (&fields[last - first + n]) Field(added[n]);
         cls->fields = fields;
     }
     cls->hasFields = true;
@@ -1062,6 +1074,13 @@ bool needMethods(Class* cls) {
         if (image == (known.corlib ? known.corlib->image : nullptr) && same(cls->name, "AnonHostModuleHolder") && cls->cctor) {
             cls->cctor->rva = 0;
             cls->cctor->impl |= flag::INTERNAL_CALL;
+        }
+        // Of the library of .NET, what is ours to do is an internal call from here on, whatever it was.
+        if (known.core && known.corlib && image == known.corlib->image) for (Method* const method : cls->methods) {
+            if (!core::owns(cls, method)) continue;
+            method->rva = 0;
+            method->flags &= u16(~flag::PINVOKE);
+            method->impl |= flag::INTERNAL_CALL;
         }
     }
     cls->hasMethods = true;
@@ -1492,6 +1511,13 @@ static Method* interfaceTarget(Class* cls, Method* asked) {
     Method* const method = beforeArguments(asked);
     Class* interface = method->cls;
     needTable(cls);
+    if (cls->type.el == El::SzArray && isArrayInterface(interface) && known.core) {
+        // SZArrayHelper's methods are called with the array in the place of the helper.
+        Class* const helper = findKnown("System", "SZArrayHelper");
+        Method* const found = helper ? findMethod(helper, method->name, -1, false) : nullptr;
+        if (!found) return nullptr;
+        return found->arguments ? instantiate(found, {interface->arguments[0]}) : found;
+    }
     if (cls->type.el == El::SzArray && isArrayInterface(interface)) {
         const char* const kind = interface->definition->name;
         const bool list = same(kind, "IList`1");
@@ -1721,11 +1747,12 @@ bool initTypes(Assembly* corlib) {
     // Nothing may look into signatures until all of them are there.
     for (const auto& [to, name] : wanted) if (!(*to = findClass(image, "System", name))) return lose<Class>("System.%s is not in the class library", name);
     known.corlib = corlib;
+    known.core = corlib->name.name == "System.Private.CoreLib";
     // Old players' library names the type of its types otherwise, and a thread is one object there.
-    known.mono2 = !findClass(image, "System.Threading", "InternalThread");
+    known.mono2 = !known.core && !findClass(image, "System.Threading", "InternalThread");
     if (!(known.runtimeType = findClass(image, "System", known.mono2 ? "MonoType" : "RuntimeType"))) return lose<Class>("System.%s is not in the class library", known.mono2 ? "MonoType" : "RuntimeType");
     known.thread = findKnown("System.Threading", "Thread");
-    known.internalThread = known.mono2 ? known.thread : findKnown("System.Threading", "InternalThread");
+    known.internalThread = known.mono2 || known.core ? known.thread : findKnown("System.Threading", "InternalThread");
     known.threadAbort = findKnown("System.Threading", "ThreadAbortException");
     return known.thread && known.internalThread && known.threadAbort;
 }

@@ -201,6 +201,7 @@ struct Known {
     Class *voidType, *boolean, *character, *i1, *u1, *i2, *u2, *i4, *u4, *i8, *u8, *r4, *r8, *i, *u;
     Class *runtimeType, *thread, *internalThread, *threadAbort, *attribute, *runtimeTypeHandle, *runtimeFieldHandle, *runtimeMethodHandle;
     bool mono2;   // the class library of old players, .NET 2.0 and 3.5
+    bool core;    // that of .NET 5 and later, System.Private.CoreLib, see core.h
 };
 extern Known known;
 
