@@ -18,15 +18,18 @@ enum class Way : u8 {
     Safe, Reference,      // SafeHandle, HandleRef
     Fixed, WideFixed,     // text inside of a struct
     Inline,               // an array inside of a struct
+    Custom,               // whatever a marshaler of the program makes of it
     Unsupported,
 };
 
+struct CustomMarshal;             // which marshaler, and the object once it was asked for
 struct NativeType {
     Way way = Way::Same;
     u32 size = sizeof(void*), align = sizeof(void*);
     Class* cls = nullptr;
     u32 count = 0;
     NativeType* item = nullptr;
+    CustomMarshal* custom = nullptr;
 };
 struct NativeField { Field* field; u32 at; NativeType type; };
 struct NativeLayout { u32 size = 0, align = 1; bool same = true; std::vector<NativeField> fields; };
@@ -39,7 +42,13 @@ void toManaged(const NativeType& type, void* to, const void* from);
 void releaseNative(const NativeType& type, void* native);
 
 // How one argument travels.
-struct Passing { NativeType type; bool byref = false, in = true, out = false; };
+struct Passing {
+    NativeType type;
+    bool byref = false, in = true, out = false;
+    bool address = false;                 // a value that goes by the address of a copy (LPStruct)
+    bool sized = false;                   // an array that comes back, as long as is said:
+    i32 sizeParam = -1, sizeConst = 0;    // the value of that argument, and so many more
+};
 struct Outside {
     std::vector<Passing> arguments;
     Passing result;
