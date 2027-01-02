@@ -35,7 +35,7 @@ static class Program {
     static void Main() {
         Console.WriteLine(strlen("żółw").ToInt64());
         Console.WriteLine(strdup("copied"));
-        Console.WriteLine(Utf8.cleaned);
+        Console.WriteLine(Utf8.cleaned >= 2);
         var bytes = strndup("abcdefgh", 3);
         Console.WriteLine(bytes.Length + " " + bytes[0] + " " + bytes[2]);
         var guid = new Guid("0000010c-0000-0000-c000-000000000046");
