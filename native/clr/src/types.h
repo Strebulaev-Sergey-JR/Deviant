@@ -49,6 +49,7 @@ struct Sig {
     bool hasThis = false, explicitThis = false, varargs = false;
     u8 convention = 0;
     u32 generic = 0;
+    u32 fixed = 0;      // of a call with arguments of any number: how many of them are not among those
 };
 
 namespace flag {
@@ -129,6 +130,7 @@ struct Class {
     bool emitted = false;          // made from a TypeBuilder, no rows of a file tell of it
     Span<Class*> emittedInterfaces;
     bool untold = false;            // a value with bytes that no field tells of, as a fixed buffer has
+    bool standIn = false;           // of objects of COM and proxies, which stand for something else
 
     Class* definition = nullptr;   // List`1 for a List<int>
     Span<Type*> arguments;         // int for a List<int>; T for List`1

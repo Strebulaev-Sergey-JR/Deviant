@@ -3,6 +3,7 @@
 #include "icalls.h"
 #include "marshal.h"
 #include "reflection.h"
+#include "standin.h"
 
 namespace clr {
 
@@ -155,7 +156,7 @@ const Internal all[] = {
     INTERNAL("System.Runtime.InteropServices.Marshal::UnsafeAddrOfPinnedArrayElement", (Array* array, i32 at) -> void* { return array ? array->data + iptr(at) * array->cls()->elementSize : nullptr; }),
     INTERNAL("System.Runtime.InteropServices.Marshal::GetDelegateForFunctionPointerInternal", (void* function, Object* type) -> Object* { return delegateFor(function, typeFrom(type)->cls); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::GetFunctionPointerForDelegateInternal", (Object* delegate) -> void* { return functionFor(delegate); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::IsComObject", (Object*) -> bool { return false; }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::IsComObject", (Object* object) -> bool { return isComObject(object); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::GetHRForException_WinRT", (Object*) -> i32 { return -1; }),
 
     INTERNAL("Mono.SafeStringMarshal::StringToUtf8", (String* string) -> void* { return string ? textOut(string->chars, string->length) : nullptr; }),
