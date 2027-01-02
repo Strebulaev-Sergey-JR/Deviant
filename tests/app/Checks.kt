@@ -301,6 +301,7 @@ fun main() {
     own()
     dictation()
     installers()
+    every()
     suspects()
     requirements()
     arguments()

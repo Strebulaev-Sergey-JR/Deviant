@@ -14,14 +14,11 @@ import java.io.IOException
  * OpenAL or a publisher's launcher. Windows must be set up already, and not running.
  */
 object InstallScripts {
-    /** Folders of Steam's shared installers that a game gets. Wine has what Visual C++ and DirectX would install. */
-    private val NEEDED = setOf("physx", "openal", "xna")
-
-    /** Installers of what Wine has, or cannot take. */
+    /** Installers left to [Redistributables], and of what Wine has or cannot take. */
     private val COVERED = listOf("vcredist", "vc_redist", "dxsetup", "directx", "dotnet", "ndp4")
 
     /** Whether a file of a game's folder for installers, by its path in the game, is of one that is needed. */
-    fun needed(path: String): Boolean = path.split('/').getOrNull(1)?.lowercase() in NEEDED
+    fun needed(path: String): Boolean = RedistRules.fetched(path)
 
     /** Whether there is something to do that has not been done for the game's files as they are now. */
     fun due(context: Context, wine: Wine, appId: Int): Boolean =
@@ -156,6 +153,7 @@ object InstallScripts {
                 } else {
                     wine.run(SETUP, Wine.windowsPath(file), *arguments.toTypedArray())
                 }
+                Redistributables.ran(wine, file)
                 well = true
             } catch (e: IOException) {
                 // Many games start without it, so the start goes on.

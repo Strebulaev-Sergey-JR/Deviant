@@ -1062,4 +1062,8 @@
     <string name="preset_name_usual">My preset %d</string>
     <string name="preset_overwrite_question">Replace the preset \"%s\"?</string>
     <string name="store_account">Account</string>
+    <string name="retry_other_settings">The game did not start. Trying again with other settings.</string>
+    <string name="installing_launcher">Installing %1$s. This happens once.</string>
+    <string name="launcher_sign_in">This game runs through %1$s. Sign in to it in its window on the first start.</string>
+    <string name="error_launcher_install">%1$s could not be installed. Check the connection and start the game again.</string>
 </resources>

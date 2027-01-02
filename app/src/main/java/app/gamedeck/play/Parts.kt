@@ -37,6 +37,28 @@ object Parts {
 
     private fun folder(context: Context) = File(context.filesDir, "parts")
     private fun file(context: Context, appId: Int) = File(folder(context), "$appId")
+
+    /** There when the last start came to nothing and the next would be another: see [takeAgain]. */
+    private fun again(context: Context, appId: Int) = File(folder(context), "$appId.again")
+
+    /** How often a game was started again by itself since it last went well. */
+    private fun tries(context: Context, appId: Int) = File(folder(context), "$appId.tries")
+
+    /**
+     * Whether the game is to be started once more, by itself, with other parts left out. Says so once.
+     * No more often than there are parts to try, and one more.
+     */
+    fun takeAgain(context: Context, appId: Int): Boolean {
+        if (!again(context, appId).delete()) return false
+        val tried = try {
+            tries(context, appId).readText().toInt()
+        } catch (e: Exception) {
+            0
+        }
+        if (tried > Own.entries.size) return false
+        tries(context, appId).writeText("${tried + 1}")
+        return true
+    }
     internal fun trial(context: Context) = File(folder(context), "trial")
     internal fun version(context: Context) = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
 
@@ -71,8 +93,10 @@ object Parts {
      * Watches a run of a game. [light] is whether the light Steam is in it, [waits] whether Valve's
      * client starts first, [engine] whether our engine for C# runs it, see [CSharp].
      */
-    fun begin(context: Context, appId: Int, took: Set<Own>, waits: Boolean, engine: Boolean) =
-        Trial(context, appId, took, waits, engine)
+    fun begin(context: Context, appId: Int, took: Set<Own>, waits: Boolean, engine: Boolean): Trial {
+        again(context, appId).delete()
+        return Trial(context, appId, took, waits, engine)
+    }
 
     /** The game stopped answering with the fast synchronisation: it goes without from the next start on. */
     fun hung(context: Context, appId: Int) {
@@ -86,15 +110,29 @@ object Parts {
     fun ran(context: Context, appId: Int) = runs(context, appId).isFile
 
     internal fun good(context: Context, appId: Int, took: Set<Own>) {
+        tries(context, appId).delete()
         learned(context, appId, known(context, appId).good(took))
         runs(context, appId).writeText("")
     }
 
     /** The last run says nothing for or against them. */
-    internal fun unclear(context: Context, appId: Int) = learned(context, appId, known(context, appId).calm())
+    internal fun unclear(context: Context, appId: Int) {
+        tries(context, appId).delete()
+        learned(context, appId, known(context, appId).calm())
+    }
 
-    internal fun failed(context: Context, appId: Int, took: Set<Own>, engine: Boolean) {
-        val known = known(context, appId)
+    /** [unseen] is a run that ended by itself before anything was seen of it. */
+    internal fun failed(context: Context, appId: Int, took: Set<Own>, engine: Boolean, unseen: Boolean = false) {
+        val before = known(context, appId)
+        doubt(context, appId, took, engine, before)
+        val now = known(context, appId)
+        // Another start is worth it only if it differs, or is the one that begins to differ.
+        if (unseen && (now.without != before.without || !before.cameToNothing && took.isNotEmpty())) {
+            again(context, appId).writeText("")
+        }
+    }
+
+    private fun doubt(context: Context, appId: Int, took: Set<Own>, engine: Boolean, known: Suspects) {
         // Our engine for C# cannot be done without, and a game that it runs may fail by it: the other
         // parts are doubted only from the second failure in a row on.
         if (engine && !known.cameToNothing) return learned(context, appId, known.failed(emptySet()))
@@ -135,7 +173,7 @@ object Parts {
         val since = run.optLong("since")
         val black = if (left) run.optBoolean("black") else since > 0 && end.timestamp - since > PATIENCE
         when {
-            !run.optBoolean("picture") -> if (black || !left && !outside) failed(context, appId, took, engine)
+            !run.optBoolean("picture") -> if (black || !left && !outside) failed(context, appId, took, engine, unseen = !left && !outside)
             left -> unclear(context, appId)
             outside -> return
             broke(log) -> failed(context, appId, took, engine)
@@ -285,7 +323,7 @@ class Trial(
         if (!picture && !left) failed()
     }
 
-    private fun failed() = finish { context, appId, took -> Parts.failed(context, appId, took, engine) }
+    private fun failed() = finish { context, appId, took -> Parts.failed(context, appId, took, engine, unseen = true) }
 
     private companion object {
         const val ENOUGH = 180_000L

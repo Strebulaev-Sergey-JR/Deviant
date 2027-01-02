@@ -249,6 +249,8 @@ object Report {
         section("Ended", exits(context))
         section("Phone during the run", Flight.told(context, PHONE_LINES, CUT_LINES))
         section("Crash", log?.let(::crash).orEmpty())
+        // By name, what the game asked Windows for in vain.
+        section("Missing", log?.let { Missing.of(it) }.orEmpty())
         section("Errors", log?.let { file -> tail(file, ERROR_LINES, 160, ALIKE) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
         // Whether the chip runs as fast as it can comes before the figures, which mean little without it.
         section("Speed", Pace.told(context, PACE_LINES))
@@ -287,6 +289,7 @@ object Report {
         section("Android", system.filter { TELLING.containsMatchIn(it) || FATAL.containsMatchIn(it) }.takeLast(LOGCAT_LINES))
         section("Log", log?.let { file -> tail(file, LOG_LINES, 160, ALIKE) { wanted(it) && !ERRORS.containsMatchIn(it) && !it.startsWith("gamedeck: ") } }.orEmpty())
         if (appId != 0) {
+            section("Installers left out", Redistributables.left(Games.folder(context, appId)).take(FILES).map { "  $it" })
             // The names tell what a game is built with.
             val folder = Games.folder(context, appId)
             val names = folder.listFiles().orEmpty().sorted().take(FILES).joinToString { if (it.isDirectory) "${it.name}/" else it.name }

@@ -1046,4 +1046,8 @@
     <string name="preset_name_usual">Мій пресет %d</string>
     <string name="preset_overwrite_question">Замінити пресет «%s»?</string>
     <string name="store_account">Обліковий запис</string>
+    <string name="retry_other_settings">Гра не запустилася. Пробуємо ще раз з іншими налаштуваннями.</string>
+    <string name="installing_launcher">Встановлюється %1$s. Це робиться один раз.</string>
+    <string name="launcher_sign_in">Гра працює через %1$s. Під час першого запуску увійдіть у нього в його вікні.</string>
+    <string name="error_launcher_install">Не вдалося встановити %1$s. Перевірте з’єднання та запустіть гру знову.</string>
 </resources>

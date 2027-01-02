@@ -1046,4 +1046,8 @@
     <string name="preset_name_usual">Mi ajuste %d</string>
     <string name="preset_overwrite_question">¿Reemplazar el ajuste «%s»?</string>
     <string name="store_account">Cuenta</string>
+    <string name="retry_other_settings">El juego no se ha iniciado. Se vuelve a intentar con otros ajustes.</string>
+    <string name="installing_launcher">Instalando %1$s. Solo se hace una vez.</string>
+    <string name="launcher_sign_in">Este juego funciona con %1$s. En el primer inicio, inicia sesión en su ventana.</string>
+    <string name="error_launcher_install">No se ha podido instalar %1$s. Comprueba la conexión y vuelve a iniciar el juego.</string>
 </resources>
