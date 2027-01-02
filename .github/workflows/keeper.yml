@@ -58,6 +58,14 @@ jobs:
               -o sound native/wine/test/sound.c output.o -pthread -lm
             timeout 200 ./sound
           done
+      # The synthesiser that plays MIDI, and the way to it from a program's messages.
+      - run: |
+          for checker in address,undefined thread; do
+            gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=$checker -fno-sanitize-recover=all -Inative/wine/test \
+              -DSYNTH_TEST -DMIDI_TEST -o midi native/wine/test/midi.c native/wine/wineaaudio.drv/midi.c \
+              native/wine/wineaaudio.drv/synth.c -pthread -lm
+            timeout 300 ./midi
+          done
       - run: |
           gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -D_GNU_SOURCE \
             -DBESIDE_TEST -o beside native/wine/server/beside.c native/wine/test/beside.c
@@ -131,7 +139,7 @@ jobs:
             ../configure -q --host=aarch64-linux-android30 --enable-archs=aarch64 --with-mingw=clang --with-wine-tools=../tools-build \
               --disable-tests --disable-win16 --disable-amd_ags_x64 --enable-wineandroid_drv --with-aaudio --without-freetype \
               --without-gnutls --without-ffmpeg --without-x --without-wayland --without-udev --without-usb
-          files="server/wineserver dlls/ntdll/ntdll.so dlls/wineaaudio.drv/wineaaudio.so dlls/wineaaudio.drv/aarch64-windows/wineaaudio.drv dlls/win32u/sysparams.o"
+          files="server/wineserver dlls/ntdll/ntdll.so dlls/wineaaudio.drv/wineaaudio.so dlls/wineaaudio.drv/aarch64-windows/wineaaudio.drv dlls/win32u/sysparams.o dlls/kernelbase/aarch64-windows/process.o"
           files="$files $(cd .. && grep -l 'pragma makedep unix' dlls/winegstreamer/*.c | sed 's/c$/o/' | tr '\n' ' ')"
           make -s -k -j"$(nproc)" $files
   # The same source, patches and script as in the runtime, whose recipe is read here for all three.

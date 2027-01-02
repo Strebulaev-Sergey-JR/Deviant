@@ -1,0 +1,384 @@
+MIDI music sounds.
+
+The driver had none, so that a game that plays its music as notes was silent. midiOut now has one
+device, which is the synthesiser of synth.c beside this file, playing through midi.c.
+
+--- a/dlls/wineaaudio.drv/Makefile.in
++++ b/dlls/wineaaudio.drv/Makefile.in
+@@ -1,9 +1,11 @@
+ MODULE    = wineaaudio.drv
+ UNIXLIB   = wineaaudio.so
+ IMPORTS   = uuid ole32 user32 advapi32
+-UNIX_LIBS    = $(AAUDIO_LIBS) $(PTHREAD_LIBS)
++UNIX_LIBS    = $(AAUDIO_LIBS) $(PTHREAD_LIBS) -lm
+ UNIX_CFLAGS  = $(AAUDIO_CFLAGS)
+ 
+ SOURCES = \
+ 	aaudio.c \
+-	sound.c
++	midi.c \
++	sound.c \
++	synth.c
+--- a/dlls/wineaaudio.drv/aaudio.c
++++ b/dlls/wineaaudio.drv/aaudio.c
+@@ -49,6 +49,7 @@
+ 
+ #include "../mmdevapi/unixlib.h"
+ #include "sound.h"
++#include "midi.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(aaudio);
+ 
+@@ -955,29 +956,183 @@ static NTSTATUS aaudio_get_prop_value(void *args)
+     return STATUS_SUCCESS;
+ }
+ 
+-/* MIDI and AUX are not supported on Android AAudio.
+- * Fail midi_init with DRV_FAILURE so mmdevapi never spawns the MIDI notify
+- * thread, and initialize all out-params cleanly on direct calls. */
++/*
++ * MIDI goes to the synthesiser of midi.c, which is the one device there is. There is no MIDI coming
++ * in and no AUX. The notices of a device that was opened, closed or is done with a buffer are handed
++ * back with the call itself, so the thread that waits for them has nothing to do until the end.
++ */
++static struct
++{
++    pthread_mutex_t lock;
++    pthread_cond_t cond;
++    BOOL quit;
++    struct midi *device;
++    MIDIOPENDESC desc;
++    WORD flags;
++    DWORD volume;
++} midi_out = { .lock = PTHREAD_MUTEX_INITIALIZER, .cond = PTHREAD_COND_INITIALIZER, .volume = 0xffffffff };
++
+ static NTSTATUS aaudio_midi_init(void *args)
+ {
+     struct midi_init_params *params = args;
+-    *params->err = DRV_FAILURE;
++
++    pthread_mutex_lock(&midi_out.lock);
++    midi_out.quit = FALSE;
++    pthread_mutex_unlock(&midi_out.lock);
++    *params->err = DRV_SUCCESS;
++    return STATUS_SUCCESS;
++}
++
++static NTSTATUS aaudio_midi_release(void *args)
++{
++    pthread_mutex_lock(&midi_out.lock);
++    midi_out.quit = TRUE;
++    pthread_cond_broadcast(&midi_out.cond);
++    pthread_mutex_unlock(&midi_out.lock);
+     return STATUS_SUCCESS;
+ }
+ 
+ static NTSTATUS aaudio_midi_notify_wait(void *args)
+ {
+     struct midi_notify_wait_params *params = args;
++
++    pthread_mutex_lock(&midi_out.lock);
++    while (!midi_out.quit) pthread_cond_wait(&midi_out.cond, &midi_out.lock);
++    pthread_mutex_unlock(&midi_out.lock);
+     params->notify->send_notify = FALSE;
+     *params->quit = TRUE;
+     return STATUS_SUCCESS;
+ }
+ 
++static void midi_out_notify(struct notify_context *notify, WORD msg, UINT_PTR param_1)
++{
++    notify->send_notify = TRUE;
++    notify->dev_id = 0;
++    notify->msg = msg;
++    notify->param_1 = param_1;
++    notify->param_2 = 0;
++    notify->callback = midi_out.desc.dwCallback;
++    notify->flags = midi_out.flags;
++    notify->device = midi_out.desc.hMidi;
++    notify->instance = midi_out.desc.dwInstance;
++}
++
++static UINT midi_out_caps(MIDIOUTCAPSW *caps, UINT size)
++{
++    static const char name[] = "Deviant MIDI Synthesiser";
++    MIDIOUTCAPSW own;
++    unsigned int i;
++
++    if (!caps) return MMSYSERR_INVALPARAM;
++    memset(&own, 0, sizeof(own));
++    own.wMid = 0x00ff; /* no maker that is known */
++    own.wPid = 0x0001;
++    own.vDriverVersion = 0x0100;
++    for (i = 0; i < sizeof(name); i++) own.szPname[i] = name[i];
++    own.wTechnology = MOD_SWSYNTH;
++    own.wVoices = 64;
++    own.wNotes = 64;
++    own.wChannelMask = 0xffff;
++    own.dwSupport = MIDICAPS_VOLUME;
++    memcpy(caps, &own, min(size, sizeof(own)));
++    return MMSYSERR_NOERROR;
++}
++
++/* With the lock held. */
++static UINT midi_out_call(struct midi_out_message_params *params)
++{
++    MIDIHDR *hdr;
++
++    switch (params->msg)
++    {
++    case DRVM_INIT:
++    case DRVM_EXIT:
++    case DRVM_ENABLE:
++    case DRVM_DISABLE:
++        return MMSYSERR_NOERROR;
++    case MODM_GETNUMDEVS:
++        return 1;
++    default:
++        break;
++    }
++    if (params->dev_id) return MMSYSERR_BADDEVICEID;
++
++    switch (params->msg)
++    {
++    case MODM_GETDEVCAPS:
++        return midi_out_caps((MIDIOUTCAPSW *)params->param_1, params->param_2);
++    case MODM_GETVOLUME:
++        if (!params->param_1) return MMSYSERR_INVALPARAM;
++        *(DWORD *)params->param_1 = midi_out.volume;
++        return MMSYSERR_NOERROR;
++    case MODM_SETVOLUME:
++        midi_out.volume = params->param_1;
++        if (midi_out.device) midi_set_volume(midi_out.device, midi_out.volume);
++        return MMSYSERR_NOERROR;
++    case MODM_OPEN:
++        if (!params->param_1) return MMSYSERR_INVALPARAM;
++        if (params->param_2 & ~CALLBACK_TYPEMASK) return MMSYSERR_INVALFLAG;
++        if (midi_out.device) return MMSYSERR_ALLOCATED;
++        if (!(midi_out.device = midi_open())) return MMSYSERR_NOTENABLED;
++        midi_set_volume(midi_out.device, midi_out.volume);
++        midi_out.desc = *(MIDIOPENDESC *)params->param_1;
++        midi_out.flags = HIWORD(params->param_2 & CALLBACK_TYPEMASK);
++        midi_out_notify(params->notify, MOM_OPEN, 0);
++        return MMSYSERR_NOERROR;
++    case MODM_PREPARE:
++        hdr = (MIDIHDR *)params->param_1;
++        if (params->param_2 < offsetof(MIDIHDR, dwOffset) || !hdr || !hdr->lpData) return MMSYSERR_INVALPARAM;
++        if (hdr->dwFlags & MHDR_PREPARED) return MMSYSERR_NOERROR;
++        hdr->lpNext = 0;
++        hdr->dwFlags |= MHDR_PREPARED;
++        hdr->dwFlags &= ~(MHDR_DONE | MHDR_INQUEUE);
++        return MMSYSERR_NOERROR;
++    case MODM_UNPREPARE:
++        hdr = (MIDIHDR *)params->param_1;
++        if (params->param_2 < offsetof(MIDIHDR, dwOffset) || !hdr || !hdr->lpData) return MMSYSERR_INVALPARAM;
++        if (!(hdr->dwFlags & MHDR_PREPARED)) return MMSYSERR_NOERROR;
++        if (hdr->dwFlags & MHDR_INQUEUE) return MIDIERR_STILLPLAYING;
++        hdr->dwFlags &= ~MHDR_PREPARED;
++        return MMSYSERR_NOERROR;
++    default:
++        break;
++    }
++    if (!midi_out.device) return MIDIERR_NODEVICE;
++
++    switch (params->msg)
++    {
++    case MODM_CLOSE:
++        midi_out_notify(params->notify, MOM_CLOSE, 0);
++        midi_close(midi_out.device);
++        midi_out.device = NULL;
++        return MMSYSERR_NOERROR;
++    case MODM_DATA:
++        midi_send(midi_out.device, params->param_1);
++        return MMSYSERR_NOERROR;
++    case MODM_LONGDATA:
++        hdr = (MIDIHDR *)params->param_1;
++        if (!hdr || !hdr->lpData || !(hdr->dwFlags & MHDR_PREPARED)) return MIDIERR_UNPREPARED;
++        if (hdr->dwFlags & MHDR_INQUEUE) return MIDIERR_STILLPLAYING;
++        midi_long(midi_out.device, (const unsigned char *)hdr->lpData, hdr->dwBufferLength);
++        hdr->dwFlags |= MHDR_DONE;
++        midi_out_notify(params->notify, MOM_DONE, (UINT_PTR)hdr);
++        return MMSYSERR_NOERROR;
++    case MODM_RESET:
++        midi_reset(midi_out.device);
++        return MMSYSERR_NOERROR;
++    default:
++        return MMSYSERR_NOTSUPPORTED;
++    }
++}
++
+ static NTSTATUS aaudio_midi_out_message(void *args)
+ {
+     struct midi_out_message_params *params = args;
++
+     params->notify->send_notify = FALSE;
+-    *params->err = (params->msg == MODM_GETNUMDEVS) ? 0 : MMSYSERR_NOTSUPPORTED;
++    pthread_mutex_lock(&midi_out.lock);
++    *params->err = midi_out_call(params);
++    pthread_mutex_unlock(&midi_out.lock);
+     return STATUS_SUCCESS;
+ }
+ 
+@@ -1030,7 +1185,7 @@ const unixlib_entry_t __wine_unix_call_funcs[] =
+     aaudio_get_prop_value,
+     aaudio_not_implemented,
+     aaudio_midi_init,
+-    aaudio_not_implemented,
++    aaudio_midi_release,
+     aaudio_midi_out_message,
+     aaudio_midi_in_message,
+     aaudio_midi_notify_wait,
+@@ -1430,14 +1585,51 @@ static NTSTATUS aaudio_wow64_get_prop_value(void *args)
+     return STATUS_SUCCESS;
+ }
+ 
++struct midi_open_desc32
++{
++    PTR32 hMidi;
++    UINT dwCallback;
++    UINT dwInstance;
++    UINT dnDevNode;
++    UINT cIds;
++    MIDIOPENSTRMID rgIds;
++};
++
++struct midi_hdr32
++{
++    PTR32 lpData;
++    UINT dwBufferLength;
++    UINT dwBytesRecorded;
++    UINT dwUser;
++    UINT dwFlags;
++    PTR32 lpNext;
++    UINT reserved;
++    UINT dwOffset;
++    UINT dwReserved[8];
++};
++
++struct notify_context32
++{
++    BOOL send_notify;
++    WORD dev_id;
++    WORD msg;
++    UINT param_1;
++    UINT param_2;
++    UINT callback;
++    UINT flags;
++    PTR32 device;
++    UINT instance;
++};
++
+ static NTSTATUS aaudio_wow64_midi_init(void *args)
+ {
+     struct
+     {
+         PTR32 err;
+     } *params32 = args;
+-    *(UINT *)ULongToPtr(params32->err) = DRV_FAILURE;
+-    return STATUS_SUCCESS;
++    struct midi_init_params params = { .err = ULongToPtr(params32->err) };
++
++    return aaudio_midi_init(&params);
+ }
+ 
+ static NTSTATUS aaudio_wow64_midi_notify_wait(void *args)
+@@ -1447,11 +1639,23 @@ static NTSTATUS aaudio_wow64_midi_notify_wait(void *args)
+         PTR32 quit;
+         PTR32 notify;
+     } *params32 = args;
+-    *(BOOL *)ULongToPtr(params32->notify) = FALSE; /* notify->send_notify */
+-    *(BOOL *)ULongToPtr(params32->quit) = TRUE;
++    struct notify_context notify;
++    struct midi_notify_wait_params params = { .quit = ULongToPtr(params32->quit), .notify = &notify };
++
++    aaudio_midi_notify_wait(&params);
++    ((struct notify_context32 *)ULongToPtr(params32->notify))->send_notify = FALSE;
+     return STATUS_SUCCESS;
+ }
+ 
++/* A header of a 32-bit program as one of our own, for the calls that take one. */
++static void midi_hdr_from32(MIDIHDR *hdr, const struct midi_hdr32 *hdr32)
++{
++    memset(hdr, 0, sizeof(*hdr));
++    hdr->lpData = ULongToPtr(hdr32->lpData);
++    hdr->dwBufferLength = hdr32->dwBufferLength;
++    hdr->dwFlags = hdr32->dwFlags;
++}
++
+ static NTSTATUS aaudio_wow64_midi_out_message(void *args)
+ {
+     struct
+@@ -1464,8 +1668,63 @@ static NTSTATUS aaudio_wow64_midi_out_message(void *args)
+         PTR32 err;
+         PTR32 notify;
+     } *params32 = args;
+-    *(BOOL *)ULongToPtr(params32->notify) = FALSE; /* notify->send_notify */
+-    *(UINT *)ULongToPtr(params32->err) = (params32->msg == MODM_GETNUMDEVS) ? 0 : MMSYSERR_NOTSUPPORTED;
++    struct notify_context32 *notify32 = ULongToPtr(params32->notify);
++    struct notify_context notify;
++    struct midi_out_message_params params =
++    {
++        .dev_id = params32->dev_id,
++        .msg = params32->msg,
++        .user = params32->user,
++        .param_1 = params32->param_1,
++        .param_2 = params32->param_2,
++        .err = ULongToPtr(params32->err),
++        .notify = &notify
++    };
++    struct midi_hdr32 *hdr32 = NULL;
++    MIDIOPENDESC desc;
++    MIDIHDR hdr;
++
++    switch (params32->msg)
++    {
++    case MODM_OPEN:
++        if (params32->param_1)
++        {
++            const struct midi_open_desc32 *desc32 = ULongToPtr(params32->param_1);
++
++            memset(&desc, 0, sizeof(desc));
++            desc.hMidi = ULongToPtr(desc32->hMidi);
++            desc.dwCallback = desc32->dwCallback;
++            desc.dwInstance = desc32->dwInstance;
++            params.param_1 = (UINT_PTR)&desc;
++        }
++        break;
++    case MODM_PREPARE:
++    case MODM_UNPREPARE:
++    case MODM_LONGDATA:
++        if (!(hdr32 = ULongToPtr(params32->param_1))) break;
++        midi_hdr_from32(&hdr, hdr32);
++        params.param_1 = (UINT_PTR)&hdr;
++        /* The size of theirs says whether theirs is large enough; ours always is. */
++        if (params32->param_2 >= offsetof(struct midi_hdr32, dwOffset)) params.param_2 = sizeof(hdr);
++        break;
++    }
++
++    aaudio_midi_out_message(&params);
++    if (hdr32) hdr32->dwFlags = hdr.dwFlags;
++
++    notify32->send_notify = notify.send_notify;
++    if (notify.send_notify)
++    {
++        notify32->dev_id = notify.dev_id;
++        notify32->msg = notify.msg;
++        /* Their header, not our copy of it. */
++        notify32->param_1 = notify.msg == MOM_DONE ? params32->param_1 : notify.param_1;
++        notify32->param_2 = notify.param_2;
++        notify32->callback = notify.callback;
++        notify32->flags = notify.flags;
++        notify32->device = PtrToUlong(notify.device);
++        notify32->instance = notify.instance;
++    }
+     return STATUS_SUCCESS;
+ }
+ 
+@@ -1535,7 +1794,7 @@ const unixlib_entry_t __wine_unix_call_wow64_funcs[] =
+     aaudio_wow64_get_prop_value,
+     aaudio_not_implemented,
+     aaudio_wow64_midi_init,
+-    aaudio_not_implemented,
++    aaudio_midi_release,
+     aaudio_wow64_midi_out_message,
+     aaudio_wow64_midi_in_message,
+     aaudio_wow64_midi_notify_wait,
