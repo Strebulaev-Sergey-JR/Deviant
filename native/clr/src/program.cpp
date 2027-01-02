@@ -9,6 +9,7 @@
 #include "emitted.h"
 #include "written.h"
 #include "standin.h"
+#include "varargs.h"
 
 namespace clr {
 
@@ -42,6 +43,7 @@ void addAllInternals() {
     addWrittenInternals();
     addEmittedInternals();
     addStandInInternals();
+    addVariableInternals();
 }
 
 int runMain(Assembly* assembly, Array* arguments) {

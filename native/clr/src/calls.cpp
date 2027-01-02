@@ -8,6 +8,7 @@
 #include "marshal.h"
 #include "written.h"
 #include "standin.h"
+#include "varargs.h"
 
 namespace clr {
 
@@ -308,6 +309,7 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
     Sig* const sig = method->signature();
     if (sig->convention == 0xFF || !needLayout(method->cls)) return missingHere();
     needTable(method->cls);
+    if (sig->varargs) return callVariable(method, token);
     const size_t count = sig->params.count + (sig->hasThis ? 1 : 0);
     if (stack.size() < count) { unsupported("its stack is empty where something is needed"); return; }
     std::vector<Value> arguments(stack.end() - long(count), stack.end());
@@ -389,6 +391,46 @@ bool Importer::tailToItself(u32 token, u32 at) {
     for (size_t n = 0; n < own.locals.size(); n++) zero(slotAddress(own.locals[n]), own.localTypes[n]);
     enter(0, at);
     return true;
+}
+
+// A call with arguments of any number: those behind the fixed ones are written down with their types,
+// and where is said right before the call.
+void Importer::callVariable(Method* method, u32 token) {
+    Sig* const sig = method->signature();
+    // What is handed beyond the fixed arguments stands only at the call.
+    Sig* said = nullptr;
+    if (token >> 24 == MEMBER_REF && !level->written) {
+        const Blob blob = level->image->blob(MEMBER_REF, token & 0xFFFFFF, column::MEMBER_SIGNATURE);
+        Reader reader{blob.data, blob.data + blob.size};
+        const Guard guard(typeLock);
+        said = readSignature(level->image, reader, level->context);
+        if (!said) return missingHere();
+    }
+    const u32 more = said ? said->params.count - said->fixed : 0;
+    const size_t count = sig->params.count + (sig->hasThis ? 1 : 0);
+    if (stack.size() < count + more) { unsupported("its stack is empty where something is needed"); return; }
+    const size_t one = sizeof(Variable);
+    Slot* const list = c.newSlot(u32(sizeof(uptr) + (more ? more : 1) * one), 8);
+    list->exposed = true;
+    store(M_PTR, slotAddress(list), 0, number(K_PTR, more), nullptr, 0);
+    for (u32 n = more; n-- > 0;) {
+        Type* const type = said->params[said->fixed + n];
+        if (!type->byref && type->cls->valueType && !needLayout(type->cls)) return missingHere();
+        const Value value = pop();
+        Slot* const slot = value.isStruct() ? value.slot : temporary(type);
+        slot->exposed = true;
+        if (!value.isStruct()) storeValue(type, slotAddress(slot), 0, value, nullptr, 0);
+        const i64 at = i64(sizeof(uptr) + n * one);
+        store(M_PTR, slotAddress(list), at, symbol(SymKind::TypePtr, type->cls, type->byref), nullptr, 0);
+        store(M_PTR, slotAddress(list), at + i64(sizeof(void*)), slotAddress(slot), nullptr, 0);
+        store(M_PTR, slotAddress(list), at + 2 * i64(sizeof(void*)), symbol(SymKind::ClassPtr, type->cls), nullptr, 0);
+    }
+    std::vector<Value> arguments(stack.end() - long(count), stack.end());
+    stack.resize(stack.size() - count);
+    if (sig->hasThis && !method->cls->valueType) nullCheck(arguments[0].ins);
+    helper(handVariables, K::None, {slotAddress(list)});
+    // Such methods are hardly ever virtual; if one is, the object decides as for any other.
+    call(method, arguments, method->isVirtual() && !(method->flags & flag::FINAL));
 }
 
 void Importer::importPointerCall(u32 token) {

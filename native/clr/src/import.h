@@ -42,6 +42,7 @@ struct Importer {
         int depth = 0;
         i32 region = -1;
         Slot* monitor = nullptr;
+        Slot* variable = nullptr;     // where the arguments of any number are written down
         const Written* written = nullptr;  // the method was made at run time
     };
 
@@ -149,6 +150,7 @@ struct Importer {
     void importNew(u32 token);
     void importPointerCall(u32 token);
     bool tailToItself(u32 token, u32 at);
+    void callVariable(Method* method, u32 token);
     void call(Method* method, std::vector<Value>& arguments, bool virtually);
     void emitCall(CallInfo* info, const Shape& shape, Type* ret, std::vector<Value>& arguments, Ins* target);
     bool tryInline(Method* method, std::vector<Value>& arguments);

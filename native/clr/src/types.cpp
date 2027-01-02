@@ -754,8 +754,9 @@ Sig* readSignature(Image* image, Reader& reader, const Context& context, Arena& 
     sig->ret = readType(image, reader, context);
     if (!sig->ret) return nullptr;
     std::vector<Type*> params;
+    sig->fixed = count;
     for (u32 n = 0; n < count; n++) {
-        if (El(reader.peek()) == El::Sentinel) reader.byte();
+        if (El(reader.peek()) == El::Sentinel) { reader.byte(); sig->fixed = n; }
         params.push_back(readType(image, reader, context));
         if (!params.back()) return nullptr;
     }
@@ -1364,6 +1365,8 @@ Method* methodFromToken(Image* image, u32 token, const Context& context) {
             Reader reader{blob.data, blob.data + blob.size};
             Sig* const sig = readSignature(image, reader, contextOf(definition), once);
             if (!sig) return nullptr;
+            // A call with arguments of any number names them all; the method has the fixed ones.
+            if (sig->varargs) sig->params = {sig->params.begin(), sig->fixed};
             if (Method* const found = findBySignature(cls, name, sig, true)) return found;
             Sig* const closed = inflate(sig, contextOf(cls), once);
             for (Class* at = cls->parent; at; at = at->parent) if (Method* const found = findBySignature(at, name, closed, false)) return found;

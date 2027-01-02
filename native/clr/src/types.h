@@ -49,6 +49,7 @@ struct Sig {
     bool hasThis = false, explicitThis = false, varargs = false;
     u8 convention = 0;
     u32 generic = 0;
+    u32 fixed = 0;      // of a call with arguments of any number: how many of them are not among those
 };
 
 namespace flag {

@@ -1,4 +1,5 @@
 #include "import.h"
+#include "varargs.h"
 
 #include <algorithm>
 
@@ -669,6 +670,11 @@ bool Importer::importBody(Level& own) {
         argument.slot = temporary(argument.type);
         storeValue(argument.type, slotAddress(argument.slot), 0, argument.value, nullptr, 0);
     }
+    if (own.method->signature()->varargs && !own.outer) {
+        own.variable = c.newSlot(8, 8);
+        own.variable->exposed = true;
+        store(M_PTR, slotAddress(own.variable), 0, helper(takeVariables, K_PTR, {}), nullptr, 0);
+    }
     enter(0, ~0u);
     while (!own.waiting.empty() && !failed) {
         const auto next = std::min_element(own.waiting.begin(), own.waiting.end());
@@ -1138,7 +1144,15 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             push({nullptr, &known.runtimeTypeHandle->type, slot});
             break;
         }
-        case ARGLIST: return unsupported("arguments of any number");
+        case ARGLIST: {
+            if (!own.variable) return unsupported("arguments of any number where there are none");
+            Class* const handle = KNOWN("System", "RuntimeArgumentHandle");
+            if (!handle || !needLayout(handle)) { missingHere(); return true; }
+            Slot* const slot = temporary(&handle->type);
+            store(M_PTR, slotAddress(slot), 0, load(M_PTR, slotAddress(own.variable), 0, nullptr, 0), nullptr, 0);
+            push({nullptr, &handle->type, slot});
+            break;
+        }
         // The other method takes over with the arguments of this one: a call, and its result is ours.
         case JMP: {
             if (own.outer) return unsupported("a jump into another method");
