@@ -2,6 +2,7 @@ package app.gamedeck
 
 import android.content.Context
 import android.os.StatFs
+import android.util.Log
 import com.github.luben.zstd.ZstdInputStream
 import java.io.BufferedInputStream
 import java.io.File
@@ -32,6 +33,19 @@ object WindowsRuntime {
         Part("$NAME-newer.tar.zst", "0baf991cdf5fd073781eeac6226d1aa1bba41c6993fbf2d09003056f9d1bbc0b", 3_068_800L, { Phone.mayNeedNewer }),
         Part("$NAME-asian.tar.zst", "c0d841af3beaa2a26d7b7fb539d59eb6aa3176e3b29919f572c1a61106fe3166", 9_307_954L, { asianFont == null }),
     )
+
+    /**
+     * A part that is fetched only once a program has asked for what is in it, which Wine says in its
+     * log with the words [asked]. It brings the folder [brings], which takes [room] unpacked.
+     */
+    private class Later(val part: Part, val asked: String, val brings: String, val room: Long)
+
+    /**
+     * Empty while the runtime named above has no such part. The one that the "runtime" workflow makes
+     * for HTML windows is listed here as:
+     * `Later(Part("$NAME-html.tar.zst", sha256, size), "Could not find Wine Gecko", "share/wine/gecko", 230_000_000L)`.
+     */
+    private val LATER = listOf<Later>()
 
     /** The most that all of it takes, without what lies in it as zeros. */
     private const val UNPACKED = 540_000_000L
@@ -69,7 +83,13 @@ object WindowsRuntime {
      */
     fun install(context: Context, step: (String) -> Unit) {
         val target = folder(context)
-        if (target.isDirectory) return dropOlder(target)
+        // Before anything else: the logs of the last run are thrown away when the next one begins.
+        val later = LATER.filter { !File(target, it.brings).exists() && asked(context, it) }
+        if (target.isDirectory) dropOlder(target) else installBase(context, target, step)
+        for (one in later) add(context, target, one, step)
+    }
+
+    private fun installBase(context: Context, target: File, step: (String) -> Unit) {
         val parts = PARTS.filter { it.needed() }
         val parent = target.parentFile!!
         // What a try that was cut off left half unpacked.
@@ -86,6 +106,49 @@ object WindowsRuntime {
         }
         if (!staging.mkdirs()) throw IOException("Cannot create the runtime folder")
 
+        fetch(context, parts, staging, step)
+        if (!staging.renameTo(target)) throw IOException("Cannot move the runtime into place")
+        for (part in parts) archive(context, part).delete()
+        dropOlder(target)
+    }
+
+    /** Whether a program has ever asked for what [later] brings. */
+    private fun asked(context: Context, later: Later): Boolean {
+        val note = File(context.filesDir, "wanted-" + later.brings.substringAfterLast('/'))
+        if (note.exists()) return true
+        val logs = File(context.filesDir, "wine").listFiles { file -> file.extension == "log" }.orEmpty()
+        val found = logs.any { log ->
+            try {
+                log.useLines(Charsets.ISO_8859_1) { lines -> lines.any { later.asked in it } }
+            } catch (e: IOException) {
+                false
+            }
+        }
+        if (found) note.writeText("")
+        return found
+    }
+
+    /** Fetches a part into a runtime that is already there. A game starts without it where that fails. */
+    private fun add(context: Context, target: File, later: Later, step: (String) -> Unit) {
+        val staging = File(target.parentFile, "staging")
+        staging.deleteRecursively()
+        if (StatFs(context.filesDir.path).availableBytes < later.room + later.part.size || !staging.mkdirs()) return
+        try {
+            fetch(context, listOf(later.part), staging, step)
+            val into = File(target, later.brings)
+            into.parentFile?.mkdirs()
+            // In one step, so that the folder is there whole or not at all.
+            if (!File(staging, later.brings).renameTo(into)) throw IOException("Cannot move ${later.brings} into place")
+            archive(context, later.part).delete()
+        } catch (e: IOException) {
+            Log.w("WindowsRuntime", "could not add ${later.part.file}", e)
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    /** Downloads and unpacks [parts] into [staging], at once. */
+    private fun fetch(context: Context, parts: List<Part>, staging: File, step: (String) -> Unit) {
         val workers = Executors.newFixedThreadPool(parts.size)
         try {
             val works = parts.map { part ->
@@ -109,9 +172,6 @@ object WindowsRuntime {
         } finally {
             workers.shutdownNow()
         }
-        if (!staging.renameTo(target)) throw IOException("Cannot move the runtime into place")
-        for (part in parts) archive(context, part).delete()
-        dropOlder(target)
     }
 
     private fun older(target: File) = target.parentFile?.listFiles().orEmpty().filter { it.name != target.name && it.name != "staging" }
