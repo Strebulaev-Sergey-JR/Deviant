@@ -37,6 +37,7 @@ Device::Device(std::shared_ptr<Gpu> gpu, IDXGIAdapter* adapter, D3D_FEATURE_LEVE
     auto& caps = gpu_->caps;
     options_.pointSize = !caps.maintenance5;
     options_.readAnyFormat = caps.features.shaderStorageImageReadWithoutFormat;
+    options_.doubles = caps.features.shaderFloat64;
     options_.preserveNan = caps.properties12.shaderSignedZeroInfNanPreserveFloat32;
     options_.flushDenorms = caps.properties12.shaderDenormFlushToZeroFloat32;
     options_.storageAlignment = uint32_t(caps.properties.limits.minStorageBufferOffsetAlignment);
@@ -733,7 +734,7 @@ HRESULT Device::CheckFeatureSupport(D3D11_FEATURE feature, void* data, UINT size
     };
     switch (feature) {
     case D3D11_FEATURE_THREADING: return answer(D3D11_FEATURE_DATA_THREADING{TRUE, TRUE});
-    case D3D11_FEATURE_DOUBLES: return answer(D3D11_FEATURE_DATA_DOUBLES{FALSE});
+    case D3D11_FEATURE_DOUBLES: return answer(D3D11_FEATURE_DATA_DOUBLES{WINBOOL(caps.features.shaderFloat64)});
     case D3D11_FEATURE_FORMAT_SUPPORT: {
         auto d = static_cast<D3D11_FEATURE_DATA_FORMAT_SUPPORT*>(data);
         return size == sizeof *d ? CheckFormatSupport(d->InFormat, &d->OutFormatSupport) : E_INVALIDARG;
@@ -761,6 +762,7 @@ HRESULT Device::CheckFeatureSupport(D3D11_FEATURE feature, void* data, UINT size
         D3D11_FEATURE_DATA_D3D11_OPTIONS o = {};
         o.DiscardAPIsSeenByDriver = o.FlagsForUpdateAndCopySeenByDriver = TRUE;
         o.ClearView = o.CopyWithOverlap = TRUE;
+        o.ExtendedDoublesShaderInstructions = caps.features.shaderFloat64;
         o.ConstantBufferPartialUpdate = o.ConstantBufferOffsetting = TRUE;
         o.MapNoOverwriteOnDynamicConstantBuffer = o.MapNoOverwriteOnDynamicBufferSRV = TRUE;
         o.MultisampleRTVWithForcedSampleCountOne = FALSE;
