@@ -75,6 +75,26 @@ jobs:
       - name: Check something large
         if: '!cancelled()'
         run: native/clr/test/large.sh out/large "$PWD/out/clr" --prepare
+  # Console programs of .NET, with its own class library, next to what .NET itself says.
+  dotnet:
+    concurrency:
+      group: clr-dotnet-${{ github.ref }}-${{ inputs.what }}
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Build
+        run: |
+          tools/clr.sh linux out
+          command -v gdb || { sudo apt-get update -qq && sudo apt-get install -qq -y --no-install-recommends gdb > install.log 2>&1; }
+      - name: Programs of .NET 8
+        run: native/clr/test/dotnet.sh out/clr
   # The engine of 32-bit games, the very library that the app ships, under 32-bit Wine.
   windows32:
     concurrency:

@@ -1072,8 +1072,14 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
         }
         case LEAVE: case LEAVE_S: importLeave(ins.at, u32(ins.number)); return true;
         case LDFTN: {
-            Method* const method = methodFor(own, u32(ins.number));
+            Class* const with = constrained;
+            constrained = nullptr;
+            Method* method = methodFor(own, u32(ins.number));
             if (!method) { missingHere(); return true; }
+            // The address of a static method of an interface, for the type in front of it.
+            if (with && method->isStatic() && method->isVirtual() && method->cls->isInterface()) {
+                if (Method* const target = staticTarget(with, method)) method = target;
+            }
             Value value{symbol(SymKind::Entry, method), &known.i->type};
             value.function = method;
             push(value);
@@ -1601,7 +1607,8 @@ void Importer::token(u32 token) {
     needLayout(cls);
     value.type = &cls->type;
     value.slot = temporary(value.type);
-    const SymKind kind = isField ? SymKind::FieldPtr : cls == known.runtimeMethodHandle ? SymKind::MethodPtr : SymKind::TypePtr;
+    // The handle of a type holds the object of it in the library of .NET.
+    const SymKind kind = isField ? SymKind::FieldPtr : cls == known.runtimeMethodHandle ? SymKind::MethodPtr : known.core ? SymKind::TypeObject : SymKind::TypePtr;
     store(M_PTR, slotAddress(value.slot), 0, value.token ? symbol(kind, value.token->cls, value.token->byref) : symbol(kind, handle), nullptr, 0);
     push(value);
 }

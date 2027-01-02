@@ -156,6 +156,7 @@ struct Importer {
     bool tryInline(Method* method, std::vector<Value>& arguments);
     bool intrinsic(Method* method, std::vector<Value>& arguments);
     bool arrayCall(Method* method, std::vector<Value>& arguments);
+    bool coreIntrinsic(Method* method, std::vector<Value>& arguments);   // core_intrinsics.cpp
 };
 
 bool neverReturns(Method* method);

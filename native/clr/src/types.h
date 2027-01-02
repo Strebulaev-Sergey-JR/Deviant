@@ -203,6 +203,7 @@ struct Known {
     Class *voidType, *boolean, *character, *i1, *u1, *i2, *u2, *i4, *u4, *i8, *u8, *r4, *r8, *i, *u;
     Class *runtimeType, *thread, *internalThread, *threadAbort, *attribute, *runtimeTypeHandle, *runtimeFieldHandle, *runtimeMethodHandle;
     bool mono2;   // the class library of old players, .NET 2.0 and 3.5
+    bool core;    // that of .NET 5 and later, System.Private.CoreLib, see core.h
 };
 extern Known known;
 
@@ -274,6 +275,7 @@ Method* findMethod(Class* cls, const char* name, int parameters = -1, bool paren
 Field* findField(Class* cls, const char* name, bool parents = true);
 Method* virtualTarget(Class* cls, Method* method);
 Method* findTarget(Class* cls, Method* method);     // the same without keeping it, for who asks only once
+Method* staticTarget(Class* cls, Method* method);   // of a static method of an interface, or null
 bool sameType(const Type* a, const Type* b);
 bool sameSignature(const Sig* a, const Sig* b);
 const char* missing();  // what the last failed search was after

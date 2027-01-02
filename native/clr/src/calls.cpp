@@ -337,6 +337,14 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
                 }
             }
         }
+    } else if (with && method->isVirtual() && method->cls->isInterface()) {
+        // A static method of an interface, as generic code calls it for the type it was made for.
+        Method* const target = staticTarget(with, method);
+        if (target) {
+            if (!needLayout(target->cls)) return missingHere();
+            needTable(target->cls);
+            method = target;
+        }
     }
     if (sig->hasThis && op == CALLVIRT && !method->cls->valueType) {
         Value& self = arguments[0];
@@ -673,6 +681,7 @@ bool Importer::tryInline(Method* method, std::vector<Value>& arguments) {
 bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
     Class* const cls = method->cls;
     if (cls->image != known.corlib->image && !same(cls->name, "Unsafe")) return false;
+    if (known.core && cls->image == known.corlib->image && coreIntrinsic(method, arguments)) return true;
     const char *const space = cls->space, *const owner = cls->name, *const name = method->name;
     Sig* const sig = method->signature();
     const u32 count = sig->params.count;

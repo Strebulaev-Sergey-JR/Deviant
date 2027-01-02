@@ -174,6 +174,7 @@ void setHandleTarget(u32 handle, Object* object);
 void freeHandle(u32 handle);
 bool isHandle(u32 handle);
 Hold handleHold(u32 handle);
+void* handleAddress(u32 handle);                           // where the handle holds its object; it stays there
 
 // ---- Questions (runtime.cpp)
 

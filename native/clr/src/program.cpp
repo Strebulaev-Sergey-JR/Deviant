@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "core.h"
 #include "icalls.h"
 #include "store.h"
 #include "threads.h"
@@ -60,7 +61,8 @@ void endProgram() {
     static std::atomic<bool> begun{false};
     if (begun.exchange(true)) for (;;) sys::sleep(1000);
     // Those who asked for it are told, unless they fail to listen.
-    tellDomain("ProcessExit", nullptr);
+    if (known.core) core::ending();
+    else tellDomain("ProcessExit", nullptr);
     shuttingDown = true;
     fflush(stdout);
     fflush(stderr);
@@ -77,12 +79,19 @@ int runProgram(const char* library, const char* path, int count, char** argument
     addAllInternals();
     openStore();
     start(library);
-    hearOfAssemblies();
+    if (!known.core) hearOfAssemblies();
+    else core::started();
     std::string why;
     entryAssembly = loadAssembly(whole.c_str(), &why);
     if (!entryAssembly) fatal("%s cannot be run: %s", path, why.c_str());
     Array* const all = newArray(known.string, size_t(count));
     for (int n = 0; n < count; n++) store(&all->items<Object*>()[n], static_cast<Object*>(newString(arguments[n])));
+    // Environment.GetCommandLineArgs of .NET reads what the host has put there.
+    if (known.core) if (Class* const environment = findKnown("System", "Environment")) if (Field* const field = findField(environment, "s_commandLineArgs"); field && needLayout(environment)) {
+        Array* const own = newArray(known.string, line.size());
+        for (size_t n = 0; n < line.size(); n++) store(&own->items<Object*>()[n], static_cast<Object*>(newString(line[n])));
+        store(reinterpret_cast<Object**>(staticsOf(environment) + field->offset), static_cast<Object*>(own));
+    }
     Object* thrown = nullptr;
     static Method* const main = methodFromToken(entryAssembly->image, entryAssembly->image->entryPoint(), {});
     if (!main) fatal("%s has no beginning: %s", path, missing());
@@ -90,10 +99,15 @@ int runProgram(const char* library, const char* path, int count, char** argument
     Object* const result = invoke(main, nullptr, main->signature()->params.count ? given : nullptr, &thrown);
     if (thrown) {
         unhandled(thrown);
-        exitCode = 1;
+        exitCode = !known.core ? 1 : sys::WINDOWS ? int(0xE0434352u) : 134;
         endProgram();
     }
     if (result && result->cls() == known.i4) exitCode = *static_cast<i32*>(result->value());
+    // A void Main leaves what Environment.ExitCode was set to.
+    else if (known.core) if (Class* const environment = findKnown("System", "Environment")) if (Method* const get = findMethod(environment, "get_ExitCode", 0, false)) {
+        Object* const said = invoke(get, nullptr, nullptr, nullptr);
+        if (said) exitCode = *static_cast<i32*>(said->value());
+    }
     waitForForeground();
     endProgram();
 }
