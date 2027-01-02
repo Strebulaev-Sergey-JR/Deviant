@@ -457,7 +457,7 @@ language() {
     say "choosing a language in the app"
     screen 1080x2340 420
     demo; sleep 4
-    tap tab_settings && tap Language && shot c-languages
+    tap tab_settings && press Language && shot c-languages
     tap "Deutsch" && sleep 2; shot d-chosen
     look
     if grep -q 'text="Einstellungen"' "$results/ui.xml"; then say "PASS the app speaks the chosen language"; else say "FAIL the app speaks the chosen language"; failed=1; fi
