@@ -169,7 +169,7 @@ class GamePanel(
         hideKeyboard()
         val list = friends
         if (list == null) {
-            put(Panel(game, FrameLayout(game), false, { false }) {}.apply { empty(R.string.chat_empty, R.drawable.ic_people) }.view)
+            put(Panel(game, FrameLayout(game), false, { false }) {}.apply { empty(R.string.needs_sign_in, R.drawable.ic_people) }.view)
         } else {
             put(list.view)
             list.shown()
@@ -207,6 +207,14 @@ class GamePanel(
         guides = true
         hideKeyboard()
         page("${SteamPage.COMMUNITY}/app/${game.appId}/guides/")
+    }
+
+    fun showPage(address: String) {
+        leaveTalk()
+        closeWeb()
+        guides = false
+        hideKeyboard()
+        page(address)
     }
 
     private fun leaveTalk() {

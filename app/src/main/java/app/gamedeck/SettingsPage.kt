@@ -126,30 +126,47 @@ class SettingsPage(
             if (steamId != null) browse(Profile.address(steamId)) else chooseAvatar()
         }
 
-        rows.group(R.string.stores)
-        for (store in Store.entries - Store.LOCAL) {
+        // Every store has a block of its own: its account, and for Steam all else that is Steam's alone.
+        fun account(store: Store) {
+            rows.group(activity.storeName(store))
             rows.action(
-                R.drawable.ic_store, activity.storeName(store), opens = false,
+                store.icon, R.string.store_account, opens = false,
                 value = { activity.accountName(store, session) ?: activity.getString(R.string.store_connect) },
             ) {
                 if (activity.accountName(store, session) == null) {
                     connect(store)
                 } else {
-                    activity.ask(activity.getString(R.string.store_sign_out_question, store.fullName(activity)), R.string.sign_out) { disconnect(store) }
+                    activity.ask(activity.getString(R.string.store_sign_out_question, store.fullName(activity)), R.string.sign_out, danger = true) { disconnect(store) }
                 }
             }
         }
-
-        rows.group(R.string.settings_look)
-        theme()
+        account(Store.STEAM)
         rows.toggle(
-            R.drawable.ic_store, R.string.steam_original, R.string.steam_original_note,
+            R.drawable.ic_layers, R.string.steam_original, R.string.steam_original_note,
             on = { Look.steamOriginal(activity) }, shown = { session != null },
         ) {
             Look.setSteamOriginal(activity, it)
             // The pages already open are made anew.
             activity.recreate()
         }
+        rows.toggle(
+            R.drawable.ic_chat, R.string.chat_notify, R.string.chat_notify_note,
+            on = { ChatAlerts.enabled(activity) }, shown = { session != null },
+        ) { notifyOfMessages(it) }
+        rows.toggle(
+            R.drawable.ic_text, R.string.chat_mentions,
+            on = { ChatAlerts.mentionsEnabled(activity) }, shown = { session != null },
+        ) { ChatAlerts.enableMentions(activity, it) }
+        rows.toggle(
+            R.drawable.ic_window, R.string.chat_popups,
+            on = { ChatAlerts.popups(activity) }, shown = { session != null },
+        ) { ChatAlerts.showPopups(activity, it) }
+
+        account(Store.EPIC)
+        account(Store.GOG)
+
+        rows.group(R.string.settings_look)
+        theme()
         rows.action(R.drawable.ic_language, R.string.language, value = { Language.current(activity) }) { Language.choose(activity) }
 
         rows.group(R.string.settings_chat)
@@ -162,19 +179,6 @@ class SettingsPage(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName),
             )
         }
-        rows.toggle(
-            R.drawable.ic_bell, R.string.chat_notify, R.string.chat_notify_note,
-            on = { ChatAlerts.enabled(activity) }, shown = { session != null },
-        ) { notifyOfMessages(it) }
-        rows.toggle(
-            R.drawable.ic_text, R.string.chat_mentions,
-            on = { ChatAlerts.mentionsEnabled(activity) }, shown = { session != null },
-        ) { ChatAlerts.enableMentions(activity, it) }
-        rows.toggle(
-            R.drawable.ic_window, R.string.chat_popups,
-            on = { ChatAlerts.popups(activity) }, shown = { session != null },
-        ) { ChatAlerts.showPopups(activity, it) }
-
         rows.group(R.string.settings_phone)
         val verdict = rows.action(
             R.drawable.ic_phone, R.string.phone_details, detail = { activity.getString(Phone.estimate) }, value = { Phone.processor },
@@ -232,9 +236,10 @@ class SettingsPage(
         fold = rows.action(R.drawable.ic_tune, R.string.diagnostics_tools, R.string.diagnostics_tools_note) {
             val open = folded.visibility != View.VISIBLE
             folded.visibility = if (open) View.VISIBLE else View.GONE
-            fold?.findViewById<View>(R.id.row_more)?.rotation = if (open) 90f else 0f
+            rows.unfolds(fold, open)
             tools.refresh()
         }
+        rows.unfolds(fold, false)
         column.addView(folded, LinearLayout.LayoutParams(-1, -2).apply { topMargin = column.px(12) })
         tools.group()
         tools.action(R.drawable.ic_test, R.string.windows_test, R.string.windows_test_note) { askTest() }
@@ -320,17 +325,14 @@ class SettingsPage(
             R.string.theme_background to Look.back(activity).name,
             R.string.theme_accent to Look.accent(activity).name,
         ).map { (part, colour) -> "${activity.getString(part)} · ${activity.getString(colour)}" }
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.theme_own)
-            .setItems(parts.toTypedArray()) { _, which ->
-                if (which == 0) {
-                    part(R.string.theme_background, Look.backs, Look.back(activity)) { wear(back = it) }
-                } else {
-                    part(R.string.theme_accent, Look.accents, Look.accent(activity)) { wear(accent = it) }
-                }
+        val swatches = listOf(Look.back(activity).swatch, Look.accent(activity).swatch)
+        activity.choose(activity.getString(R.string.theme_own), parts, -1, swatches = swatches) { which ->
+            if (which == 0) {
+                part(R.string.theme_background, Look.backs, Look.back(activity)) { wear(back = it) }
+            } else {
+                part(R.string.theme_accent, Look.accents, Look.accent(activity)) { wear(accent = it) }
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .showFullscreen()
+        }
     }
 
     private fun wear(back: String = Look.back(activity).key, accent: String = Look.accent(activity).key) {
@@ -377,18 +379,8 @@ class SettingsPage(
         val dialog = AlertDialog.Builder(activity)
             .setTitle(freeSpace())
             .setPositiveButton(R.string.close, null)
-            .setNeutralButton(R.string.storage_android) { _, _ ->
-                runCatching { activity.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
-            }
-            .setNegativeButton(R.string.kept_saves) { _, _ ->
-                val app = activity.applicationContext
-                activity.showKeptSaves(worker) { Shelf.owned(app, session?.steamId, it)?.name ?: LocalLibrary.find(app, it)?.name ?: it.toString() }
-            }
-        if (games.isEmpty()) {
-            dialog.setMessage(R.string.none_on_phone)
-        } else {
-            dialog.setView(ScrollView(activity).apply { addView(list) })
-        }
+            .setView(ScrollView(activity).apply { addView(list) })
+        if (games.isEmpty()) dialog.setMessage(R.string.none_on_phone)
         val shown = dialog.showFullscreen()
         for (stored in games) {
             val row = activity.layoutInflater.inflate(R.layout.item_stored, list, false)
@@ -411,6 +403,22 @@ class SettingsPage(
             }
             list.addView(row)
         }
+        val actions = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(12), px(8), px(12), 0)
+        }
+        list.addView(actions)
+        Rows(actions, compact = true).run {
+            group()
+            action(R.drawable.ic_restore, R.string.kept_saves) {
+                shown.dismiss()
+                val app = activity.applicationContext
+                activity.showKeptSaves(worker) { Shelf.owned(app, session?.steamId, it)?.name ?: LocalLibrary.find(app, it)?.name ?: it.toString() }
+            }
+            action(R.drawable.ic_phone, R.string.storage_android) {
+                runCatching { activity.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
+            }
+        }
     }
 
     /** The first run downloads what runs Windows, which is asked about before it starts. */
@@ -425,7 +433,7 @@ class SettingsPage(
         }
         activity.ask(
             activity.getString(R.string.windows_test_question, activity.size(download)),
-            R.string.download, activity.getString(R.string.windows_test), ::startTest,
+            R.string.download, activity.getString(R.string.windows_test), done = ::startTest,
         )
     }
 

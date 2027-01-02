@@ -11,6 +11,8 @@ failed=0
 prepare() { # a program, and where to
   mkdir "$2/game" "$2/store"
   for library in mscorlib System System.Core System.Xml System.Configuration System.Security Mono.Security System.Numerics; do cp "$folder/$library.dll" "$2/game/" 2> /dev/null || cp /usr/lib/mono/gac/$library/4*/$library.dll "$2/game/"; done
+  # The reference knows the code pages of its own libraries of I18N; a game that asks for them brings them along.
+  for library in "$folder"/I18N*.dll; do [ ! -e "$library" ] || cp "$library" "$2/game/"; done
   mcs -nologo -optimize -unsafe -r:System.Core.dll -r:System.dll -r:System.Xml.dll -out:"$2/$name.exe" "$1" > "$2/mcs.log" 2>&1 || { cat "$2/mcs.log"; return 9; }
   cp "$2/$name.exe" "$2/game/$name.dll"
   timeout 100 "$engine" --prepare "$2/game" - "$2/store" 2> "$2/prepare.err"

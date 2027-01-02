@@ -35,6 +35,8 @@ std::vector<Class*> allClasses;
 
 template <class T> T* near() { return new (takeNear(sizeof(T), alignof(T))) T(); }
 
+} // namespace
+
 Class* newClass() {
     Class* const cls = near<Class>();
     cls->type.cls = cls->byref.cls = cls;
@@ -42,6 +44,8 @@ Class* newClass() {
     allClasses.push_back(cls);
     return cls;
 }
+
+namespace {
 
 void setElement(Class* cls, El el) { cls->type.el = cls->byref.el = el; }
 
@@ -126,10 +130,14 @@ const Primitive primitives[] = {
     {"Double", El::R8, 8}, {"IntPtr", El::I, sizeof(void*)}, {"UIntPtr", El::U, sizeof(void*)}, {"TypedReference", El::TypedRef, 0},
 };
 
+} // namespace
+
 u32 primitiveSize(El el) {
     for (const Primitive& primitive : primitives) if (primitive.el == el) return primitive.size;
     return 0;
 }
+
+namespace {
 
 void addPointer(std::vector<u32>& words, u32 offset) { words.push_back(offset / u32(sizeof(void*))); }
 
@@ -325,6 +333,8 @@ bool variantMatch(Class* from, Class* to) {
 }
 
 } // namespace
+
+void markSpecial(Class* cls, Method* method) { method->special = specialOf(cls, method); }
 
 const char* missing() { return lost.c_str(); }
 
@@ -602,7 +612,18 @@ Class* findClass(Image* image, const char* space, const char* name, bool ignoreC
     return to && to->image != image ? findClass(to->image, space, name) : nullptr;
 }
 
-Class* findKnown(const char* space, const char* name) { return findClass(known.corlib->image, space, name); }
+Class* findKnown(const char* space, const char* name) {
+    Class* const cls = findClass(known.corlib->image, space, name);
+    if (cls || !known.mono2 || !same(space, "System.Reflection")) return cls;
+    // The library of old players names the classes of reflection otherwise.
+    static const char* const NAMES[][2] = {
+        {"RuntimeMethodInfo", "MonoMethod"}, {"RuntimeConstructorInfo", "MonoCMethod"}, {"RuntimeFieldInfo", "MonoField"}, {"RuntimePropertyInfo", "MonoProperty"},
+        {"RuntimeEventInfo", "MonoEvent"}, {"RuntimeAssembly", "Assembly"}, {"RuntimeModule", "Module"}, {"RuntimeParameterInfo", "ParameterInfo"},
+        {"RuntimeLocalVariableInfo", "LocalVariableInfo"}, {"RuntimeExceptionHandlingClause", "ExceptionHandlingClause"},
+    };
+    for (const auto& [newer, older] : NAMES) if (same(name, newer)) return findClass(known.corlib->image, space, older);
+    return nullptr;
+}
 
 static Class* classFromReference(Image* image, u32 row) {
     if (!row || row >= image->refs.size()) return lose<Class>("a type that is not in %s", image->name.c_str());
@@ -811,6 +832,8 @@ Class* functionPointer(Sig* sig) {
 
 Class* instantiate(Class* definition, const std::vector<Type*>& arguments) {
     const Guard guard(typeLock);
+    // The class libraries of old players have not all that later ones have.
+    if (!definition) return lose<Class>("a type is not in the class library");
     if (!definition->arguments || definition->definition) return lose<Class>("%s takes no types", nameOf(definition).c_str());
     if (definition->arguments.count != arguments.size()) return lose<Class>("%s takes %u types", nameOf(definition).c_str(), definition->arguments.count);
     if (sameArguments(definition->arguments, arguments)) return definition;
@@ -1081,6 +1104,10 @@ bool needTable(Class* cls) {
             addInterface(interfaces, interface);
         }
     }
+    for (Class* const interface : cls->emittedInterfaces) {
+        declared.push_back(interface);
+        addInterface(interfaces, interface);
+    }
     if (cls->type.el == El::Var || cls->type.el == El::MVar) {
         readConstraints(cls);
         for (Class* const constraint : cls->constraints) if (constraint->isInterface()) addInterface(interfaces, constraint);
@@ -1145,6 +1172,13 @@ bool needTable(Class* cls) {
                 needTable(declaration->cls);
                 if (declaration->slot >= 0 && size_t(declaration->slot) < slots.size()) slots[size_t(declaration->slot)] = body;
             }
+        }
+    }
+    if (cls->emitted && cls->overrides) {
+        for (const auto& [declaration, body] : *cls->overrides) {
+            if (declaration->cls->isInterface()) continue;
+            needTable(declaration->cls);
+            if (declaration->slot >= 0 && size_t(declaration->slot) < slots.size()) slots[size_t(declaration->slot)] = body;
         }
     }
     cls->slots = typeArena.copy(slots);
@@ -1635,14 +1669,17 @@ bool initTypes(Assembly* corlib) {
         {&known.u2, "UInt16"}, {&known.i4, "Int32"}, {&known.u4, "UInt32"}, {&known.i8, "Int64"}, {&known.u8, "UInt64"}, {&known.r4, "Single"},
         {&known.r8, "Double"}, {&known.i, "IntPtr"}, {&known.u, "UIntPtr"}, {&known.string, "String"}, {&known.array, "Array"},
         {&known.delegate, "Delegate"}, {&known.multicast, "MulticastDelegate"}, {&known.exception, "Exception"}, {&known.type, "Type"},
-        {&known.nullable, "Nullable`1"}, {&known.typedRef, "TypedReference"}, {&known.runtimeType, "RuntimeType"}, {&known.attribute, "Attribute"},
+        {&known.nullable, "Nullable`1"}, {&known.typedRef, "TypedReference"}, {&known.attribute, "Attribute"},
         {&known.runtimeTypeHandle, "RuntimeTypeHandle"}, {&known.runtimeFieldHandle, "RuntimeFieldHandle"}, {&known.runtimeMethodHandle, "RuntimeMethodHandle"},
     };
     // Nothing may look into signatures until all of them are there.
     for (const auto& [to, name] : wanted) if (!(*to = findClass(image, "System", name))) return lose<Class>("System.%s is not in the class library", name);
     known.corlib = corlib;
+    // Old players' library names the type of its types otherwise, and a thread is one object there.
+    known.mono2 = !findClass(image, "System.Threading", "InternalThread");
+    if (!(known.runtimeType = findClass(image, "System", known.mono2 ? "MonoType" : "RuntimeType"))) return lose<Class>("System.%s is not in the class library", known.mono2 ? "MonoType" : "RuntimeType");
     known.thread = findKnown("System.Threading", "Thread");
-    known.internalThread = findKnown("System.Threading", "InternalThread");
+    known.internalThread = known.mono2 ? known.thread : findKnown("System.Threading", "InternalThread");
     known.threadAbort = findKnown("System.Threading", "ThreadAbortException");
     return known.thread && known.internalThread && known.threadAbort;
 }

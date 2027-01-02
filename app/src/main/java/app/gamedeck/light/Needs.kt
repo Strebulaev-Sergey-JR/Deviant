@@ -43,6 +43,15 @@ object Needs {
 
     fun quiet(missed: String) = QUIET.any(missed::startsWith)
 
+    /** Missed calls by which a player is trying to play with others: that cannot wait for a later start. */
+    private val CRITICAL = listOf(
+        "Matchmaking::CreateLobby", "Matchmaking::JoinLobby", "Matchmaking::RequestLobbyList", "MatchmakingServers::",
+        "Networking::SendP2PPacket", "NetworkingSockets::ConnectP2P", "NetworkingSockets::CreateListenSocketP2P",
+        "NetworkingMessages::SendMessageToUser", "Workshop items",
+    )
+
+    fun critical(missed: String) = CRITICAL.any(missed::startsWith)
+
     /** Steam's numbers for playing with others over the net, for doing so at all, and for doing so on one screen or in one house. */
     private val ONLINE = setOf(20, 27, 36, 38)
     private const val TOGETHER = 1

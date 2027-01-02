@@ -26,7 +26,7 @@ object Look {
         Colour("Cyan", R.string.colour_cyan, R.style.Accent_Cyan, 0xFF35E0D8.toInt()),
         Colour("Violet", R.string.colour_violet, R.style.Accent_Violet, 0xFFB69CFF.toInt()),
         Colour("Pink", R.string.colour_pink, R.style.Accent_Pink, 0xFFFF7EB6.toInt()),
-        Colour("Red", R.string.colour_red, R.style.Accent_Red, 0xFFFF6B6B.toInt()),
+        Colour("Red", R.string.colour_red, R.style.Accent_Red, 0xFFFF8585.toInt()),
         Colour("Orange", R.string.colour_orange, R.style.Accent_Orange, 0xFFFFA24C.toInt()),
         Colour("Yellow", R.string.colour_yellow, R.style.Accent_Yellow, 0xFFFFD84D.toInt()),
     )

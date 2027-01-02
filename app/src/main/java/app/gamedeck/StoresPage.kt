@@ -18,7 +18,9 @@ class StoresPage(
     init {
         rows.group()
         for (store in Store.entries) {
-            rows.action(R.drawable.ic_store, activity.storeName(store), value = { account(store) }) { chosen(store) }
+            val row = rows.action(store.icon, activity.storeName(store), value = { account(store) }) { chosen(store) }
+            // The player's own games have no sign: theirs stands in the same room, so that the names stay in line.
+            if (store == Store.LOCAL) row.asWideAsSigns()
         }
     }
 
@@ -30,6 +32,14 @@ class StoresPage(
     }
 
     fun refresh() = rows.refresh()
+}
+
+/** Each store's own sign. */
+val Store.icon get() = when (this) {
+    Store.STEAM -> R.drawable.logo_steam
+    Store.EPIC -> R.drawable.logo_epic
+    Store.GOG -> R.drawable.logo_gog
+    Store.LOCAL -> R.drawable.ic_phone
 }
 
 /** The store's name as a row says it. */

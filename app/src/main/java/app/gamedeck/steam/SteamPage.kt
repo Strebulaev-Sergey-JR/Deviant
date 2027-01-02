@@ -2,6 +2,7 @@ package app.gamedeck.steam
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.drawable.InsetDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.TextPaint
@@ -21,6 +22,7 @@ import app.gamedeck.Session
 import app.gamedeck.SteamException
 import app.gamedeck.WebAsks
 import app.gamedeck.ask
+import app.gamedeck.px
 import app.gamedeck.refused
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -91,6 +93,14 @@ class SteamPage(
 
     init {
         segments.forEachIndexed { index, segment -> segment.setOnClickListener { select(index) } }
+        // 48 dp to touch, with the circle that is seen drawn 4 dp inside.
+        for (id in listOf(R.id.steam_back, R.id.steam_call, R.id.steam_search, R.id.steam_cart, R.id.steam_more)) {
+            view<View>(id).run {
+                background = InsetDrawable(background, px(4))
+                // The new background brings padding of its own.
+                setPadding(px(14), px(14), px(14), px(14))
+            }
+        }
         view<View>(R.id.steam_back).setOnClickListener { back() }
         view<View>(R.id.steam_search).setOnClickListener { search() }
         view<View>(R.id.steam_cart).setOnClickListener { cartPage() }
@@ -109,6 +119,10 @@ class SteamPage(
         // The friend's name leads to their profile.
         view<View>(R.id.steam_who).setOnClickListener {
             (stack.lastOrNull() as? Talk)?.takeUnless { it.peer.group }?.let { site(Profile.address(it.peer.id.toString()), it.title) }
+        }
+        // The phone was turned or its window resized: the tabs may now need a row of their own, or no longer.
+        bar.addOnLayoutChangeListener { view, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft && stack.isNotEmpty()) view.post(::chrome)
         }
         tabs.addOnLayoutChangeListener { view, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft) view.post(::fitTabs)
@@ -213,10 +227,15 @@ class SteamPage(
         view<View>(R.id.steam_call).visibility = if (conversation) View.VISIBLE else View.GONE
         // Its own list is what the button would open.
         view<View>(R.id.steam_more).visibility = if (top is Menu) View.GONE else View.VISIBLE
+        // On a narrow screen the tabs have a row of their own, under the name and the buttons.
+        val under = !original && activity.resources.configuration.screenWidthDp < ONE_ROW_WIDTH
+        placeTabs(under)
         tabs.visibility = if (deeper || searching) View.GONE else View.VISIBLE
         view<TextView>(R.id.steam_title).apply {
-            text = top.title ?: activity.getString(TITLES[tab])
-            visibility = if (deeper && !searching && !conversation) View.VISIBLE else View.GONE
+            val name = under && !deeper
+            text = if (name) "Steam" else top.title ?: activity.getString(TITLES[tab])
+            setPaddingRelative(if (name) dp(8) else 0, 0, 0, 0)
+            visibility = if ((deeper || under) && !searching && !conversation) View.VISIBLE else View.GONE
         }
         view<FrameLayout>(R.id.steam_who).apply {
             val header = (top as? Talk)?.header
@@ -255,6 +274,24 @@ class SteamPage(
         card.visibility = View.VISIBLE
     }
 
+    /** Moves the tabs into the bar, beside its buttons, or to a row under it. */
+    private fun placeTabs(under: Boolean) {
+        val page = root as LinearLayout
+        val wanted = if (under) page else bar
+        val now = tabs.parent as LinearLayout
+        if (now === wanted) return
+        now.removeView(tabs)
+        if (under) {
+            val row = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
+            row.setMargins(dp(6), 0, dp(6), dp(4))
+            page.addView(tabs, page.indexOfChild(bar) + 1, row)
+        } else {
+            bar.addView(tabs, 1, LinearLayout.LayoutParams(0, dp(40), 1f))
+        }
+    }
+
+    private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
+
     /** The three tabs are written in one size: the largest at which the longest words still fit. */
     private fun fitTabs() {
         val room = tabs.width
@@ -274,7 +311,10 @@ class SteamPage(
         val count = chat.unread()
         fun counted(words: Int) = activity.getString(words).let { if (count > 0) "$it · $count" else it }
         segments[CHAT].text = counted(R.string.steam_chat)
-        view<TextView>(R.id.tab_steam).text = counted(R.string.tab_stores)
+        view<TextView>(R.id.tab_steam).run {
+            foreground = if (count > 0) CountBadge(count, resources.displayMetrics.density) else null
+            contentDescription = counted(R.string.tab_stores)
+        }
         tabs.post(::fitTabs)
     }
 
@@ -609,6 +649,8 @@ class SteamPage(
         private const val BASE = "base"
         private const val FROM = "from"
         private const val ORIGINAL = "original"
+        /** From this width on, the tabs and the three buttons of the store stand in one row, in dp. */
+        private const val ONE_ROW_WIDTH = 400
         private const val LARGEST_TAB = 13
         private const val SMALLEST_TAB = 9
 

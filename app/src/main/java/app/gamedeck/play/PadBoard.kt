@@ -19,6 +19,7 @@ class PadLook(context: Context, opacity: Int) {
 
     /** The words on the mouse's buttons, in the order of their presses. */
     private val mouse = context.resources.getStringArray(R.array.mouse_labels)
+    private val app = context.resources.getStringArray(R.array.app_labels)
 
     val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     val lit = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -46,8 +47,9 @@ class PadLook(context: Context, opacity: Int) {
         this.opacity = opacity
     }
 
-    fun label(press: Press): String =
-        press.label.ifEmpty { mouse[press.index - Press.of("MOUSE_LEFT")!!.index] }
+    fun label(press: Press): String = press.label.ifEmpty {
+        if (press.kind == Press.Kind.APP) app[press.code] else mouse[press.index - Press.of("MOUSE_LEFT")!!.index]
+    }
 }
 
 /**
@@ -59,17 +61,31 @@ class PadPart(context: Context, private val look: PadLook, control: Control) : V
     var control = control
         set(value) {
             field = value
-            press = if (value.kind == Control.Kind.BUTTON) Press.of(value.does) else null
-            steer = if (value.kind == Control.Kind.BUTTON) null else Steer.of(value.does)
-            name = press?.let(look::label) ?: ""
+            val button = value.kind == Control.Kind.BUTTON || value.kind == Control.Kind.RADIAL
+            presses = if (button) Press.list(value.does) else emptyList()
+            steer = if (button) null else Steer.of(value.does)
+            name = when {
+                value.kind == Control.Kind.RADIAL -> "◎"
+                value.mode == Control.Mode.TURBO -> "» " + presses.joinToString("+", transform = look::label)
+                value.mode == Control.Mode.TOGGLE -> "⇩ " + presses.joinToString("+", transform = look::label)
+                else -> presses.joinToString("+", transform = look::label)
+            }
             invalidate()
         }
 
-    var press: Press? = null
+    /** What a button presses together, or what a radial menu offers. */
+    var presses: List<Press> = emptyList()
         private set
     var steer: Steer? = null
         private set
     private var name = ""
+
+    /** A button that stays down has been pressed once. */
+    var latched = false
+
+    /** The repeating of a turbo button, and whether it is down just now. */
+    var turbo: Runnable? = null
+    var turboDown = false
 
     /** How many fingers hold a button. */
     var held = 0
@@ -125,7 +141,7 @@ class PadPart(context: Context, private val look: PadLook, control: Control) : V
 
     override fun onDraw(canvas: Canvas) {
         when (control.kind) {
-            Control.Kind.BUTTON -> button(canvas)
+            Control.Kind.BUTTON, Control.Kind.RADIAL -> button(canvas)
             Control.Kind.STICK -> stick(canvas)
             Control.Kind.CROSS -> cross(canvas)
         }
@@ -138,7 +154,7 @@ class PadPart(context: Context, private val look: PadLook, control: Control) : V
     }
 
     private fun button(canvas: Canvas) {
-        body(canvas, if (held > 0) look.lit else look.fill)
+        body(canvas, if (held > 0 || latched) look.lit else look.fill)
         body(canvas, if (chosen) look.chosen else look.edge)
         val text = look.text
         text.textSize = height * if (name.length > 2) 0.34f else 0.44f

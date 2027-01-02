@@ -22,7 +22,9 @@
     <string name="confirm">Подтвердить</string>
     <string name="sign_out">Выйти</string>
     <string name="error_password">Неверное имя аккаунта или пароль.</string>
+    <string name="error_password_empty">Введите имя аккаунта и пароль.</string>
     <string name="error_code">Неверный код. Введите актуальный.</string>
+    <string name="error_code_empty">Введите код Steam Guard.</string>
     <string name="error_rate_limit">Слишком много попыток. Повторите позже.</string>
     <string name="error_network">Нет соединения с интернетом.</string>
     <string name="error_steam">Steam отклонил запрос. Повторите попытку.</string>
@@ -35,7 +37,7 @@
     <string name="tab_settings">Настройки</string>
     <string name="settings_phone">Устройство</string>
     <string name="settings_diagnostics">Помощь и диагностика</string>
-    <string name="settings_chat">Уведомления и чат</string>
+    <string name="settings_chat">Уведомления</string>
     <string name="diagnostics_tools">Инструменты диагностики</string>
     <string name="diagnostics_tools_note">Тест запуска, Steam для Windows, сбор страниц Steam</string>
     <string name="signed_in">Вход в Steam выполнен</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">Steam больше не принимает сохранённый вход. Выйдите из аккаунта в настройках и войдите снова.</string>
     <string name="session_refused">Steam больше не принимает сохранённый вход.</string>
     <string name="sign_in_again">Войти снова</string>
-    <string name="anti_cheat_warning">За игру по сети аккаунт %3$s могут заблокировать в %1$s. Игра защищена античитом %2$s: он может принять телефон за подмену ПК, и игра может не запуститься.</string>
     <string name="warn_memory">На ПК игре нужно %1$d ГБ памяти. В телефоне %2$d ГБ, и часть занимает Android. Игра может закрыться.</string>
     <string name="play_anyway">Всё равно играть</string>
     <string name="launch_settings">Настройки запуска</string>
@@ -203,10 +204,10 @@
     <string name="option_fast_sync_note">Выключите, если игра зависает</string>
     <string name="option_program">Исполняемый файл</string>
     <string name="option_arguments">Аргументы запуска</string>
-    <string name="option_steam">Функции Steam в игре</string>
-    <string name="option_steam_note">Достижения, облако, игра по сети</string>
+    <string name="option_steam">Связь игры со Steam</string>
+    <string name="option_steam_note">Достижения и сохранения в облаке. Для одиночной игры хватает этого</string>
     <string name="option_full_steam">Полный клиент Steam</string>
-    <string name="option_full_steam_note">Для игры по сети. Занимает больше памяти</string>
+    <string name="option_full_steam_note">Настоящая программа Steam рядом с игрой: нужна для игры по сети. Занимает больше памяти</string>
     <string name="option_steam_host">Steam без окна (проба)</string>
     <string name="option_steam_host_note">Только библиотека Valve вместо всего клиента. Сохранения в облаке Steam не синхронизируются.</string>
     <string name="reset">Сбросить</string>
@@ -282,8 +283,11 @@
     </string-array>
     <string-array name="frame_limits">
         <item>Как в игре</item>
-        <item>По частоте экрана</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
         <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
         <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
@@ -373,9 +377,12 @@
     </string-array>
     <string-array name="frame_limit_notes">
         <item>Игра сама задаёт частоту кадров</item>
-        <item>Не выше частоты обновления экрана</item>
+        <item>Для экранов 120 Гц</item>
+        <item>Для экранов 90 Гц</item>
         <item>Плавная картинка</item>
-        <item>Минимальный расход батареи</item>
+        <item>Ровно на экранах 90 Гц</item>
+        <item>Ровно на экранах 120 Гц, бережёт батарею</item>
+        <item>Наименьший расход батареи</item>
     </string-array>
     <string-array name="texture_notes">
         <item>По объёму ОЗУ устройства</item>
@@ -432,6 +439,7 @@
     <string name="product_downloading">Скачивается…</string>
     <string name="fit_yes">Пойдёт</string>
     <string name="fit_slow">Может тормозить</string>
+    <string name="fit_maybe">Может не запуститься</string>
     <string name="fit_no">Не запустится</string>
     <string name="fit_unknown">Не проверено</string>
     <string name="fit_ran">Уже шла на этом телефоне.</string>
@@ -440,9 +448,8 @@
     <string name="fit_vr">Нужен VR-шлем.</string>
     <string name="fit_memory">Нужно %1$d ГБ памяти, в телефоне %2$d ГБ.</string>
     <string name="fit_twelve">Нужен Direct3D 12 — этот графический чип может не справиться.</string>
-    <string name="fit_graphics">Нужна более новая графика, чем в этом телефоне (Vulkan 1.3).</string>
+    <string name="fit_graphics">Рассчитана на более новую графику, чем в этом телефоне (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Нужен Direct3D %1$d: тяжело для этого графического чипа.</string>
-    <string name="fit_guard">Защита %1$s: может не запуститься, а за игру по сети аккаунт могут заблокировать.</string>
     <string name="game_about">Об игре</string>
     <string name="game_developer">Разработчик</string>
     <string name="game_publisher">Издатель</string>
@@ -475,7 +482,7 @@
     <string name="chat_section_groups">Групповые чаты</string>
     <string name="chat_invisible">Невидимый</string>
     <string name="chat_status">Статус</string>
-    <string name="chat_notify">Уведомления о сообщениях</string>
+    <string name="chat_notify">Оповещения о новых сообщениях</string>
     <string name="chat_notify_note">Остаётся на связи и немного больше расходует батарею</string>
     <string name="chat_popups">Сообщения поверх игры</string>
     <string name="chat_voice_input">Диктовать</string>
@@ -597,6 +604,7 @@
         <item>Кнопка</item>
         <item>Стик</item>
         <item>Крестовина</item>
+        <item>Радиальное меню</item>
     </string-array>
     <string-array name="steers">
         <item>Левый стик</item>
@@ -610,15 +618,23 @@
         <item>Левая кнопка мыши</item>
         <item>Правая кнопка мыши</item>
         <item>Средняя кнопка мыши</item>
+        <item>Боковая кнопка мыши 1</item>
+        <item>Боковая кнопка мыши 2</item>
         <item>Колесо вверх</item>
         <item>Колесо вниз</item>
+        <item>Колесо влево</item>
+        <item>Колесо вправо</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>ЛКМ</item>
         <item>ПКМ</item>
         <item>СКМ</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">Пробел</string>
     <string name="stick_speed">Чувствительность стиков</string>
@@ -636,10 +652,11 @@
     <string name="dead_zone">Мёртвая зона стика</string>
     <string name="dead_zone_note">Движение пальца около середины, которое не считается</string>
     <string name="dead_zone_usual">Обычный размер — 100 %</string>
+    <string name="dead_zone_plain">Обычная</string>
     <string name="camera_speed">Скорость камеры</string>
     <string name="camera_speed_note">Как быстро правый стик поворачивает камеру</string>
     <string name="mouse_speed">Скорость мыши</string>
-    <string name="mouse_speed_note">Действует и на тачпад</string>
+    <string name="mouse_speed_note">Также для тачпада; настоящая мышь — только когда игра захватывает курсор</string>
     <string name="tilting">Гироскоп</string>
     <string name="tilting_note">Камера поворачивается вместе с телефоном</string>
     <string-array name="tilt_modes">
@@ -653,7 +670,7 @@
         <item>Вместе с правым стиком</item>
     </string-array>
     <string name="vibration">Вибрация</string>
-    <string name="vibration_note">Геймпада, а без него — телефона</string>
+    <string name="vibration_note">Игра трясёт контроллер (Android 12 и новее) или телефон при экранном геймпаде, но не при экранных клавишах</string>
     <string name="controller_buttons">Кнопки контроллера</string>
     <string name="controller_buttons_note">Переназначение кнопок подключённого геймпада</string>
     <string name="usual">Стандартные</string>
@@ -709,7 +726,7 @@
     <string name="achievement_share">есть у %1$s%% игроков</string>
     <string name="achievements_hidden_more">Ещё скрытых: %1$d</string>
     <string name="update_progress">Скачиваем: %1$d%%</string>
-    <string name="notifications_row">Уведомления</string>
+    <string name="notifications_row">Уведомления приложения</string>
     <string name="notifications_row_note">Сообщения, звонки и загрузки</string>
     <string name="report_problem_note">Отправить разработчикам описание и отчёт</string>
     <string name="sign_in_checking">Проверяем вход…</string>
@@ -784,7 +801,6 @@
     <string name="open_scanner">Открыть сканер Steam</string>
     <string name="open_scanner_note">Свой же экран он не отсканирует. Steam покажет предупреждение, потому что сканер открыт из другого приложения.</string>
     <string name="tab_stores">Магазины</string>
-    <string name="stores">Магазины</string>
     <string name="stat_store">Магазин</string>
     <string name="store_connect">Подключить</string>
     <string name="store_choose_title">Выберите магазин</string>
@@ -905,4 +921,137 @@
     <string name="mods_needs_loader">Этому моду нужен загрузчик модов, например BepInEx. Сначала добавьте загрузчик или выберите файл, где он уже есть.</string>
     <string name="mods_empty">В этом файле нечего добавлять.</string>
     <string name="mods_64bit">Это 64-битная игра. Моды, меняющие код игры, в ней пока не работают и могут её закрыть.</string>
+    <string name="mods_remove_question">Удалить мод «%s» с телефона?</string>
+    <string name="cancel_download_question">Отменить загрузку %s? Уже скачанное останется, пока вы не удалите игру.</string>
+    <string name="keep_downloading">Скачивать дальше</string>
+    <string name="try_anyway">Всё равно попробовать</string>
+    <string name="quit_short">Выйти</string>
+    <string name="open_in_library">Открыть в библиотеке</string>
+    <string name="share_apps">Другое приложение</string>
+    <string name="add_cover">Добавить обложку</string>
+    <string name="game_says">Сообщение от игры</string>
+    <string name="control_tuning">Тонкая настройка</string>
+    <string name="control_tuning_note">Стики, гироскоп, вибрация, кнопка меню</string>
+    <string name="swap_sticks">Поменять стики местами</string>
+    <string name="invert_camera">Инверсия камеры</string>
+    <string name="invert_move">Инверсия левого стика</string>
+    <string name="stick_curve">Отклик стиков контроллера</string>
+    <string name="pad_dead_left">Мёртвая зона левого стика контроллера</string>
+    <string name="pad_dead_right">Мёртвая зона правого стика контроллера</string>
+    <string name="gyro_speed">Чувствительность гироскопа</string>
+    <string name="gyro_button">Гироприцел при удержании</string>
+    <string name="gyro_usual_button">LT или правая кнопка мыши</string>
+    <string name="gyro_moves">Гироскоп двигает</string>
+    <string name="relative_mouse">Мышь поворачивает камеру</string>
+    <string name="button_buzz">Отклик кнопок на экране</string>
+    <string name="rumble_strength">Сила вибрации от игры</string>
+    <string name="screen_player">Экранные кнопки при контроллере (2-й игрок)</string>
+    <string name="menu_button_pad">Кнопка меню на контроллере</string>
+    <string name="meter_corner">Угол счётчиков</string>
+    <string name="pad_mode">Режим</string>
+    <string name="pad_combine">Нажимать вместе с другой</string>
+    <string name="pad_single">Только одна клавиша</string>
+    <string name="pad_more_short">Ещё</string>
+    <string name="pad_less">Скрыть</string>
+    <string name="layout_keep">Сохранить под именем…</string>
+    <string name="layout_name">Название</string>
+    <string name="layout_forget">Удалить сохранённую раскладку</string>
+    <string name="layout_forget_question">Удалить раскладку «%1$s»?</string>
+    <string name="layout_copy">Скопировать текстом</string>
+    <string name="layout_paste">Вставить из буфера</string>
+    <string name="layout_copied">Раскладка скопирована</string>
+    <string name="layout_none">В буфере нет раскладки</string>
+    <string-array name="off_on">
+        <item>Выкл.</item>
+        <item>Вкл.</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>Нет</item>
+        <item>Вверх-вниз</item>
+        <item>Влево-вправо</item>
+        <item>Обе</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>Ровный</item>
+        <item>Точнее у центра</item>
+        <item>Резче</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>Авто</item>
+        <item>Правый стик</item>
+        <item>Мышь</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>Выкл.</item>
+        <item>Слабый</item>
+        <item>Обычный</item>
+        <item>Сильный</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide или Back+Start</item>
+        <item>Только Back+Start</item>
+        <item>Только Guide</item>
+    </string-array>
+    <string-array name="corners">
+        <item>Слева сверху</item>
+        <item>Справа сверху</item>
+        <item>Слева снизу</item>
+        <item>Справа снизу</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>Пока касаются</item>
+        <item>Держится до повторного нажатия</item>
+        <item>Турбо при удержании</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>Снимок экрана</item>
+        <item>Клавиатура</item>
+        <item>Пауза</item>
+        <item>Меню игры</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
+    <string name="installing_extras">Устанавливается то, что нужно игре. Это делается один раз.</string>
+    <string name="needs_full_steam">Для игры с другими нужен полный клиент Steam. Перезапустить игру с ним?</string>
+    <string name="needs_full_steam_little">Для игры с другими нужен полный клиент Steam. На этом телефоне он может закрыть другие приложения или даже перезагрузить телефон. Перезапустить игру с ним?</string>
+    <string name="restart_now">Перезапустить</string>
+    <string name="game_hung">Игра перестала отвечать. При следующем запуске быстрая синхронизация потоков будет отключена. Перезапустить сейчас?</string>
+    <string name="disc_protection_warning">%1$s защищена %2$s — дисковой защитой, которой нужен драйвер Windows. На телефоне его нет, поэтому игра, скорее всего, не запустится.</string>
+    <string name="play_offline">Запустить офлайн</string>
+    <string name="with_others_question">В эту игру играют с другими через Steam, а для этого нужен полный клиент Steam. На этом телефоне он может закрыть другие приложения или даже перезагрузить телефон.</string>
+    <string name="with_others_full">Полный Steam</string>
+    <string name="with_others_alone">Играть одному</string>
+    <string name="option_volume">Громкость игры</string>
+    <string name="option_brightness">Яркость экрана</string>
+    <string name="brightness_system">Как в телефоне</string>
+    <string name="only_direct3d">В прошлый раз игра не использовала Direct3D, поэтому это ничего не меняло</string>
+    <string name="apply_all">Применить ко всем играм</string>
+    <string name="apply_all_note">Картинка, скорость и управление всех игр станут как здесь</string>
+    <string name="apply_all_question">Настроить все игры так же, как эту?</string>
+    <string name="needs_sign_in">Чтобы пользоваться этим, войдите в Steam в приложении</string>
+    <string name="meter_low">1%% редких: %1$d</string>
+    <string name="more_settings">Ещё настройки</string>
+    <string name="restart_game">Перезапустить игру</string>
+    <string name="restart_question">Перезапустить игру сейчас? Всё, что в ней не сохранено, пропадёт.</string>
+    <string name="failed_sixteen_bit">Это 16-битная программа для Windows 3.1. На телефоне она работать не может.</string>
+    <string name="group_microphone">Микрофон</string>
+    <string name="mic_in_game">Микрофон в игре</string>
+    <string name="mic_in_game_note">Для голосового чата в играх</string>
+    <string name="mic_volume">Громкость микрофона</string>
+    <string name="mic_clean">Шумо- и эхоподавление</string>
+    <string name="mic_clean_note">Вступит в силу, когда игра снова включит микрофон</string>
+    <string name="mic_allow">Разрешить микрофон</string>
+    <string name="mic_allow_note">Android не дал приложению доступ</string>
+    <string name="preset_save">Сохранить как свой пресет</string>
+    <string name="preset_save_note">Запомнит эти настройки скорости и картинки под вашим названием</string>
+    <string name="preset_delete">Удалить свой пресет</string>
+    <string name="preset_delete_question">Удалить пресет «%s»?</string>
+    <string name="preset_mine">Ваш пресет</string>
+    <string name="preset_name_usual">Мой пресет %d</string>
+    <string name="preset_overwrite_question">Заменить пресет «%s»?</string>
+    <string name="store_account">Аккаунт</string>
 </resources>

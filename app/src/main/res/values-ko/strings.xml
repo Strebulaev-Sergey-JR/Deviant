@@ -22,7 +22,9 @@
     <string name="confirm">확인</string>
     <string name="sign_out">로그아웃</string>
     <string name="error_password">계정 이름 또는 비밀번호가 틀렸습니다.</string>
+    <string name="error_password_empty">계정 이름과 비밀번호를 입력하세요.</string>
     <string name="error_code">코드가 맞지 않습니다. 현재 코드를 사용해 보세요.</string>
+    <string name="error_code_empty">Steam Guard 코드를 입력하세요.</string>
     <string name="error_rate_limit">시도 횟수가 너무 많습니다. 잠시 후 다시 시도하세요.</string>
     <string name="error_network">연결되지 않았습니다. 인터넷을 확인하세요.</string>
     <string name="error_steam">Steam이 요청을 받아들이지 않았습니다. 다시 시도하세요.</string>
@@ -35,7 +37,7 @@
     <string name="tab_settings">설정</string>
     <string name="settings_phone">이 휴대폰</string>
     <string name="settings_diagnostics">도움말 및 진단</string>
-    <string name="settings_chat">알림 및 채팅</string>
+    <string name="settings_chat">알림</string>
     <string name="diagnostics_tools">진단 도구</string>
     <string name="diagnostics_tools_note">실행 테스트, Windows용 Steam, Steam 페이지 수집</string>
     <string name="signed_in">Steam에 로그인됨</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">Steam이 저장된 로그인을 더 이상 받지 않습니다. 설정에서 로그아웃한 뒤 다시 로그인하세요.</string>
     <string name="session_refused">Steam이 저장된 로그인을 더 이상 받아들이지 않습니다.</string>
     <string name="sign_in_again">다시 로그인</string>
-    <string name="anti_cheat_warning">온라인으로 플레이하면 %3$s 계정이 %1$s에서 차단될 수 있습니다. 이 게임은 %2$s(으)로 보호되며, 휴대폰을 변조된 PC로 볼 수 있어 시작되지 않을 수 있습니다.</string>
     <string name="warn_memory">PC에서는 RAM %1$d GB가 필요합니다. 이 휴대폰은 %2$d GB이며 일부는 Android가 씁니다. 게임이 종료될 수 있습니다.</string>
     <string name="play_anyway">그래도 플레이</string>
     <string name="launch_settings">실행 설정</string>
@@ -203,10 +204,10 @@
     <string name="option_fast_sync_note">게임이 멈추면 끄세요</string>
     <string name="option_program">실행 파일</string>
     <string name="option_arguments">실행 옵션</string>
-    <string name="option_steam">게임 내 Steam 기능</string>
-    <string name="option_steam_note">도전 과제, 클라우드, 온라인 플레이</string>
+    <string name="option_steam">게임과 Steam 연결</string>
+    <string name="option_steam_note">도전 과제와 클라우드 저장. 혼자 플레이할 때는 이것으로 충분합니다</string>
     <string name="option_full_steam">전체 Steam 클라이언트</string>
-    <string name="option_full_steam_note">다른 사람과 플레이할 때 필요합니다. 메모리를 더 사용합니다</string>
+    <string name="option_full_steam_note">게임 옆에서 실제 Steam 프로그램을 실행합니다. 함께 플레이하려면 필요하며 메모리를 더 씁니다</string>
     <string name="option_steam_host">창 없는 Steam(시험)</string>
     <string name="option_steam_host_note">전체 클라이언트 대신 Valve 라이브러리만 사용합니다. Steam 클라우드 저장 파일은 동기화되지 않습니다.</string>
     <string name="reset">초기화</string>
@@ -282,9 +283,12 @@
     </string-array>
     <string-array name="frame_limits">
         <item>게임 설정대로</item>
-        <item>화면에 맞춤</item>
-        <item>60</item>
-        <item>30</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>게임패드</item>
@@ -372,10 +376,13 @@
         <item>옛날 게임용</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>프레임 속도는 게임이 정합니다</item>
-        <item>화면이 보여 줄 수 있는 만큼</item>
-        <item>부드러움</item>
-        <item>배터리를 가장 아낌</item>
+        <item>게임이 프레임 속도를 정합니다</item>
+        <item>120Hz 화면용</item>
+        <item>90Hz 화면용</item>
+        <item>부드러운 화면</item>
+        <item>90Hz 화면에서 고르게</item>
+        <item>120Hz 화면에서 고르게, 배터리 절약</item>
+        <item>배터리 소모 최소</item>
     </string-array>
     <string-array name="texture_notes">
         <item>휴대폰 램 용량에 따라</item>
@@ -432,6 +439,7 @@
     <string name="product_downloading">다운로드 중…</string>
     <string name="fit_yes">실행됩니다</string>
     <string name="fit_slow">느릴 수 있음</string>
+    <string name="fit_maybe">시작되지 않을 수 있음</string>
     <string name="fit_no">실행 불가</string>
     <string name="fit_unknown">확인되지 않음</string>
     <string name="fit_ran">이 휴대전화에서 실행된 적이 있습니다.</string>
@@ -440,9 +448,8 @@
     <string name="fit_vr">VR 헤드셋이 필요합니다.</string>
     <string name="fit_memory">메모리 %1$dGB 필요, 이 휴대전화는 %2$dGB입니다.</string>
     <string name="fit_twelve">Direct3D 12가 필요하며 이 그래픽 칩은 감당하지 못할 수 있습니다.</string>
-    <string name="fit_graphics">이 휴대전화보다 최신 그래픽이 필요합니다(Vulkan 1.3).</string>
+    <string name="fit_graphics">이 휴대전화보다 최신 그래픽용입니다(Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Direct3D %1$d 필요: 이 그래픽 칩에는 무겁습니다.</string>
-    <string name="fit_guard">%1$s 보호: 실행되지 않을 수 있고 온라인 플레이 시 계정이 차단될 수 있습니다.</string>
     <string name="game_about">게임 정보</string>
     <string name="game_developer">개발자</string>
     <string name="game_publisher">배급사</string>
@@ -475,7 +482,7 @@
     <string name="chat_section_groups">그룹 채팅</string>
     <string name="chat_invisible">오프라인으로 표시</string>
     <string name="chat_status">상태</string>
-    <string name="chat_notify">메시지 알림</string>
+    <string name="chat_notify">새 메시지 알림</string>
     <string name="chat_notify_note">연결을 유지하며 배터리를 조금 더 사용합니다</string>
     <string name="chat_popups">게임 위에 메시지 표시</string>
     <string name="chat_voice_input">음성 입력</string>
@@ -597,6 +604,7 @@
         <item>버튼</item>
         <item>스틱</item>
         <item>십자키</item>
+        <item>원형 메뉴</item>
     </string-array>
     <string-array name="steers">
         <item>왼쪽 스틱</item>
@@ -610,15 +618,23 @@
         <item>마우스 왼쪽 버튼</item>
         <item>마우스 오른쪽 버튼</item>
         <item>마우스 가운데 버튼</item>
+        <item>마우스 측면 버튼 1</item>
+        <item>마우스 측면 버튼 2</item>
         <item>휠 위로</item>
         <item>휠 아래로</item>
+        <item>휠 왼쪽</item>
+        <item>휠 오른쪽</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>LMB</item>
         <item>RMB</item>
         <item>MMB</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">스페이스</string>
     <string name="stick_speed">스틱 감도</string>
@@ -636,10 +652,11 @@
     <string name="dead_zone">스틱 데드존</string>
     <string name="dead_zone_note">중심 근처에서 무시하는 손가락 움직임</string>
     <string name="dead_zone_usual">기본 크기는 100%입니다</string>
+    <string name="dead_zone_plain">기본</string>
     <string name="camera_speed">카메라 속도</string>
     <string name="camera_speed_note">오른쪽 스틱으로 카메라가 도는 속도</string>
     <string name="mouse_speed">마우스 속도</string>
-    <string name="mouse_speed_note">터치패드에도 적용</string>
+    <string name="mouse_speed_note">터치패드에도 적용, 실제 마우스는 게임이 커서를 잡은 동안만</string>
     <string name="tilting">자이로 조준</string>
     <string name="tilting_note">휴대폰을 기울여 카메라 이동</string>
     <string-array name="tilt_modes">
@@ -653,7 +670,7 @@
         <item>오른쪽 스틱과 함께</item>
     </string-array>
     <string name="vibration">진동</string>
-    <string name="vibration_note">컨트롤러, 없으면 휴대폰 진동</string>
+    <string name="vibration_note">게임은 컨트롤러(Android 12 이상) 또는 화면 게임패드일 때 휴대폰을 진동시킵니다. 화면 키에서는 진동하지 않습니다</string>
     <string name="controller_buttons">컨트롤러 버튼</string>
     <string name="controller_buttons_note">연결된 컨트롤러의 버튼 바꾸기</string>
     <string name="usual">기본</string>
@@ -709,7 +726,7 @@
     <string name="achievement_share">플레이어의 %1$s%%가 달성</string>
     <string name="achievements_hidden_more">숨겨진 도전 과제 %1$d개 더</string>
     <string name="update_progress">다운로드 중: %1$d%%</string>
-    <string name="notifications_row">알림</string>
+    <string name="notifications_row">앱 알림</string>
     <string name="notifications_row_note">메시지, 통화, 다운로드</string>
     <string name="report_problem_note">개발자에게 설명과 보고서 보내기</string>
     <string name="sign_in_checking">로그인 확인 중…</string>
@@ -784,7 +801,6 @@
     <string name="open_scanner">Steam 스캐너 열기</string>
     <string name="open_scanner_note">이 휴대전화의 화면은 스캔할 수 없습니다. 다른 앱에서 여는 것이므로 Steam에 경고가 표시됩니다.</string>
     <string name="tab_stores">스토어</string>
-    <string name="stores">스토어</string>
     <string name="stat_store">스토어</string>
     <string name="store_connect">연결</string>
     <string name="store_choose_title">스토어 선택</string>
@@ -897,4 +913,137 @@
     <string name="mods_needs_loader">이 모드에는 BepInEx 같은 모드 로더가 필요합니다. 로더를 먼저 추가하거나 로더가 들어 있는 파일을 선택하세요.</string>
     <string name="mods_empty">이 파일에는 추가할 것이 없습니다.</string>
     <string name="mods_64bit">이 게임은 64비트입니다. 게임 코드를 바꾸는 모드는 아직 작동하지 않으며 게임이 종료될 수 있습니다.</string>
+    <string name="mods_remove_question">모드 “%s”을(를) 휴대전화에서 삭제할까요?</string>
+    <string name="cancel_download_question">%s 다운로드를 취소할까요? 이미 받은 부분은 게임을 삭제할 때까지 남습니다.</string>
+    <string name="keep_downloading">계속 다운로드</string>
+    <string name="try_anyway">그래도 시도</string>
+    <string name="quit_short">종료</string>
+    <string name="open_in_library">라이브러리에서 열기</string>
+    <string name="share_apps">다른 앱</string>
+    <string name="add_cover">표지 추가</string>
+    <string name="game_says">게임에서 보낸 메시지</string>
+    <string name="control_tuning">세부 조정</string>
+    <string name="control_tuning_note">스틱, 자이로, 진동, 메뉴 버튼</string>
+    <string name="swap_sticks">스틱 좌우 바꾸기</string>
+    <string name="invert_camera">카메라 반전</string>
+    <string name="invert_move">왼쪽 스틱 반전</string>
+    <string name="stick_curve">컨트롤러 스틱 반응</string>
+    <string name="pad_dead_left">컨트롤러 왼쪽 데드존</string>
+    <string name="pad_dead_right">컨트롤러 오른쪽 데드존</string>
+    <string name="gyro_speed">자이로 감도</string>
+    <string name="gyro_button">자이로 조준 버튼</string>
+    <string name="gyro_usual_button">LT 또는 오른쪽 클릭</string>
+    <string name="gyro_moves">자이로가 움직이는 것</string>
+    <string name="relative_mouse">마우스로 시점 회전</string>
+    <string name="button_buzz">화면 버튼 진동</string>
+    <string name="rumble_strength">게임 진동 세기</string>
+    <string name="screen_player">컨트롤러와 화면 버튼 함께 (2P)</string>
+    <string name="menu_button_pad">컨트롤러 메뉴 버튼</string>
+    <string name="meter_corner">표시 위치</string>
+    <string name="pad_mode">방식</string>
+    <string name="pad_combine">다른 키와 함께 누르기</string>
+    <string name="pad_single">키 하나만</string>
+    <string name="pad_more_short">더보기</string>
+    <string name="pad_less">접기</string>
+    <string name="layout_keep">이름으로 저장…</string>
+    <string name="layout_name">이름</string>
+    <string name="layout_forget">저장한 배치 삭제</string>
+    <string name="layout_forget_question">‘%1$s’ 배치를 삭제할까요?</string>
+    <string name="layout_copy">텍스트로 복사</string>
+    <string name="layout_paste">클립보드에서 붙여넣기</string>
+    <string name="layout_copied">배치를 복사했습니다</string>
+    <string name="layout_none">클립보드에 배치가 없습니다</string>
+    <string-array name="off_on">
+        <item>끔</item>
+        <item>켬</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>안 함</item>
+        <item>상하</item>
+        <item>좌우</item>
+        <item>둘 다</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>균일</item>
+        <item>중앙을 더 섬세하게</item>
+        <item>더 빠르게</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>자동</item>
+        <item>오른쪽 스틱</item>
+        <item>마우스</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>끔</item>
+        <item>약하게</item>
+        <item>보통</item>
+        <item>강하게</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide 또는 Back+Start</item>
+        <item>Back+Start만</item>
+        <item>Guide만</item>
+    </string-array>
+    <string-array name="corners">
+        <item>왼쪽 위</item>
+        <item>오른쪽 위</item>
+        <item>왼쪽 아래</item>
+        <item>오른쪽 아래</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>누르는 동안</item>
+        <item>다시 누를 때까지 유지</item>
+        <item>누르고 있으면 반복</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>스크린샷</item>
+        <item>키보드</item>
+        <item>게임 일시정지</item>
+        <item>게임 메뉴</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
+    <string name="installing_extras">게임에 필요한 것을 설치하고 있습니다. 한 번만 진행됩니다.</string>
+    <string name="needs_full_steam">다른 사람과 플레이하려면 전체 Steam 클라이언트가 필요합니다. 이 클라이언트로 게임을 다시 시작할까요?</string>
+    <string name="needs_full_steam_little">다른 사람과 플레이하려면 전체 Steam 클라이언트가 필요합니다. 이 휴대폰에서는 다른 앱이 종료되거나 휴대폰이 다시 시작될 수도 있습니다. 이 클라이언트로 게임을 다시 시작할까요?</string>
+    <string name="restart_now">다시 시작</string>
+    <string name="game_hung">게임이 응답하지 않습니다. 다음 실행부터는 빠른 스레드 동기화를 사용하지 않습니다. 지금 다시 시작할까요?</string>
+    <string name="disc_protection_warning">%1$s은(는) Windows 드라이버가 필요한 디스크 보호 방식인 %2$s(으)로 보호됩니다. 휴대폰에는 이 드라이버가 없어 게임이 실행되지 않을 가능성이 높습니다.</string>
+    <string name="play_offline">오프라인으로 시작</string>
+    <string name="with_others_question">이 게임은 Steam을 통해 다른 사람과 플레이하며, 그러려면 전체 Steam 클라이언트가 필요합니다. 이 휴대폰에서는 다른 앱이 종료되거나 휴대폰이 다시 시작될 수도 있습니다.</string>
+    <string name="with_others_full">전체 Steam 사용</string>
+    <string name="with_others_alone">혼자 플레이</string>
+    <string name="option_volume">게임 음량</string>
+    <string name="option_brightness">화면 밝기</string>
+    <string name="brightness_system">휴대전화 설정대로</string>
+    <string name="only_direct3d">지난번에 게임이 Direct3D를 쓰지 않아 이 설정은 영향이 없었습니다</string>
+    <string name="apply_all">모든 게임에 적용</string>
+    <string name="apply_all_note">모든 게임의 화면, 속도, 조작이 여기와 같아집니다</string>
+    <string name="apply_all_question">모든 게임을 이 게임과 같게 설정할까요?</string>
+    <string name="needs_sign_in">이 기능을 쓰려면 앱에서 Steam에 로그인하세요</string>
+    <string name="meter_low">1%% low: %1$d</string>
+    <string name="more_settings">추가 설정</string>
+    <string name="restart_game">게임 다시 시작</string>
+    <string name="restart_question">지금 게임을 다시 시작할까요? 저장하지 않은 내용은 사라집니다.</string>
+    <string name="failed_sixteen_bit">Windows 3.1용으로 만든 16비트 프로그램입니다. 휴대전화에서는 실행할 수 없습니다.</string>
+    <string name="group_microphone">마이크</string>
+    <string name="mic_in_game">게임 안 마이크</string>
+    <string name="mic_in_game_note">게임의 음성 채팅용</string>
+    <string name="mic_volume">마이크 음량</string>
+    <string name="mic_clean">소음 및 에코 억제</string>
+    <string name="mic_clean_note">게임이 다음에 마이크를 사용할 때 적용됩니다</string>
+    <string name="mic_allow">마이크 허용</string>
+    <string name="mic_allow_note">Android가 앱에 접근 권한을 주지 않았습니다</string>
+    <string name="preset_save">내 프리셋으로 저장</string>
+    <string name="preset_save_note">속도와 화면 설정을 이름을 붙여 저장합니다</string>
+    <string name="preset_delete">내 프리셋 삭제</string>
+    <string name="preset_delete_question">프리셋 \"%s\"을(를) 삭제할까요?</string>
+    <string name="preset_mine">내 프리셋</string>
+    <string name="preset_name_usual">내 프리셋 %d</string>
+    <string name="preset_overwrite_question">프리셋 \"%s\"을(를) 바꿀까요?</string>
+    <string name="store_account">계정</string>
 </resources>

@@ -72,9 +72,11 @@ bool fillCulture(Object* culture, const CultureInfoEntry* from) {
     if (!from) return false;
     set(culture, "cultureID", from->number);
     set(culture, "parent_lcid", from->parent);
+    // How the old library tells a language of a country from a language alone.
+    if (known.mono2) set(culture, "specific_lcid", from->territory ? from->number : 0);
     set(culture, "datetime_index", from->dates);
     set(culture, "number_index", from->numbers);
-    set(culture, "default_calendar_type", from->calendar);
+    if (!known.mono2) set(culture, "default_calendar_type", from->calendar);
     set(culture, "m_name", word(from->name));
     set(culture, "englishname", word(from->english));
     set(culture, "nativename", word(from->native));
@@ -82,7 +84,8 @@ bool fillCulture(Object* culture, const CultureInfoEntry* from) {
     set(culture, "iso2lang", word(from->iso2));
     set(culture, "win3lang", word(from->win3));
     if (from->territory) set(culture, "territory", word(from->territory));
-    setNames(culture, "native_calendar_names", from->calendars);
+    // Without what it says of calendars the old library takes the usual one.
+    if (!known.mono2) setNames(culture, "native_calendar_names", from->calendars);
     culture->at<const void*>(fieldOf(culture->cls(), "textinfo_data")->offset) = &from->text;
     return true;
 }
@@ -140,7 +143,57 @@ i32 indexIn(const char16* text, i32 start, i32 count, const char16* what, i32 le
     return -1;
 }
 
+// The library of old players has the ways of writing filled into its own objects.
+void fillDates(Object* info, const DateTimeFormatEntry& from) {
+    set(info, "amDesignator", word(from.am));
+    set(info, "pmDesignator", word(from.pm));
+    set(info, "dateSeparator", word(from.dateSeparator));
+    set(info, "timeSeparator", word(from.timeSeparator));
+    set(info, "shortDatePattern", patterns + from.shortDates[0]);
+    set(info, "longDatePattern", patterns + from.longDates[0]);
+    set(info, "shortTimePattern", patterns + from.shortTimes[0]);
+    set(info, "longTimePattern", patterns + from.longTimes[0]);
+    set(info, "monthDayPattern", patterns + from.monthDay);
+    set(info, "yearMonthPattern", patterns + from.yearMonths[0]);
+    set(info, "firstDayOfWeek", from.firstDay);
+    set(info, "calendarWeekRule", from.firstWeek);
+    setNames(info, "abbreviatedDayNames", from.shortDays);
+    setNames(info, "dayNames", from.days);
+    setNames(info, "shortDayNames", from.shortestDays);
+    setNames(info, "monthNames", from.months);
+    setNames(info, "abbreviatedMonthNames", from.shortMonths);
+    setWays(info, "allShortDatePatterns", from.shortDates);
+    setWays(info, "allLongDatePatterns", from.longDates);
+    setWays(info, "allShortTimePatterns", from.shortTimes);
+    setWays(info, "allLongTimePatterns", from.longTimes);
+    setWays(info, "yearMonthPatterns", from.yearMonths);
+}
+i32 indexOf(Object* culture, const char* field) { return get<i32>(culture, fieldOf(culture->cls(), field)); }
+
 const Internal all[] = {
+    INTERNAL("System.Globalization.CultureInfo::construct_internal_locale_from_specific_name", (Object* culture, String* name) -> bool {
+        std::string wanted = text(name);
+        for (char& c : wanted) if (c >= 'A' && c <= 'Z') c = char(c + 32);
+        return fillCulture(culture, cultureOf(wanted));
+    }),
+    INTERNAL("System.Globalization.CultureInfo::construct_internal_locale_from_current_locale", (Object* culture) -> bool {
+        std::string name = sys::currentLocale();
+        for (char& c : name) if (c >= 'A' && c <= 'Z') c = char(c + 32);
+        return fillCulture(culture, cultureOf(name));
+    }),
+    INTERNAL("System.Globalization.CultureInfo::construct_number_format", (Object* culture) -> void {
+        if (const i32 at = indexOf(culture, "number_index"); at >= 0) fillNumbers(get<Object*>(culture, fieldOf(culture->cls(), "numInfo")), number_format_entries[at]);
+    }),
+    INTERNAL("System.Globalization.CultureInfo::construct_datetime_format", (Object* culture) -> void {
+        if (const i32 at = indexOf(culture, "datetime_index"); at >= 0) fillDates(get<Object*>(culture, fieldOf(culture->cls(), "dateTimeInfo")), datetime_format_entries[at]);
+    }),
+    INTERNAL("System.Globalization.CultureInfo::internal_is_lcid_neutral", (i32 number, bool* neutral) -> bool {
+        const CultureInfoEntry* const found = find(culture_entries, [&](const CultureInfoEntry& entry) { return number - entry.number; });
+        if (found) *neutral = !found->territory;
+        return found != nullptr;
+    }),
+    INTERNAL("System.Globalization.CompareInfo::construct_compareinfo", (Object*, String*) -> void {}),
+    INTERNAL("System.Globalization.CompareInfo::free_internal_collator", (Object*) -> void {}),
     INTERNAL("System.Globalization.CompareInfo::internal_compare_icall", (const char16* a, i32 lengthA, const char16* b, i32 lengthB, u32 options) -> i32 { return compareTexts(a, lengthA, b, lengthB, options); }),
     INTERNAL("System.Globalization.CompareInfo::internal_index_icall", (const char16* text, i32 start, i32 count, const char16* what, i32 length, bool first) -> i32 { return indexIn(text, start, count, what, length, first); }),
     INTERNAL("System.Globalization.CompareInfo::internal_compare", (Object*, String* a, i32 atA, i32 lengthA, String* b, i32 atB, i32 lengthB, u32 options) -> i32 { return compareTexts(a->chars + atA, lengthA, b->chars + atB, lengthB, options); }),

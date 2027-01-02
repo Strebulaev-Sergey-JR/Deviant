@@ -3,12 +3,21 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
-    android:minHeight="44dp"
+    android:minHeight="48dp"
     android:orientation="horizontal"
     android:paddingStart="16dp"
     android:paddingTop="4dp"
     android:paddingEnd="20dp"
     android:paddingBottom="4dp">
+
+    <ImageView
+        android:id="@+id/choice_icon"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginEnd="16dp"
+        android:importantForAccessibility="no"
+        android:tint="?attr/textMuted"
+        android:visibility="gone" />
 
     <RadioButton
         android:id="@+id/choice_mark"
@@ -35,4 +44,13 @@
         android:layout_height="24dp"
         android:layout_marginStart="12dp"
         android:background="@drawable/bg_swatch" />
+
+    <ImageView
+        android:id="@+id/choice_more"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_marginStart="10dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_chevron"
+        android:tint="?attr/textMuted" />
 </LinearLayout>

@@ -2,60 +2,60 @@
 <!-- Laid over the app's theme: see Look. -->
 <resources>
     <style name="Back.Midnight" parent="">
-        <item name="bgTop">#131B2B</item>
-        <item name="bgBottom">#0A0D14</item>
-        <item name="card">#182030</item>
-        <item name="cardHigh">#253046</item>
-        <item name="cardEdge">#2C384E</item>
-        <item name="menuBg">#FF182030</item>
+        <item name="bgTop">#0F1115</item>
+        <item name="bgBottom">#0F1115</item>
+        <item name="card">#181B21</item>
+        <item name="cardHigh">#232730</item>
+        <item name="cardEdge">#2C313B</item>
+        <item name="menuBg">#FF181B21</item>
     </style>
     <style name="Back.Black" parent="">
         <item name="bgTop">#000000</item>
         <item name="bgBottom">#000000</item>
-        <item name="card">#101012</item>
-        <item name="cardHigh">#1D1D21</item>
-        <item name="cardEdge">#2A2A30</item>
-        <item name="menuBg">#FF101012</item>
+        <item name="card">#111113</item>
+        <item name="cardHigh">#1D1D20</item>
+        <item name="cardEdge">#28282C</item>
+        <item name="menuBg">#FF111113</item>
     </style>
     <style name="Back.Graphite" parent="">
-        <item name="bgTop">#222326</item>
-        <item name="bgBottom">#141517</item>
-        <item name="card">#2A2C30</item>
-        <item name="cardHigh">#383B41</item>
-        <item name="cardEdge">#474B52</item>
-        <item name="menuBg">#FF2A2C30</item>
+        <item name="bgTop">#161719</item>
+        <item name="bgBottom">#161719</item>
+        <item name="card">#202124</item>
+        <item name="cardHigh">#2C2D31</item>
+        <item name="cardEdge">#37393E</item>
+        <item name="menuBg">#FF202124</item>
     </style>
     <style name="Back.Ocean" parent="">
-        <item name="bgTop">#0C2533</item>
-        <item name="bgBottom">#06131C</item>
-        <item name="card">#10303F</item>
-        <item name="cardHigh">#194356</item>
-        <item name="cardEdge">#235267</item>
-        <item name="menuBg">#FF10303F</item>
+        <item name="bgTop">#0A161D</item>
+        <item name="bgBottom">#0A161D</item>
+        <item name="card">#112029</item>
+        <item name="cardHigh">#1B2E39</item>
+        <item name="cardEdge">#263C48</item>
+        <item name="menuBg">#FF112029</item>
     </style>
     <style name="Back.Plum" parent="">
-        <item name="bgTop">#24162F</item>
-        <item name="bgBottom">#120A19</item>
-        <item name="card">#2D1C3A</item>
-        <item name="cardHigh">#3F2951</item>
-        <item name="cardEdge">#503566</item>
-        <item name="menuBg">#FF2D1C3A</item>
+        <item name="bgTop">#150F1A</item>
+        <item name="bgBottom">#150F1A</item>
+        <item name="card">#1F1726</item>
+        <item name="cardHigh">#2C2135</item>
+        <item name="cardEdge">#392C43</item>
+        <item name="menuBg">#FF1F1726</item>
     </style>
     <style name="Back.Forest" parent="">
-        <item name="bgTop">#14261C</item>
-        <item name="bgBottom">#0A140F</item>
-        <item name="card">#1A3024</item>
-        <item name="cardHigh">#264433</item>
-        <item name="cardEdge">#31553F</item>
-        <item name="menuBg">#FF1A3024</item>
+        <item name="bgTop">#0D1511</item>
+        <item name="bgBottom">#0D1511</item>
+        <item name="card">#151F19</item>
+        <item name="cardHigh">#202D25</item>
+        <item name="cardEdge">#2B3A31</item>
+        <item name="menuBg">#FF151F19</item>
     </style>
     <style name="Back.Wine" parent="">
-        <item name="bgTop">#2B1218</item>
-        <item name="bgBottom">#17090C</item>
-        <item name="card">#361820</item>
-        <item name="cardHigh">#4A232D</item>
-        <item name="cardEdge">#5E2F3A</item>
-        <item name="menuBg">#FF361820</item>
+        <item name="bgTop">#170D10</item>
+        <item name="bgBottom">#170D10</item>
+        <item name="card">#221418</item>
+        <item name="cardHigh">#301D22</item>
+        <item name="cardEdge">#3D272D</item>
+        <item name="menuBg">#FF221418</item>
     </style>
     <style name="Accent.Green" parent="">
         <item name="accent">#3DDC84</item>
@@ -83,8 +83,8 @@
         <item name="onAccent">#2A0616</item>
     </style>
     <style name="Accent.Red" parent="">
-        <item name="accent">#FF6B6B</item>
-        <item name="accentSoft">#29FF6B6B</item>
+        <item name="accent">#FF8585</item>
+        <item name="accentSoft">#29FF8585</item>
         <item name="onAccent">#2A0505</item>
     </style>
     <style name="Accent.Orange" parent="">

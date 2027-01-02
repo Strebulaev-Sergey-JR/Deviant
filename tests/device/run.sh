@@ -36,7 +36,8 @@ first=$apk
 [ "${ONLY:-}" != upgrade ] || first=$programs/app-before.apk
 device install -g "$first" || exit 1
 as_app "mkdir -p files/test"
-for file in "$programs"/*.exe "$programs"/*.dll; do
+for file in "$programs"/*.exe "$programs"/*.dll "$programs"/*.wmv "$programs"/*.mp4; do
+    [ -e "$file" ] || continue
     # One by one: the app may open a file in /data/local/tmp but not list the folder.
     name=$(basename "$file")
     device push "$file" /data/local/tmp/ >/dev/null
@@ -330,6 +331,9 @@ check "a key reached it" '^key 65' "$results/window.test.log"
 check "a controller is seen" '^controller connected' "$results/window.test.log"
 check "a screen button is pressed" '^buttons 1000' "$results/window.test.log"
 check "a finger slides from one button to the next" '^buttons 4000' "$results/window.test.log"
+check "DirectInput finds the controller" '^dinput device ' "$results/window.test.log"
+check "DirectInput sees a button" '^dinput buttons [0-9a-f]*[1-9a-f]' "$results/window.test.log"
+check "raw input hears the controller" '^rawinput report' "$results/window.test.log"
 check "the report tells how the buttons were pressed" '^  A 2 times, middle hold [0-9]+ ms, shortest [0-9]+, 0 from near an edge' "$results/presses.txt"
 check "sound plays" '^sound write 0 played [1-9]' "$results/window.test.log"
 check "left to itself the app takes its own translator" 'gamedeckcpu64' "$results/window.wine.log"
@@ -383,7 +387,8 @@ on ps -A -o PID,STAT,NAME,ARGS > "$results/menu.ps.txt"
 check "a game come back to waits in the menu" '^ *[0-9]+ T.*window\.exe' "$results/menu.ps.txt"
 on input keyevent KEYCODE_BACK
 sleep 3
-on input tap 900 300
+# Above the on-screen R3, which also takes a finger that misses it by a little.
+on input tap 900 230
 sleep 3
 test_log > "$results/after.test.log"
 check "it goes on after switching away" '^left (8|9)[0-9][0-9] ' "$results/after.test.log"
@@ -454,6 +459,7 @@ wait_for '^window' 180
 sleep 8
 collect window32
 check "a 32-bit window appeared" '^window 1280 720 bits 32' "$results/window32.test.log"
+check "a 32-bit program may use more than 2 GB" '^space [3-9][0-9]{3}$' "$results/window32.test.log"
 # On a phone that had nothing of the app before.
 without_others window window32
 
@@ -528,13 +534,24 @@ collect vulkan
 # phones' drivers do and the software one does not.
 check "a 3D game reaches the graphics driver" '^vulkan device ' "$results/vulkan.test.log"
 
+say "videos as games play them"
+for program in video video32; do
+    start "$program.exe" "WINEDEBUG=err+all,warn+mfplat,+loaddll"
+    wait_for '^video done' 180
+    collect $program
+    for clip in wmv1.wmv wmv2.wmv wmv9.wmv vc1.wmv h264.mp4; do
+        check "$program: $clip plays" "^video $clip frames [1-9][0-9]" "$results/$program.test.log"
+    done
+done
+
 say "Deviant's own Direct3D 11"
 echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false}' > "$results/0.json"
 device push "$results/0.json" /data/local/tmp/0.json >/dev/null
 as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.json"
 for program in direct3d direct3d32; do
     # Without the tests that show a picture, for the same reason as above.
-    start "$program.exe|-shown" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log'
+    # Ours by name: a phone without Vulkan 1.3, as this system is, is given Wine's otherwise.
+    start "$program.exe|-shown" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;WINEDLLOVERRIDES=d3d11,d3d10core,dxgi=n,b'
     wait_for '^[0-9]+ tests|^no device|the device is gone' 300
     collect $program
     # The container's driver is too old to draw with, and a phone's is not: what is drawn is checked
@@ -599,8 +616,9 @@ wait_for '^window' 180
 sleep 3
 collect gave-up
 as_app "cat files/last-command" > "$results/gave-up.command.txt"
-check "a game made with Unity is told how to do well on a phone" 'Game.exe -nolog -job-worker-count [234]$' "$results/gives-up-1.command.txt"
-check "it keeps its own log after a start that came to nothing" 'Game.exe -job-worker-count [234]$' "$results/gave-up.command.txt"
+# This system cannot draw Direct3D 12, so the game is also asked to draw with 11.
+check "a game made with Unity is told how to do well on a phone" 'Game.exe -nolog -job-worker-count [234] -force-d3d11$' "$results/gives-up-1.command.txt"
+check "it keeps its own log after a start that came to nothing" 'Game.exe -job-worker-count [234] -force-d3d11$' "$results/gave-up.command.txt"
 check "its next start works" '^window 1280 720' "$results/gave-up.test.log"
 as_app "rm -rf files/parts files/games/999/bin/Game_Data"
 
@@ -721,7 +739,7 @@ as_app "ls files/csharp/999" | tr -d '\r' > "$results/with-ours.kept.txt"
 check "the translated code is kept" '^code$' "$results/with-ours.kept.txt"
 variables "[.]exe|wineserve[r]" > "$results/with-ours.variables.txt"
 check "Wine is to take our engine" '^WINEDLLPATH=.*/files/clr/[0-9a-f]{40}$' "$results/with-ours.variables.txt"
-check "in place of the game's, which is never taken" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;gameoverlayrenderer,gameoverlayrenderer64=d;\*mono-2\.0-bdwgc=b$' "$results/with-ours.variables.txt"
+check "in place of the game's, which is never taken" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;gameoverlayrenderer,gameoverlayrenderer64=d;\*mono-2\.0-bdwgc=b;\*mono=b$' "$results/with-ours.variables.txt"
 check "and where the code lies" '^CLR_STORE=Z:.*csharp.999$' "$results/with-ours.variables.txt"
 
 say "a game put aside is closed from the library, and another starts"

@@ -1,6 +1,7 @@
 LIBRARY mono-2.0-bdwgc.dll
 EXPORTS
     gamedeck_image_is_copy
+    gamedeck_run_program
     mono_add_internal_call
     mono_assembly_getrootdir
     mono_debug_domain_create
@@ -333,3 +334,7 @@ EXPORTS
     mono_unity_liveness_calculation_end
     mono_unity_liveness_start_gc_world
     mono_unity_liveness_stop_gc_world
+    mono_security_enable_core_clr
+    mono_security_set_core_clr_platform_callback
+    mono_security_set_mode
+    mono_unity_socket_security_enabled_set

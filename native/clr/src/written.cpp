@@ -15,26 +15,15 @@ template <class T> const T* items(Object* array, Class* element, u64 n) { return
 struct Protected { Object* handlers; i32 start, length, end; };
 struct Block { Object* caught; i32 kind, start, length, filter; };
 
-Method* write(Object* from) {
-    Class* const own = from->cls();
+} // namespace
+
+void writeBody(Written& written, Object* source) {
     const auto field = [](Object* of, const char* name) { return get<Object*>(of, fieldOf(of->cls(), name)); };
-    auto* const written = new Written();
-    Object* const source = field(from, "ilgen");
     const auto* const code = static_cast<const Array*>(field(source, "code"));
     const i32 size = get<i32>(source, fieldOf(source->cls(), "code_len"));
-    written->code.assign(code->data, code->data + size);
+    if (code) written.code.assign(code->data, code->data + size);
     if (auto* const locals = static_cast<Array*>(field(source, "locals")))
-        for (u64 n = 0; n < locals->length; n++) written->locals.push_back(typeFrom(field(locals->items<Object*>()[n], "type")));
-
-    // What it speaks of lives as long as the code does.
-    if (auto* const objects = static_cast<Array*>(field(from, "refs"))) {
-        const i32 count = get<i32>(from, fieldOf(own, "nrefs"));
-        for (i32 n = 0; n < count; n++) {
-            Object* const one = objects->items<Object*>()[n];
-            written->objects.push_back(one);
-            if (one) newHandle(one, Hold::Strong);
-        }
-    }
+        for (u64 n = 0; n < locals->length; n++) written.locals.push_back(typeFrom(field(locals->items<Object*>()[n], "type")));
     if (auto* const all = static_cast<Array*>(field(source, "ex_handlers"))) {
         // The inner ones come later here, and have to come first.
         for (u64 n = all->length; n-- > 0;) {
@@ -46,14 +35,37 @@ Method* write(Object* from) {
                 if (block->kind == FILTER_START) continue;
                 Clause clause{u32(block->kind), u32(one->start), u32(one->start + one->length), u32(block->start), u32(block->start + block->length), u32(block->filter)};
                 if (block->kind == CLAUSE_CATCH && block->caught) {
-                    written->objects.push_back(block->caught);
                     newHandle(block->caught, Hold::Strong);
-                    clause.filterOrToken = u32(written->objects.size());
+                    if (written.shared) {
+                        clause.filterOrToken = written.shared->add(block->caught);
+                    } else {
+                        written.objects.push_back(block->caught);
+                        clause.filterOrToken = u32(written.objects.size());
+                    }
                 }
-                written->clauses.push_back(clause);
+                written.clauses.push_back(clause);
             }
         }
     }
+
+}
+
+namespace {
+
+Method* write(Object* from) {
+    Class* const own = from->cls();
+    const auto field = [](Object* of, const char* name) { return get<Object*>(of, fieldOf(of->cls(), name)); };
+    auto* const written = new Written();
+    // What it speaks of lives as long as the code does.
+    if (auto* const objects = static_cast<Array*>(field(from, "refs"))) {
+        const i32 count = get<i32>(from, fieldOf(own, "nrefs"));
+        for (i32 n = 0; n < count; n++) {
+            Object* const one = objects->items<Object*>()[n];
+            written->objects.push_back(one);
+            if (one) newHandle(one, Hold::Strong);
+        }
+    }
+    writeBody(*written, field(from, "ilgen"));
 
     Object* const owner = field(from, "owner");
     Object* const module = field(from, "module");
@@ -82,6 +94,9 @@ Method* write(Object* from) {
 
 const Internal all[] = {
     INTERNAL("System.Reflection.Emit.DynamicMethod::create_dynamic_method", (Object* from) -> void {
+        from->at<Method*>(fieldOf(from->cls(), "mhandle")->offset) = write(from);
+    }),
+    INTERNAL("System.Reflection.Emit.DynamicMethod::create_dynamic_method(System.Reflection.Emit.DynamicMethod)", (Object*, Object* from) -> void {
         from->at<Method*>(fieldOf(from->cls(), "mhandle")->offset) = write(from);
     }),
     // Methods that belong to nobody would get an assembly made at run time as their home. The class

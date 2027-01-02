@@ -25,7 +25,7 @@ time in the game's **Launch settings**, under **Advanced**.
 
 ## What may not work
 
-- Games with anti-cheat may not start, and playing them online can get an account banned.
+- Games with anti-cheat may not start.
 - Games that need Direct3D 12 often do not start.
 - Games that have no Windows version, and VR games, do not run here.
 - Chips other than Snapdragon are experimental.

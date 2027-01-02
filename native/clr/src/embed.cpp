@@ -93,6 +93,11 @@ API int mono_parse_default_optimizations(const char*) { return 0; }
 API void mono_set_crash_chaining(i32) {}
 API void mono_set_signal_chaining(i32) {}
 API void mono_verifier_set_mode(int) {}
+// Old players ask for the limits of the web player, which there is none of here.
+API void mono_security_enable_core_clr() {}
+API void mono_security_set_core_clr_platform_callback(void*) {}
+API void mono_security_set_mode(int) {}
+API void mono_unity_socket_security_enabled_set(i32) {}
 API void mono_trace_set_level_string(const char*) {}
 API void mono_trace_set_mask_string(const char*) {}
 API void mono_trace_set_log_handler(void*, void*) {}

@@ -205,7 +205,7 @@ static void game(void* apps) {
     same(folder, "C:\\game", "the game's folder");
     check(call<int>("SteamAPI_ISteamApps_GetAppBuildId", apps) == 777, "it is another build");
     check(call<u64>("SteamAPI_ISteamApps_GetAppOwner", apps) == Me, "somebody else owns it");
-    check(!yes("SteamAPI_ISteamUtils_IsOverlayEnabled", utils), "there is an overlay");
+    check(yes("SteamAPI_ISteamUtils_IsOverlayEnabled", utils), "there is no overlay");
 }
 
 static void stats(void* stats, const Release& release) {

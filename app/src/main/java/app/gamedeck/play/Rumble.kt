@@ -33,10 +33,21 @@ class Rumble(context: Context) {
 
     @Volatile var on = true
 
+    /** Times the game's own strength. */
+    @Volatile var share = 1f
+
     fun play(id: Int, low: Int, high: Int, milliseconds: Int) {
         // Less than nothing is how the driver says "until told otherwise".
         val time = if (milliseconds < 0) LONGEST else minOf(milliseconds, LONGEST)
-        handler.post { shake(id, if (on) maxOf(low, high) else 0, time) }
+        handler.post { shake(id, if (on) (maxOf(low, high) * share).toInt() else 0, time) }
+    }
+
+    /** A tick under a button on the screen. */
+    fun tick(buzz: Buzz) {
+        if (!inPhone || buzz == Buzz.OFF) return
+        val light = buzz == Buzz.LIGHT
+        val power = if (!fine) VibrationEffect.DEFAULT_AMPLITUDE else if (light) 60 else 255
+        handler.post { phone.vibrate(VibrationEffect.createOneShot(if (light) 8L else 25L, power)) }
     }
 
     fun stop() {

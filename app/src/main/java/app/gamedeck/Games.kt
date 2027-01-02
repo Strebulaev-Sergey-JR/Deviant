@@ -4,6 +4,7 @@ import app.gamedeck.local.LocalLibrary
 import app.gamedeck.local.OwnRules
 import android.content.Context
 import app.gamedeck.light.SaveSync
+import app.gamedeck.play.InstallScripts
 import app.gamedeck.play.Parts
 import app.gamedeck.play.SteamAccount
 import app.gamedeck.play.SteamChoice
@@ -35,10 +36,12 @@ object Games {
 
     fun complete(context: Context, appId: Int) = marker(context, appId).writeText("")
 
-    /** Installers that came with a game from versions of the app that still downloaded them. */
+    /** Installers that came with a game and are not needed: Wine has what they would install. */
     fun dropInstallers(context: Context, appId: Int) {
         folder(context, appId).listFiles().orEmpty()
-            .filter { "${it.name}/".equals(GameContent.INSTALLERS, ignoreCase = true) }.forEach { it.deleteRecursively() }
+            .filter { "${it.name}/".equals(GameContent.INSTALLERS, ignoreCase = true) }
+            .flatMap { it.listFiles().orEmpty().toList() }
+            .filter { !InstallScripts.needed("_commonredist/${it.name}/") }.forEach { it.deleteRecursively() }
     }
 
     /** When its files were last complete, or 0 if they are not. */

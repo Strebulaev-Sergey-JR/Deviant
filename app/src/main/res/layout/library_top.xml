@@ -4,29 +4,45 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/library_problem"
-        style="@style/Note"
-        android:layout_marginBottom="12dp"
-        android:drawableStart="@drawable/ic_warning"
-        android:drawablePadding="8dp"
-        android:drawableTint="@color/caution"
-        android:gravity="center_vertical"
-        android:visibility="gone" />
+    <!-- What went wrong and what can be done about it, in one line. -->
+    <LinearLayout
+        android:id="@+id/library_warning"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:gravity="center_vertical|end"
+        android:orientation="horizontal"
+        android:visibility="gone">
 
-    <Button
-        android:id="@+id/sign_in_again"
-        style="@style/Primary"
-        android:layout_marginBottom="12dp"
-        android:text="@string/sign_in_again"
-        android:visibility="gone" />
+        <TextView
+            android:id="@+id/library_problem"
+            style="@style/Note"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:drawableStart="@drawable/ic_warning"
+            android:drawablePadding="8dp"
+            android:drawableTint="@color/caution"
+            android:gravity="center_vertical"
+            android:visibility="gone" />
 
-    <Button
-        android:id="@+id/library_retry"
-        style="@style/Secondary"
-        android:layout_marginBottom="12dp"
-        android:text="@string/try_again"
-        android:visibility="gone" />
+        <Button
+            android:id="@+id/sign_in_again"
+            style="@style/Secondary"
+            android:layout_marginStart="10dp"
+            android:maxWidth="180dp"
+            android:minWidth="0dp"
+            android:text="@string/sign_in_again"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/library_retry"
+            style="@style/Secondary"
+            android:layout_marginStart="10dp"
+            android:maxWidth="180dp"
+            android:minWidth="0dp"
+            android:text="@string/try_again"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <!-- One under the other upright, side by side sideways: see LibraryPage. -->
     <LinearLayout
@@ -36,75 +52,71 @@
         android:baselineAligned="false"
         android:orientation="vertical">
 
-    <app.gamedeck.HeroLayout
+    <LinearLayout
         android:id="@+id/resume"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="10dp"
-        android:background="@drawable/bg_tile"
+        android:background="@drawable/bg_row"
         android:clickable="true"
         android:focusable="true"
-        android:foreground="@drawable/fg_tile"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="10dp"
         android:visibility="gone">
 
-        <ImageView
-            android:id="@+id/resume_art"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:importantForAccessibility="no" />
+        <app.gamedeck.PosterLayout
+            android:layout_width="52dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_tile">
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@drawable/bg_scrim" />
+            <ImageView
+                android:id="@+id/resume_art"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no" />
+        </app.gamedeck.PosterLayout>
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:gravity="bottom"
-            android:orientation="horizontal"
-            android:padding="14dp">
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
-            <LinearLayout
-                android:layout_width="0dp"
+            <TextView
+                style="@style/Note"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/jump_back_in"
+                android:textColor="?attr/accent"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/resume_name"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="?attr/text"
+                android:textSize="17sp" />
 
-                <TextView
-                    style="@style/Note"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/jump_back_in"
-                    android:textColor="?attr/accent" />
-
-                <TextView
-                    android:id="@+id/resume_name"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:fontFamily="sans-serif-medium"
-                    android:maxLines="1"
-                    android:textColor="?attr/text"
-                    android:textSize="20sp" />
-
-                <TextView android:id="@+id/resume_info" style="@style/Note" android:ellipsize="end" android:maxLines="2" />
-            </LinearLayout>
-
-            <ImageButton
-                android:id="@+id/resume_play"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_marginStart="12dp"
-                android:background="@drawable/bg_play"
-                android:contentDescription="@string/play"
-                android:padding="13dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_play"
-                android:tint="?attr/onAccent"
-                android:visibility="gone" />
+            <TextView android:id="@+id/resume_info" style="@style/Note" android:ellipsize="end" android:maxLines="2" />
         </LinearLayout>
-    </app.gamedeck.HeroLayout>
+
+        <ImageButton
+            android:id="@+id/resume_play"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="12dp"
+            android:background="@drawable/bg_play"
+            android:contentDescription="@string/play"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_play"
+            android:tint="?attr/onAccent"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/downloading"
@@ -115,7 +127,7 @@
         android:clickable="true"
         android:focusable="true"
         android:orientation="vertical"
-        android:padding="14dp"
+        android:padding="12dp"
         android:visibility="gone">
 
         <LinearLayout
@@ -146,10 +158,23 @@
             <ImageButton
                 android:id="@+id/downloading_pause"
                 style="@style/Round"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:padding="11dp"
                 android:layout_marginStart="12dp" />
+
+            <ImageButton
+                android:id="@+id/downloading_cancel"
+                style="@style/Round"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:padding="11dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/cancel_download"
+                android:src="@drawable/ic_close" />
         </LinearLayout>
 
-        <ProgressBar android:id="@+id/downloading_bar" style="@style/Bar" android:layout_marginTop="10dp" />
+        <ProgressBar android:id="@+id/downloading_bar" style="@style/Bar" android:layout_marginTop="6dp" />
 
         <TextView android:id="@+id/downloading_done" style="@style/Note" android:layout_marginTop="6dp" />
 
@@ -161,32 +186,25 @@
             android:layout_height="wrap_content"
             android:orientation="vertical" />
 
-        <Button
-            android:id="@+id/downloading_cancel"
-            style="@style/Secondary"
-            android:layout_marginTop="12dp"
-            android:text="@string/cancel_download" />
-
         <Switch
             android:id="@+id/downloading_during_games"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:minHeight="40dp"
+            android:minHeight="32dp"
             android:text="@string/download_during_games"
             android:textColor="?attr/text"
-            android:textSize="14sp" />
+            android:textSize="13sp" />
     </LinearLayout>
     </LinearLayout>
 
-    <Button
-        android:id="@+id/add_game"
-        style="@style/Secondary"
-        android:layout_marginBottom="10dp"
-        android:drawableStart="@drawable/ic_plus"
-        android:drawablePadding="6dp"
-        android:drawableTint="?attr/text"
-        android:text="@string/own_add" />
+    <!-- One under the other upright, in one line sideways, which is short of height. -->
+    <LinearLayout
+        android:id="@+id/library_lists"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:baselineAligned="false"
+        android:orientation="vertical">
 
     <!-- Of which store, where there is more than one: see LibraryPage. -->
     <LinearLayout
@@ -226,5 +244,6 @@
                 style="@style/DropdownWords"
                 android:drawableStart="@drawable/ic_sort" />
         </FrameLayout>
+    </LinearLayout>
     </LinearLayout>
 </LinearLayout>

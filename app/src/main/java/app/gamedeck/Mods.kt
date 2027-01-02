@@ -34,7 +34,16 @@ object Mods {
     private const val LARGEST = 4L shl 30
 
     /** The libraries by which a mod loader gets into a game: Windows takes the one beside the program. */
-    private val PROXIES = listOf("winhttp", "version", "winmm", "dinput8")
+    private val LOADERS = listOf("winhttp", "version", "winmm", "dinput8")
+
+    /**
+     * Libraries that other mods come as. Games bring some of these themselves, so they are taken
+     * beside the program only where a mod has put them there. One of Direct3D passes on to ours in
+     * the folder of Windows.
+     */
+    private val DRAWING = listOf("dxgi", "d3d8", "d3d9", "d3d10core", "d3d11", "ddraw", "opengl32")
+    private val OTHERS = listOf("dsound", "dinput", "xinput1_1", "xinput1_2", "xinput1_3", "xinput1_4", "xinput9_1_0")
+    private val PROXIES = LOADERS + DRAWING + OTHERS
 
     private const val LOG_LINES = 80
     private const val LOG_END = 64 * 1024
@@ -275,10 +284,23 @@ object Mods {
     fun overrides(context: Context, appId: Int): String? {
         if (appId == 0) return null
         val base = base(context, appId)
-        val folder = if (base.isEmpty()) Games.folder(context, appId) else File(Games.folder(context, appId), base)
-        val names = folder.list().orEmpty().mapTo(HashSet()) { it.lowercase() }
-        val found = PROXIES.filter { "$it.dll" in names }
+        val names = beside(context, appId, base)
+        val placedList = File(store(context, appId), "placed")
+        val placed = if (placedList.isFile) placedList.readLines().mapTo(HashSet()) { it.lowercase() } else emptySet<String>()
+        val prefix = if (base.isEmpty()) "" else "${base.lowercase()}/"
+        // Where our Direct3D cannot draw, a library passing on to it would end the game.
+        val others = (if (Phone.drawsOwn(context)) OTHERS + DRAWING else OTHERS).filter { "$prefix$it.dll" in placed }
+        val found = (LOADERS + others).filter { "$it.dll" in names }
         return if (found.isEmpty()) null else "${found.joinToString(",")}=n,b"
+    }
+
+    /** Whether the game has a loader of mods, which may ask Steam for what the game itself never does. */
+    fun loaded(context: Context, appId: Int): Boolean =
+        appId != 0 && beside(context, appId, base(context, appId)).let { names -> LOADERS.any { "$it.dll" in names } }
+
+    private fun beside(context: Context, appId: Int, base: String): Set<String> {
+        val folder = if (base.isEmpty()) Games.folder(context, appId) else File(Games.folder(context, appId), base)
+        return folder.list().orEmpty().mapTo(HashSet()) { it.lowercase() }
     }
 
     /**
@@ -286,7 +308,7 @@ object Mods {
      * the code of such a game.
      */
     fun cannotPatch(context: Context, appId: Int): Boolean {
-        if (overrides(context, appId) == null) return false
+        if (!loaded(context, appId)) return false
         val program = Programs.choose(context, appId, GameSettings.load(context, appId))?.program ?: return false
         return Scripts.of(program)?.x86 == false
     }

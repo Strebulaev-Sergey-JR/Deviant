@@ -47,6 +47,8 @@ class DemoActivity : Activity() {
             File(folder, "$id/bin/Game.exe").writeText("")
             File(folder, "$id.done").writeText("")
         }
+        // One that speaks to Steam, so that the rows about Steam are there to be pictured.
+        File(folder, "620/bin/steam_api64.dll").writeText("")
         File(folder, "413150").mkdirs()
         // A game of the player's own, as the last one played, where its screens are to be looked at.
         File(filesDir, "library-local.json").delete()

@@ -7,6 +7,7 @@
     <!-- Said over everything while a talk goes on: the microphone is open. -->
     <TextView
         android:id="@+id/call_bar"
+        android:foreground="?android:attr/selectableItemBackground"
         style="@style/Body"
         android:layout_width="match_parent"
         android:layout_height="40dp"
@@ -28,8 +29,9 @@
     <!-- While a game waits behind the app. Its name gives way, what a press does never. -->
     <LinearLayout
         android:id="@+id/game_bar"
+        android:foreground="?android:attr/selectableItemBackground"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="56dp"
         android:background="?attr/cardHigh"
         android:clickable="true"
         android:focusable="true"
@@ -54,7 +56,7 @@
 
         <TextView
             style="@style/Body"
-            android:layout_height="30dp"
+            android:layout_height="36dp"
             android:layout_marginStart="8dp"
             android:background="@drawable/bg_button"
             android:duplicateParentState="true"
@@ -67,17 +69,25 @@
             android:textColor="?attr/onAccent"
             android:textSize="13sp" />
 
-        <ImageView
+        <!-- Apart from the way back, in words, and large enough not to be hit by mistake or missed. -->
+        <TextView
             android:id="@+id/game_bar_quit"
-            android:layout_width="44dp"
-            android:layout_height="30dp"
-            android:layout_marginStart="8dp"
+            style="@style/Body"
+            android:layout_height="48dp"
+            android:layout_marginStart="20dp"
             android:background="@drawable/bg_chip"
             android:clickable="true"
             android:contentDescription="@string/quit_game"
+            android:drawablePadding="6dp"
+            android:drawableStart="@drawable/ic_exit"
+            android:drawableTint="?attr/text"
             android:focusable="true"
-            android:scaleType="center"
-            android:src="@drawable/ic_exit" />
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingStart="12dp"
+            android:paddingEnd="14dp"
+            android:text="@string/quit_short"
+            android:textSize="13sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -91,7 +101,7 @@
             android:id="@+id/rail"
             android:layout_width="88dp"
             android:layout_height="match_parent"
-            android:background="#80090C12"
+            android:background="@drawable/bg_bar_bottom"
             android:orientation="vertical"
             android:padding="6dp">
 

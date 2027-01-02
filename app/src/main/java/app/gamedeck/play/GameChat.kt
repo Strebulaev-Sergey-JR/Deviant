@@ -176,7 +176,6 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
             maxWidth = px(360)
             setBackgroundResource(R.drawable.bg_menu)
             setPadding(px(16), px(10), px(16), px(10))
-            elevation = px(8).toFloat()
             // A gamepad's presses belong to the game.
             isFocusable = false
             setOnClickListener {
@@ -270,6 +269,11 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
 
     private fun openTalk(peer: Peer, who: String) {
         open()?.showTalk(peer, who)
+    }
+
+    /** One of Steam's pages beside the game, as the game asked for it. */
+    fun openPage(address: String) {
+        open()?.showPage(address)
     }
 
     fun openGuides() {

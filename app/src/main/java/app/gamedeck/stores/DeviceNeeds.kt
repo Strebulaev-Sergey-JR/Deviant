@@ -24,22 +24,22 @@ object DeviceNeeds {
             Store.GOG -> gog(context, appId)
             Store.EPIC -> epic(context, appId)
             // Nothing says it.
-            Store.LOCAL -> Needs(windows = true, virtualReality = false, guard = null, memory = null, directX = null)
+            Store.LOCAL -> Needs(windows = true, virtualReality = false, memory = null, directX = null)
         }
         file(context, appId).apply { parentFile?.mkdirs() }.writeText(
-            JSONObject().put("windows", found.windows).put("vr", found.virtualReality).put("guard", found.guard)
+            JSONObject().put("windows", found.windows).put("vr", found.virtualReality)
                 .put("memory", found.memory).put("directx", found.directX).toString(),
         )
         found
     } catch (e: Exception) {
         // Asked again the next time the page is opened.
-        Needs(windows = true, virtualReality = false, guard = null, memory = null, directX = null)
+        Needs(windows = true, virtualReality = false, memory = null, directX = null)
     }
 
     private fun kept(context: Context, appId: Int): Needs? = try {
         val saved = JSONObject(file(context, appId).readText())
         Needs(
-            saved.getBoolean("windows"), saved.getBoolean("vr"), if (saved.has("guard")) saved.getString("guard") else null,
+            saved.getBoolean("windows"), saved.getBoolean("vr"),
             if (saved.has("memory")) saved.getDouble("memory") else null, if (saved.has("directx")) saved.getInt("directx") else null,
         )
     } catch (e: Exception) {
@@ -64,7 +64,7 @@ object DeviceNeeds {
         fun said(id: String) = lines?.let { all ->
             (0 until all.length()).map(all::getJSONObject).firstOrNull { it.optString("id") == id }?.optString("description")
         }
-        return Needs(windows != null, false, null, memory(said("memory")), directX(said("directx")))
+        return Needs(windows != null, false, memory(said("memory")), directX(said("directx")))
     }
 
     private fun epic(context: Context, appId: Int): Needs {
@@ -80,9 +80,9 @@ object DeviceNeeds {
             fun said(title: String) = (0 until lines.length()).map(lines::getJSONObject)
                 .firstOrNull { it.optString("title").startsWith(title, ignoreCase = true) }?.optString("minimum")
             val asked = said("DirectX") ?: said("Direct X")
-            return Needs(true, false, null, memory(said("Memory") ?: said("RAM")), directX(asked))
+            return Needs(true, false, memory(said("Memory") ?: said("RAM")), directX(asked))
         }
-        return Needs(true, false, null, null, null)
+        return Needs(true, false, null, null)
     }
 
     /** In gigabytes, from words such as "8 GB RAM". */

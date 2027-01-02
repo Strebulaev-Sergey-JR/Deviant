@@ -51,48 +51,64 @@ class EpicContent private constructor(
         fun load(context: Context, id: String): EpicContent {
             val game = StoreLibrary.about(context, StoreIds.number(context, Store.EPIC, id)) ?: throw NotAvailableException()
             if (game.extra.optBoolean("launcher")) throw StoreUnsupported(R.string.error_epic_launcher)
-            val answer = StoreHttp.ask(
-                "$ASSETS/namespace/${game.extra.getString("namespace")}/catalogItem/${game.extra.getString("item")}" +
-                    "/app/${StoreHttp.encode(id)}/label/Live",
-                EpicAccount.headers(context),
-            )
-            // No build for this account: what another launcher delivers, among others.
-            if (answer.code == 404) throw NotAvailableException()
-            if (answer.code != 200) throw IOException("HTTP ${answer.code}")
-            val element = JSONObject(answer.text).getJSONArray("elements").getJSONObject(0)
-
-            val sources = element.getJSONArray("manifests").let { all -> (0 until all.length()).map(all::getJSONObject) }
-                // This one is known to fail.
-                .sortedBy { "cloudflare.epicgamescdn.com" in it.getString("uri") }
-            val manifest = manifest(sources, element.optString("hash"))
-            val bases = sources.map { it.getString("uri").substringBeforeLast('/') }.distinct()
-
+            val namespace = game.extra.getString("namespace")
             val language = Language.wrap(context).resources.configuration.locales[0]
-            val wanted = chosen(manifest.files, language)
-            val chunks = HashMap<String, Chunk>()
-            fun chunk(name: String): Chunk = chunks.getOrPut(name) {
-                val part = manifest.chunks[name] ?: throw IOException("A chunk is missing from Epic's list")
-                val path = manifest.path(part)
-                val asked = AtomicInteger()
-                // Two tries at each address before the next one.
-                Chunk(name, part.size.toInt(), part.window, { "${bases[asked.getAndIncrement() / 2 % bases.size]}/$path" }, { unpack(it, part) })
-            }
-
             val files = LinkedHashMap<String, ContentFile>()
             val sums = HashMap<String, ByteArray>()
             val folders = HashMap<String, String>()
-            for (entry in wanted) {
-                val path = StoreFiles.safePath(entry.name, folders)
-                var offset = 0L
-                val pieces = entry.cuts.map { cut ->
-                    val whole = chunk(cut.chunk)
-                    // What names this part of this chunk, for an update to know it again.
-                    val id = StoreFiles.sha1("${cut.chunk}:${cut.skip}:${cut.size}".toByteArray())
-                    val packed = (whole.packed.toLong() * cut.size / maxOf(whole.size, 1)).toInt()
-                    ChunkPiece(id, offset, packed, cut.size, whole, cut.skip).also { offset += cut.size }
+
+            /** Adds the files of one app's build, and gives its list and what Epic says of it. */
+            fun add(app: String, item: String): Pair<JSONObject, EpicManifest> {
+                val answer = StoreHttp.ask(
+                    "$ASSETS/namespace/$namespace/catalogItem/$item/app/${StoreHttp.encode(app)}/label/Live",
+                    EpicAccount.headers(context),
+                )
+                // No build for this account: what another launcher delivers, among others.
+                if (answer.code == 404) throw NotAvailableException()
+                if (answer.code != 200) throw IOException("HTTP ${answer.code}")
+                val element = JSONObject(answer.text).getJSONArray("elements").getJSONObject(0)
+
+                val sources = element.getJSONArray("manifests").let { all -> (0 until all.length()).map(all::getJSONObject) }
+                    // This one is known to fail.
+                    .sortedBy { "cloudflare.epicgamescdn.com" in it.getString("uri") }
+                val manifest = manifest(sources, element.optString("hash"))
+                val bases = sources.map { it.getString("uri").substringBeforeLast('/') }.distinct()
+
+                val chunks = HashMap<String, Chunk>()
+                fun chunk(name: String): Chunk = chunks.getOrPut(name) {
+                    val part = manifest.chunks[name] ?: throw IOException("A chunk is missing from Epic's list")
+                    val path = manifest.path(part)
+                    val asked = AtomicInteger()
+                    // Two tries at each address before the next one.
+                    Chunk(name, part.size.toInt(), part.window, { "${bases[asked.getAndIncrement() / 2 % bases.size]}/$path" }, { unpack(it, part) })
                 }
-                files[path.lowercase()] = ContentFile(path, offset, pieces, StoreContent.NO_DEPOT)
-                sums[path] = entry.sum
+
+                for (entry in chosen(manifest.files, language)) {
+                    val path = StoreFiles.safePath(entry.name, folders)
+                    var offset = 0L
+                    val pieces = entry.cuts.map { cut ->
+                        val whole = chunk(cut.chunk)
+                        // What names this part of this chunk, for an update to know it again.
+                        val id = StoreFiles.sha1("${cut.chunk}:${cut.skip}:${cut.size}".toByteArray())
+                        val packed = (whole.packed.toLong() * cut.size / maxOf(whole.size, 1)).toInt()
+                        ChunkPiece(id, offset, packed, cut.size, whole, cut.skip).also { offset += cut.size }
+                    }
+                    files[path.lowercase()] = ContentFile(path, offset, pieces, StoreContent.NO_DEPOT)
+                    sums[path] = entry.sum
+                }
+                return element to manifest
+            }
+
+            val (element, manifest) = add(id, game.extra.getString("item"))
+            // The owned additions go into the game's folder, over it.
+            val additions = game.extra.optJSONArray("dlc") ?: JSONArray()
+            for (i in 0 until additions.length()) {
+                val one = additions.getJSONObject(i)
+                try {
+                    add(one.getString("app"), one.getString("item"))
+                } catch (e: NotAvailableException) {
+                    // One without files of its own: the game has it already, and asks Epic whether it is owned.
+                }
             }
             if (files.isEmpty()) throw NotAvailableException()
 

@@ -125,7 +125,8 @@ object SignIn {
 
     fun submitPassword(account: String, password: String) = worker.execute {
         val current = state as? SignInState.Password ?: return@execute
-        if (current.busy || account.isBlank() || password.isEmpty()) return@execute
+        if (current.busy) return@execute
+        if (account.isBlank() || password.isEmpty()) return@execute publish(current.copy(message = R.string.error_password_empty))
         publish(SignInState.Password(busy = true, message = null))
         try {
             val key = SteamAuthApi.passwordKey(account.trim())
@@ -152,7 +153,8 @@ object SignIn {
         val current = state as? SignInState.Guard ?: return@execute
         val active = attempt ?: return@execute
         val type = current.codeType ?: return@execute
-        if (current.busy || code.isBlank()) return@execute
+        if (current.busy) return@execute
+        if (code.isBlank()) return@execute publish(current.copy(message = R.string.error_code_empty))
         publish(current.copy(busy = true, message = null))
         try {
             SteamAuthApi.submitCode(active.clientId, active.steamId!!, code.trim().uppercase(), type)

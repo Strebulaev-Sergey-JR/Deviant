@@ -2,15 +2,23 @@ package app.gamedeck.play
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import app.gamedeck.R
 import app.gamedeck.ask
 import app.gamedeck.choose
+import app.gamedeck.px
+import app.gamedeck.showFullscreen
+import app.gamedeck.toast
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -66,6 +74,12 @@ class PadEditor(
         )
         showOpacity()
         click(R.id.pad_done) { close() }
+        click(R.id.pad_cancel) {
+            deleted.clear()
+            replace(before)
+            close()
+        }
+        click(R.id.pad_mode) { mode() }
         click(R.id.pad_more) { unfold() }
         click(R.id.pad_change) { change() }
         click(R.id.pad_add) { add() }
@@ -95,7 +109,7 @@ class PadEditor(
         val open = body.visibility != View.VISIBLE
         body.visibility = if (open) View.VISIBLE else View.GONE
         panel.findViewById<View>(R.id.pad_note).visibility = body.visibility
-        panel.findViewById<View>(R.id.pad_more).rotation = if (open) 180f else 0f
+        panel.findViewById<TextView>(R.id.pad_more).setText(if (open) R.string.pad_less else R.string.pad_more_short)
     }
 
     private fun click(id: Int, does: () -> Unit) = panel.findViewById<View>(id).setOnClickListener { does() }
@@ -115,9 +129,11 @@ class PadEditor(
         val control = board.chosen?.control
         name.text = when {
             control == null -> activity.getString(R.string.edit_hint)
-            control.kind == Control.Kind.BUTTON -> word(Press.of(control.does)!!)
+            control.kind == Control.Kind.RADIAL -> resources.getStringArray(R.array.control_kinds)[control.kind.ordinal]
+            control.kind == Control.Kind.BUTTON -> Press.list(control.does).joinToString(" + ", transform = ::word)
             else -> steers[Steer.of(control.does)!!.ordinal]
         }
+        enable(R.id.pad_mode, control?.kind == Control.Kind.BUTTON)
         for (id in listOf(R.id.pad_change, R.id.pad_size, R.id.pad_size_name)) enable(id, control != null)
         if (control != null) size.progress = (board.share(control) * size.max).roundToInt()
         offer()
@@ -150,8 +166,10 @@ class PadEditor(
     private fun word(press: Press): String = when {
         press.kind == Press.Kind.MOUSE || press.kind == Press.Kind.WHEEL ->
             resources.getStringArray(R.array.mouse_buttons)[press.index - Press.of("MOUSE_LEFT")!!.index]
+        press.kind == Press.Kind.APP -> resources.getStringArray(R.array.app_actions)[press.code]
         press.name == "KEYCODE_SPACE" -> activity.getString(R.string.key_space)
-        press.kind == Press.Kind.PAD && press.code >= PadState.UP -> "${steers[Steer.DPAD.ordinal]} ${press.label}"
+        press.kind == Press.Kind.PAD && press.code >= PadState.UP && press.code <= PadState.LEFT ->
+            "${steers[Steer.DPAD.ordinal]} ${press.label}"
         else -> press.label
     }
 
@@ -161,6 +179,48 @@ class PadEditor(
         val presses = if (asKeys) others else pad + others
         activity.choose(activity.getString(R.string.pad_button), presses.map(::word), presses.indexOfFirst { it.name == now }) {
             chosen(presses[it].name)
+        }
+    }
+
+    /** How the chosen button holds, and what it presses together with its own. */
+    private fun mode() {
+        val part = board.chosen?.takeIf { it.control.kind == Control.Kind.BUTTON } ?: return
+        val control = part.control
+        val several = '+' in control.does
+        val words = resources.getStringArray(R.array.button_modes).toMutableList()
+        words += activity.getString(R.string.pad_combine)
+        if (several) words += activity.getString(R.string.pad_single)
+        activity.choose(activity.getString(R.string.pad_mode), words, control.mode.ordinal) { which ->
+            val modes = Control.Mode.entries
+            when {
+                which < modes.size -> {
+                    part.control = control.copy(mode = modes[which])
+                    show()
+                }
+                which == modes.size -> choosePress(null) {
+                    part.control = control.copy(does = "${control.does}+$it")
+                    show()
+                }
+                else -> {
+                    part.control = control.copy(does = control.does.substringBefore('+'))
+                    show()
+                }
+            }
+        }
+    }
+
+    /** The choices of a radial menu, taken one after another until the player has enough. */
+    private fun chooseRing(so: List<String>, chosen: (String) -> Unit) {
+        choosePress(null) { next ->
+            val all = so + next
+            if (all.size >= MOST_IN_RING) {
+                chosen(all.joinToString(","))
+                return@choosePress
+            }
+            activity.choose(
+                all.joinToString(", ") { word(Press.of(it)!!) },
+                listOf(activity.getString(R.string.pad_add), activity.getString(R.string.done)), -1,
+            ) { if (it == 0) chooseRing(all, chosen) else chosen(all.joinToString(",")) }
         }
     }
 
@@ -174,8 +234,11 @@ class PadEditor(
         ) { chosen(able[it].name) }
     }
 
-    private fun choose(kind: Control.Kind, now: String?, chosen: (String) -> Unit) =
-        if (kind == Control.Kind.BUTTON) choosePress(now, chosen) else chooseSteer(kind, now, chosen)
+    private fun choose(kind: Control.Kind, now: String?, chosen: (String) -> Unit) = when (kind) {
+        Control.Kind.BUTTON -> choosePress(now, chosen)
+        Control.Kind.RADIAL -> chooseRing(emptyList(), chosen)
+        else -> chooseSteer(kind, now, chosen)
+    }
 
     private fun change() {
         val part = board.chosen ?: return
@@ -194,19 +257,64 @@ class PadEditor(
 
     private fun ready() {
         val layouts = PadLayout.ready(asKeys)
+        val own = PadLayout.kept(activity, asKeys)
         val now = board.layout()
-        activity.choose(
-            activity.getString(R.string.pad_layouts_title), resources.getStringArray(PadLayout.names(asKeys)).asList(),
-            layouts.indexOfFirst { it.controls == now.controls },
-        ) {
-            fun take() {
-                deleted.clear()
-                replace(PadLayout(layouts[it].controls, now.opacity))
+        val actions = listOf(R.string.layout_keep, R.string.layout_forget, R.string.layout_copy, R.string.layout_paste)
+        val words = resources.getStringArray(PadLayout.names(asKeys)).asList() + own + actions.map(activity::getString)
+        val current = layouts.indexOfFirst { it.controls == now.controls }.takeIf { it >= 0 }
+            ?: own.indexOfFirst { PadLayout.kept(activity, asKeys, it)?.controls == now.controls }.let { if (it < 0) -1 else layouts.size + it }
+        activity.choose(activity.getString(R.string.pad_layouts_title), words, current) {
+            fun take(next: PadLayout) {
+                fun go() {
+                    deleted.clear()
+                    replace(next)
+                    showOpacity()
+                }
+                // A layout that is kept nowhere is not thrown away without a word.
+                if (current >= 0) go() else activity.ask(activity.getString(R.string.pad_replace_question), R.string.pad_replace) { go() }
             }
-            // A layout of the player's own is not thrown away without a word.
-            if (layouts.any { ready -> ready.controls == now.controls }) take()
-            else activity.ask(activity.getString(R.string.pad_replace_question), R.string.pad_replace) { take() }
+            when {
+                it < layouts.size -> take(PadLayout(layouts[it].controls, now.opacity))
+                it < layouts.size + own.size -> PadLayout.kept(activity, asKeys, own[it - layouts.size])?.let(::take)
+                else -> when (actions[it - layouts.size - own.size]) {
+                    R.string.layout_keep -> keep(now)
+                    R.string.layout_forget -> activity.choose(activity.getString(R.string.layout_forget), own, -1) { which ->
+                        activity.ask(activity.getString(R.string.layout_forget_question, own[which]), R.string.delete, danger = true) {
+                            PadLayout.forget(activity, asKeys, own[which])
+                        }
+                    }
+                    R.string.layout_copy -> {
+                        activity.getSystemService(ClipboardManager::class.java)
+                            .setPrimaryClip(ClipData.newPlainText("layout", now.text()))
+                        activity.toast(R.string.layout_copied)
+                    }
+                    else -> {
+                        val text = activity.getSystemService(ClipboardManager::class.java)
+                            .primaryClip?.getItemAt(0)?.text?.toString()
+                        val pasted = text?.let { PadLayout.parse(it) }
+                        if (pasted == null) activity.toast(R.string.layout_none) else take(pasted)
+                    }
+                }
+            }
         }
+    }
+
+    private fun keep(layout: PadLayout) {
+        val field = EditText(activity).apply {
+            setSingleLine()
+            setHint(R.string.layout_name)
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        }
+        val frame = FrameLayout(activity).apply {
+            setPadding(px(20), px(8), px(20), 0)
+            addView(field)
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.layout_keep)
+            .setView(frame)
+            .setPositiveButton(R.string.save_typed) { _, _ -> PadLayout.keep(activity, asKeys, field.text.toString(), layout) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .showFullscreen()
     }
 
     /** The controls, which here are only moved. */
@@ -275,9 +383,11 @@ class PadEditor(
         /** In steps, so that buttons are easily put in line. */
         private fun grid(place: Float) = (place / GRID).roundToInt() * GRID
 
-        private fun least(kind: Control.Kind) = if (kind == Control.Kind.BUTTON) 28f else 72f
+        private fun round(kind: Control.Kind) = kind == Control.Kind.BUTTON || kind == Control.Kind.RADIAL
 
-        private fun most(kind: Control.Kind) = if (kind == Control.Kind.BUTTON) 110f else 220f
+        private fun least(kind: Control.Kind) = if (round(kind)) 28f else 72f
+
+        private fun most(kind: Control.Kind) = if (round(kind)) 110f else 220f
 
         /** How large a control is between the smallest and the largest it can be. */
         fun share(control: Control) =
@@ -314,7 +424,7 @@ class PadEditor(
         }
 
         fun add(kind: Control.Kind, does: String) {
-            val size = if (kind == Control.Kind.BUTTON) 46f else 112f
+            val size = if (round(kind)) 46f else 112f
             val part = PadPart(activity, look, Control(kind, does, 0f, 0f, size, size))
             parts += part
             // Below the window, where nothing covers it.
@@ -360,5 +470,6 @@ class PadEditor(
         const val GRID = 4f
         const val CATCH = 14f
         const val LEAST_OPACITY = 15
+        const val MOST_IN_RING = 8
     }
 }

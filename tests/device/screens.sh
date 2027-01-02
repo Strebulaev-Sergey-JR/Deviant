@@ -219,17 +219,17 @@ P
 
     say "the settings"
     demo; sleep 4; tap tab_settings && shot g-settings
-    window "$(word store_name_steam)" g-sign-out
-    window "$(word theme)" g-themes
-    own_theme && shot g-own-theme && tap "$(word theme_background)" && sleep 1 && shot g-backgrounds && back
-    own_theme && tap "$(word theme_accent)" && sleep 1 && shot g-accents && back
-    demo; sleep 4; tap tab_settings
+    window "$(word store_account)" g-sign-out
     flip "$(word steam_original)" g-original
-    window "$(word language)" g-languages
     # Not flipped: turning it on may bring Android's own question over all that follows.
     reach "$(word chat_notify)" && shot g-chat-notify
     flip "$(word chat_mentions)" g-chat-mentions
     flip "$(word chat_popups)" g-chat-popups
+    window "$(word theme)" g-themes
+    own_theme && shot g-own-theme && tap "$(word theme_background)" && sleep 1 && shot g-backgrounds && back
+    own_theme && tap "$(word theme_accent)" && sleep 1 && shot g-accents && back && expect "$(word theme_background)" "back leads to the window it was opened from" && tap "$(word theme_accent)" && sleep 1 && tap button2 && sleep 1 && expect "$(word theme_background)" "so does Cancel"
+    demo; sleep 4; tap tab_settings
+    press "$(word language)" && shot g-languages && back
     window "$(word phone_details)" g-phone
     drag up; shot g-settings-middle
     window "$(word free_space)" g-storage
@@ -253,6 +253,8 @@ options() {
     demo; sleep 4; tap resume && press "$(word launch_settings)" && sleep 2 && shot o-top
     window "$(word option_preset)" o-preset
     for name in option_screen option_frame_limit controls; do window "$(word $name)" "o-$name"; done
+    flip "$(word option_steam)" o-steam
+    flip "$(word option_full_steam)" o-full-steam
     press "$(word advanced)" && shot o-advanced
     flip "$(word picture_stretched)" o-stretched
     flip "$(word option_fps)" o-fps
@@ -271,7 +273,6 @@ options() {
     flip "$(word option_fast_sync)" o-sync
     window "$(word option_program)" o-program
     window "$(word option_arguments)" o-arguments
-    flip "$(word option_steam)" o-steam
     window "$(word option_reset)" o-reset
     shot o-end
     press options_back || { drag down; drag down; drag down; drag down; tap options_back; }
@@ -347,8 +348,8 @@ playing() {
     window "$(word camera_speed)" p-camera
     reach "$(word vibration)" && absent "$(word controller_buttons)" "no controller, no row for its buttons in the game's menu"
     back; shot p-menu-again
-    tap "$(word tab_settings)" && shot p-options && aligned p-options && back
-    tap "$(word steam_more)" && shot p-more && aligned p-more && back
+    # What is changed less often is one page further, behind the settings.
+    tap "$(word tab_settings)" && shot p-options && aligned p-options && press "$(word more_settings)" && shot p-more && aligned p-more && back && back
     look
     # Only the first page has this on its button; "Edit buttons" is on the second.
     if shown "$(word resume_game)" && ! shown "$(word edit_controls)"; then say "PASS the second page leads back to the first"; else say "FAIL the second page leads back to the first"; failed=1; fi
@@ -356,7 +357,7 @@ playing() {
     # The same A button, chosen and pulled up.
     on input swipe $across $down $across $((height - 120 * density / 160)) 600
     sleep 1; shot p-editor-moved
-    tap "$(word pad_more)" && shot p-editor-open
+    tap "$(word pad_more_short)" && shot p-editor-open
     window "$(word pad_button)" p-assign
     window "$(word pad_add)" p-add
     window "$(word pad_layouts_title)" p-layouts
@@ -364,11 +365,11 @@ playing() {
     if on run-as $package cat files/pads/70-pad.json | grep -q '"does":"A"'; then say "PASS the moved buttons are kept"; else say "FAIL the moved buttons are kept"; failed=1; fi
     local layout
     for layout in 1 2; do
-        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_more)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-pad-$layout"
+        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_more_short)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-pad-$layout"
     done
     menu && tap "$(word group_controls)" && tap "$(word controls)" && tap "$(words controls 1)" && back && back && sleep 1 && shot p-keys-0
     for layout in 1 2; do
-        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_more)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-keys-$layout"
+        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_more_short)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-keys-$layout"
     done
 }
 playing_wide() { screen 2340x1080 420; playing; }
@@ -414,7 +415,8 @@ steam() {
     tap steam_back && sleep 2 && shot f-back
     tap steam_back && sleep 2
     # The wishlist is at the head of the store, which is still where it was scrolled to.
-    drag down
+    # The tabs have a row of their own on a narrow screen, so the head takes two drags to come back.
+    drag down; drag down
     tap "$(word steam_wishlist)" && sleep 10 && shot f-wishlist
     tap steam_back && sleep 2
     tap steam_tab_community && sleep 30 && shot f-community
@@ -448,7 +450,7 @@ language() {
     say "signing in"
     on am start -W -n $package/.SignInActivity >/dev/null; sleep 6; shot a-stores
     steam_signin 6 && shot a-signin
-    tap use_password && shot b-password
+    drag up; tap use_password && shot b-password
     screen 2340x1080 420; shot x-password-sideways
     on am force-stop $package; on am start -W -n $package/.SignInActivity >/dev/null; sleep 5; steam_signin 5 && shot x-signin-sideways
 

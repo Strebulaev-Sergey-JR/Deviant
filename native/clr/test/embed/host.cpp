@@ -125,7 +125,14 @@ static Object* invoke(Class* of, const char* name, void* self, std::vector<void*
     else if (thrown) { printf("FAILED %s threw %s: %s\n", name, mono_class_get_name(mono_object_get_class(thrown)), narrow(message(thrown)).c_str()); failures++; }
     return result;
 }
-static Object* message(Object* exception) { Object* text = nullptr; mono_field_get_value(exception, mono_class_get_field_from_name(mono_object_get_class(exception), "_message"), &text); return text; }
+static Object* message(Object* exception) {
+    Object* text = nullptr;
+    // The class libraries of old players name it without the line.
+    Field* field = mono_class_get_field_from_name(mono_object_get_class(exception), "_message");
+    if (!field) field = mono_class_get_field_from_name(mono_object_get_class(exception), "message");
+    mono_field_get_value(exception, field, &text);
+    return text;
+}
 
 int main(int count, char** all) {
     if (count == 6 && !strcmp(all[1], "--prepare")) {

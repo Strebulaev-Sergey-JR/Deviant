@@ -1,5 +1,6 @@
 /* A plain window that paints bands of colour and writes down everything that reaches it. */
 #include "common.h"
+#include "input.h"
 #include <math.h>
 #include <mmsystem.h>
 
@@ -35,6 +36,7 @@ static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
     case WM_LBUTTONDOWN: note("left %d %d", (short)LOWORD(lparam), (short)HIWORD(lparam)); return 0;
     case WM_RBUTTONDOWN: note("right %d %d", (short)LOWORD(lparam), (short)HIWORD(lparam)); return 0;
     case WM_KEYDOWN: note("key %u", (unsigned)wparam); return 0;
+    case WM_INPUT: raw_input(lparam); break;
     case WM_DISPLAYCHANGE:
         note("display %d %d", (int)LOWORD(lparam), (int)HIWORD(lparam));
         SetWindowPos(window, 0, 0, 0, LOWORD(lparam), HIWORD(lparam), SWP_NOZORDER | SWP_NOACTIVATE);
@@ -103,6 +105,12 @@ int main(void)
                            GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), 0, 0, 0, 0);
     SetForegroundWindow(window);
     note("window %d %d bits %u", GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), (unsigned)sizeof(void *) * 8);
+    {
+        MEMORYSTATUSEX memory = { sizeof(memory) };
+        GlobalMemoryStatusEx(&memory);
+        note("space %lu", (unsigned long)(memory.ullTotalVirtual >> 20));
+    }
+    start_input(window);
     play_tone();
     start_crash_helper();
 
@@ -121,6 +129,7 @@ int main(void)
             if (!seen) note("controller connected"), seen = 1;
             if (state.Gamepad.wButtons != last) note("buttons %04x", last = state.Gamepad.wButtons);
         }
+        read_dinput(window);
         Sleep(10);
     }
 }

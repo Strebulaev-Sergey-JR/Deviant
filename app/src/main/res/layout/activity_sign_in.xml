@@ -13,7 +13,8 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:fillViewport="true">
+            android:fillViewport="true"
+            android:scrollbarFadeDuration="0">
 
             <LinearLayout
                 android:id="@+id/sign_in_root"
@@ -22,30 +23,12 @@
                 android:gravity="center"
                 android:orientation="horizontal">
 
-                <!-- With one phone the password is the way in, so it comes first; a code cannot be scanned by the
-                     phone that shows it. -->
                 <LinearLayout
                     android:id="@+id/qr_card"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:gravity="center_horizontal"
                     android:orientation="vertical">
-
-                    <TextView
-                        style="@style/Note"
-                        android:layout_width="236dp"
-                        android:gravity="center"
-                        android:text="@string/one_phone" />
-
-                    <Button
-                        android:id="@+id/use_password"
-                        style="@style/Primary"
-                        android:layout_width="236dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:layout_marginBottom="16dp"
-                        android:minHeight="48dp"
-                        android:text="@string/use_password" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -84,22 +67,47 @@
                             android:textSize="14sp" />
                     </LinearLayout>
 
-                    <!-- For a code shown on another screen: Steam's scanner, or its page in the store. -->
-                    <Button
-                        android:id="@+id/open_scanner"
-                        style="@style/Secondary"
+                    <!-- Under the code, or beside it on a wide screen held sideways. -->
+                    <LinearLayout
+                        android:id="@+id/qr_ways"
                         android:layout_width="236dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:minHeight="48dp"
-                        android:text="@string/open_scanner" />
+                        android:orientation="vertical">
 
-                    <TextView
-                        style="@style/Note"
-                        android:layout_width="236dp"
-                        android:layout_marginTop="6dp"
-                        android:gravity="center"
-                        android:text="@string/open_scanner_note" />
+                        <!-- For a code shown on another screen: Steam's scanner, or its page in the store. -->
+                        <Button
+                            android:id="@+id/open_scanner"
+                            style="@style/Secondary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:minHeight="48dp"
+                            android:text="@string/open_scanner" />
+
+                        <TextView
+                            style="@style/Note"
+                            android:layout_width="match_parent"
+                            android:layout_marginTop="6dp"
+                            android:gravity="center"
+                            android:text="@string/open_scanner_note" />
+
+                        <!-- Without a second screen the password is the way in. -->
+                        <TextView
+                            style="@style/Note"
+                            android:layout_width="match_parent"
+                            android:layout_marginTop="16dp"
+                            android:gravity="center"
+                            android:text="@string/one_phone" />
+
+                        <Button
+                            android:id="@+id/use_password"
+                            style="@style/Secondary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:minHeight="48dp"
+                            android:text="@string/use_password" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <app.gamedeck.FormLayout

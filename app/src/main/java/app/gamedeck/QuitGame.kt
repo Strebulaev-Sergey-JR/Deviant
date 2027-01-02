@@ -48,5 +48,5 @@ fun Activity.quitFor(
         .setPositiveButton(yes) { _, _ -> quitThen(then) }
         .setNeutralButton(R.string.game_return_action) { _, _ -> returnToGame() }
         .setNegativeButton(android.R.string.cancel, null)
-        .showFullscreen()
+        .showFullscreen(AlertDialog.BUTTON_POSITIVE)
 }

@@ -14,12 +14,12 @@ fun choosePadButtons(activity: Activity, settings: () -> GameSettings, changed: 
     val words = PadButtons.labels.mapIndexed { button, label ->
         if (buttons[button] == button) label else "$label  →  ${PadButtons.labels[buttons[button]]}"
     }
-    val reset = if (buttons.changed) listOf(activity.getString(R.string.reset)) else emptyList()
-    activity.choose(activity.getString(R.string.controller_buttons), words + reset, -1) { button ->
-        if (button == words.size) {
-            changed(settings().copy(padButtons = ""))
-            return@choose
-        }
+    // Setting all back is no button of the controller, so it is a button of the window.
+    val reset = if (buttons.changed) R.string.reset else null
+    activity.choose(
+        activity.getString(R.string.controller_buttons), words, -1,
+        other = reset?.let { it to { changed(settings().copy(padButtons = "")) } },
+    ) { button ->
         activity.choose(PadButtons.labels[button], PadButtons.labels, buttons[button]) { does ->
             changed(settings().copy(padButtons = buttons.with(button, does).toString()))
             choosePadButtons(activity, settings, changed)

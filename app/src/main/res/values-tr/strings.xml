@@ -22,7 +22,9 @@
     <string name="confirm">Onayla</string>
     <string name="sign_out">Çıkış yap</string>
     <string name="error_password">Hesap adı veya parola yanlış.</string>
+    <string name="error_password_empty">Hesap adını ve parolayı gir.</string>
     <string name="error_code">Bu kod işe yaramadı. Güncel kodu dene.</string>
+    <string name="error_code_empty">Steam Guard kodunu gir.</string>
     <string name="error_rate_limit">Çok fazla deneme. Biraz bekleyip yeniden dene.</string>
     <string name="error_network">Bağlantı yok. İnterneti kontrol et.</string>
     <string name="error_steam">Steam isteği kabul etmedi. Yeniden dene.</string>
@@ -35,7 +37,7 @@
     <string name="tab_settings">Ayarlar</string>
     <string name="settings_phone">Bu telefon</string>
     <string name="settings_diagnostics">Yardım ve tanılama</string>
-    <string name="settings_chat">Bildirimler ve sohbet</string>
+    <string name="settings_chat">Bildirimler</string>
     <string name="diagnostics_tools">Tanılama araçları</string>
     <string name="diagnostics_tools_note">Başlatma testi, Windows için Steam, Steam sayfalarını toplama</string>
     <string name="signed_in">Steam’e giriş yapıldı</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">Steam kayıtlı girişi artık kabul etmiyor. Ayarlar’dan çıkış yapıp yeniden giriş yap.</string>
     <string name="session_refused">Steam kayıtlı girişi artık kabul etmiyor.</string>
     <string name="sign_in_again">Yeniden giriş yap</string>
-    <string name="anti_cheat_warning">Çevrimiçi oynamak %3$s hesabının %1$s oyunundan yasaklanmasına yol açabilir. Oyun %2$s ile korunuyor; telefonu kurcalanmış bir bilgisayar sayabilir ve oyun başlamayabilir.</string>
     <string name="warn_memory">Bilgisayarda %1$d GB RAM istiyor. Bu telefonda %2$d GB var ve bir kısmını Android kullanıyor. Oyun kapanabilir.</string>
     <string name="play_anyway">Yine de oyna</string>
     <string name="launch_settings">Başlatma ayarları</string>
@@ -203,10 +204,10 @@
     <string name="option_fast_sync_note">Oyun donuyorsa kapat</string>
     <string name="option_program">Çalıştırılabilir dosya</string>
     <string name="option_arguments">Başlatma seçenekleri</string>
-    <string name="option_steam">Oyunda Steam özellikleri</string>
-    <string name="option_steam_note">Başarımlar, bulut, çevrimiçi oyun</string>
+    <string name="option_steam">Oyunun Steam bağlantısı</string>
+    <string name="option_steam_note">Başarımlar ve bulut kayıtları. Tek başına oynamak için yeterli</string>
     <string name="option_full_steam">Tam Steam istemcisi</string>
-    <string name="option_full_steam_note">Başkalarıyla oynamak için. Daha fazla bellek kullanır</string>
+    <string name="option_full_steam_note">Oyunun yanında gerçek Steam programı: başkalarıyla oynamak için gerekir. Daha çok bellek kullanır</string>
     <string name="option_steam_host">Penceresiz Steam (deneme)</string>
     <string name="option_steam_host_note">Tüm istemci yerine yalnızca Valve\'ın kitaplığı. Steam Bulut\'taki kayıtlar eşitlenmez.</string>
     <string name="reset">Sıfırla</string>
@@ -282,9 +283,12 @@
     </string-array>
     <string-array name="frame_limits">
         <item>Oyundaki gibi</item>
-        <item>Ekran kadar</item>
-        <item>60</item>
-        <item>30</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>Gamepad</item>
@@ -372,10 +376,13 @@
         <item>Eski oyunlar için</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>Kare hızını oyun kendisi belirler</item>
-        <item>Ekranın gösterebildiği kadar</item>
-        <item>Akıcı</item>
-        <item>Pili en çok korur</item>
+        <item>Kare hızını oyun belirler</item>
+        <item>120 Hz ekranlar için</item>
+        <item>90 Hz ekranlar için</item>
+        <item>Akıcı görüntü</item>
+        <item>90 Hz ekranlarda düzenli</item>
+        <item>120 Hz ekranlarda düzenli, pil tasarrufu</item>
+        <item>En az pil tüketimi</item>
     </string-array>
     <string-array name="texture_notes">
         <item>Telefonun RAM’ine göre</item>
@@ -432,6 +439,7 @@
     <string name="product_downloading">İndiriliyor…</string>
     <string name="fit_yes">Çalışır</string>
     <string name="fit_slow">Takılabilir</string>
+    <string name="fit_maybe">Açılmayabilir</string>
     <string name="fit_no">Çalışmaz</string>
     <string name="fit_unknown">Denenmedi</string>
     <string name="fit_ran">Bu telefonda daha önce çalıştı.</string>
@@ -440,9 +448,8 @@
     <string name="fit_vr">VR başlığı gerekir.</string>
     <string name="fit_memory">%1$d GB bellek istiyor; bu telefonda %2$d GB var.</string>
     <string name="fit_twelve">Direct3D 12 gerektirir; bu grafik yongası yetmeyebilir.</string>
-    <string name="fit_graphics">Bu telefondakinden daha yeni bir grafik birimi gerekir (Vulkan 1.3).</string>
+    <string name="fit_graphics">Bu telefondakinden daha yeni bir grafik birimi için yapılmış (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Direct3D %1$d gerektirir: bu grafik yongası için ağır.</string>
-    <string name="fit_guard">%1$s korumalı: açılmayabilir ve çevrimiçi oynamak hesabı yasaklatabilir.</string>
     <string name="game_about">Oyun hakkında</string>
     <string name="game_developer">Geliştirici</string>
     <string name="game_publisher">Yayıncı</string>
@@ -475,7 +482,7 @@
     <string name="chat_section_groups">Grup sohbetleri</string>
     <string name="chat_invisible">Görünmez</string>
     <string name="chat_status">Durum</string>
-    <string name="chat_notify">Mesaj bildirimleri</string>
+    <string name="chat_notify">Yeni mesaj uyarıları</string>
     <string name="chat_notify_note">Bağlı kalır ve biraz daha fazla pil kullanır</string>
     <string name="chat_popups">Oyun üstünde mesajlar</string>
     <string name="chat_voice_input">Sesle yaz</string>
@@ -597,6 +604,7 @@
         <item>Tuş</item>
         <item>Çubuk</item>
         <item>Yön tuşları</item>
+        <item>Dairesel menü</item>
     </string-array>
     <string-array name="steers">
         <item>Sol çubuk</item>
@@ -610,15 +618,23 @@
         <item>Sol fare tuşu</item>
         <item>Sağ fare tuşu</item>
         <item>Orta fare tuşu</item>
+        <item>Fare yan tuşu 1</item>
+        <item>Fare yan tuşu 2</item>
         <item>Tekerlek yukarı</item>
         <item>Tekerlek aşağı</item>
+        <item>Tekerlek sola</item>
+        <item>Tekerlek sağa</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>LMB</item>
         <item>RMB</item>
         <item>MMB</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">Boşluk</string>
     <string name="stick_speed">Çubuk hassasiyeti</string>
@@ -636,10 +652,11 @@
     <string name="dead_zone">Çubuk ölü bölgesi</string>
     <string name="dead_zone_note">Merkeze yakın, yok sayılan parmak hareketi</string>
     <string name="dead_zone_usual">Normal boyut %100</string>
+    <string name="dead_zone_plain">Normal</string>
     <string name="camera_speed">Kamera hızı</string>
     <string name="camera_speed_note">Sağ çubuğun kamerayı döndürme hızı</string>
     <string name="mouse_speed">Fare hızı</string>
-    <string name="mouse_speed_note">Dokunmatik yüzey için de geçerli</string>
+    <string name="mouse_speed_note">Dokunmatik yüzey için de; gerçek fare yalnızca oyun imleci tutarken</string>
     <string name="tilting">Jiroskopla nişan</string>
     <string name="tilting_note">Kamerayı oynatmak için telefonu çevirin</string>
     <string-array name="tilt_modes">
@@ -653,7 +670,7 @@
         <item>Sağ çubukla birlikte</item>
     </string-array>
     <string name="vibration">Titreşim</string>
-    <string name="vibration_note">Oyun kolunun, yoksa telefonun</string>
+    <string name="vibration_note">Oyunlar kolu (Android 12 ve üstü) ya da ekran oyun kolunda telefonu titretir, ekran tuşlarında titretmez</string>
     <string name="controller_buttons">Oyun kolu tuşları</string>
     <string name="controller_buttons_note">Bağlı oyun kolunun tuşlarını değiştirin</string>
     <string name="usual">Standart</string>
@@ -709,7 +726,7 @@
     <string name="achievement_share">Oyuncuların %%%1$s kadarında var</string>
     <string name="achievements_hidden_more">Gizli kalan: %1$d</string>
     <string name="update_progress">İndiriliyor: %%%1$d</string>
-    <string name="notifications_row">Bildirimler</string>
+    <string name="notifications_row">Uygulama bildirimleri</string>
     <string name="notifications_row_note">Mesajlar, aramalar ve indirmeler</string>
     <string name="report_problem_note">Geliştiricilere açıklama ve rapor gönder</string>
     <string name="sign_in_checking">Oturum denetleniyor…</string>
@@ -784,7 +801,6 @@
     <string name="open_scanner">Steam tarayıcısını aç</string>
     <string name="open_scanner_note">Bu telefonun kendi ekranını tarayamaz. Tarayıcı başka bir uygulamadan açıldığı için Steam bir uyarı gösterir.</string>
     <string name="tab_stores">Mağazalar</string>
-    <string name="stores">Mağazalar</string>
     <string name="stat_store">Mağaza</string>
     <string name="store_connect">Bağlan</string>
     <string name="store_choose_title">Bir mağaza seçin</string>
@@ -897,4 +913,137 @@
     <string name="mods_needs_loader">Bu mod, BepInEx gibi bir mod yükleyici gerektiriyor. Önce yükleyiciyi ekleyin veya içinde bulunan bir dosya seçin.</string>
     <string name="mods_empty">Bu dosyada eklenecek bir şey yok.</string>
     <string name="mods_64bit">Bu oyun 64 bit. Oyunun kodunu değiştiren modlar henüz çalışmıyor ve oyunu kapatabilir.</string>
+    <string name="mods_remove_question">“%s” modu telefondan kaldırılsın mı?</string>
+    <string name="cancel_download_question">%s indirmesi iptal edilsin mi? İndirilen kısım oyunu silene kadar kalır.</string>
+    <string name="keep_downloading">İndirmeye devam et</string>
+    <string name="try_anyway">Yine de dene</string>
+    <string name="quit_short">Çık</string>
+    <string name="open_in_library">Kitaplıkta aç</string>
+    <string name="share_apps">Başka uygulama</string>
+    <string name="add_cover">Kapak ekle</string>
+    <string name="game_says">Oyundan bir ileti</string>
+    <string name="control_tuning">İnce ayar</string>
+    <string name="control_tuning_note">Çubuklar, jiroskop, titreşim, menü düğmesi</string>
+    <string name="swap_sticks">Çubukları değiştir</string>
+    <string name="invert_camera">Kamerayı ters çevir</string>
+    <string name="invert_move">Sol çubuğu ters çevir</string>
+    <string name="stick_curve">Kol çubuğu tepkisi</string>
+    <string name="pad_dead_left">Kol sol çubuk ölü bölgesi</string>
+    <string name="pad_dead_right">Kol sağ çubuk ölü bölgesi</string>
+    <string name="gyro_speed">Jiroskop hassasiyeti</string>
+    <string name="gyro_button">Jiroskopla nişan tuşu</string>
+    <string name="gyro_usual_button">LT veya sağ tık</string>
+    <string name="gyro_moves">Jiroskop neyi oynatır</string>
+    <string name="relative_mouse">Fare kamerayı döndürür</string>
+    <string name="button_buzz">Ekran düğmesi titreşimi</string>
+    <string name="rumble_strength">Oyun titreşim gücü</string>
+    <string name="screen_player">Kolla birlikte ekran düğmeleri (2. oyuncu)</string>
+    <string name="menu_button_pad">Kolda menü düğmesi</string>
+    <string name="meter_corner">Sayaç köşesi</string>
+    <string name="pad_mode">Mod</string>
+    <string name="pad_combine">Başka tuşla birlikte bas</string>
+    <string name="pad_single">Yalnızca tek tuş</string>
+    <string name="pad_more_short">Diğer</string>
+    <string name="pad_less">Daha az</string>
+    <string name="layout_keep">Adla kaydet…</string>
+    <string name="layout_name">Ad</string>
+    <string name="layout_forget">Kayıtlı düzeni sil</string>
+    <string name="layout_forget_question">“%1$s” düzeni silinsin mi?</string>
+    <string name="layout_copy">Metin olarak kopyala</string>
+    <string name="layout_paste">Panodan yapıştır</string>
+    <string name="layout_copied">Düzen kopyalandı</string>
+    <string name="layout_none">Panoda düzen yok</string>
+    <string-array name="off_on">
+        <item>Kapalı</item>
+        <item>Açık</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>Yok</item>
+        <item>Yukarı/aşağı</item>
+        <item>Sol/sağ</item>
+        <item>İkisi</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>Eşit</item>
+        <item>Merkezde daha hassas</item>
+        <item>Daha hızlı</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>Otomatik</item>
+        <item>Sağ çubuk</item>
+        <item>Fare</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>Kapalı</item>
+        <item>Hafif</item>
+        <item>Normal</item>
+        <item>Güçlü</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide veya Back+Start</item>
+        <item>Yalnızca Back+Start</item>
+        <item>Yalnızca Guide</item>
+    </string-array>
+    <string-array name="corners">
+        <item>Sol üst</item>
+        <item>Sağ üst</item>
+        <item>Sol alt</item>
+        <item>Sağ alt</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>Dokunulurken</item>
+        <item>Tekrar basılana dek basılı kalır</item>
+        <item>Basılı tutunca yineler</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>Ekran görüntüsü</item>
+        <item>Klavye</item>
+        <item>Oyunu duraklat</item>
+        <item>Oyun menüsü</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
+    <string name="installing_extras">Oyunun ihtiyaç duydukları kuruluyor. Bu bir kez yapılır.</string>
+    <string name="needs_full_steam">Başkalarıyla oynamak için tam Steam istemcisi gerekir. Oyun onunla yeniden başlatılsın mı?</string>
+    <string name="needs_full_steam_little">Başkalarıyla oynamak için tam Steam istemcisi gerekir. Bu telefonda diğer uygulamaları kapatabilir, hatta telefonu yeniden başlatabilir. Oyun onunla yeniden başlatılsın mı?</string>
+    <string name="restart_now">Yeniden başlat</string>
+    <string name="game_hung">Oyun yanıt vermiyor. Sonraki başlatmada hızlı iş parçacığı eşitlemesi kullanılmayacak. Şimdi yeniden başlatılsın mı?</string>
+    <string name="disc_protection_warning">%1$s, Windows sürücüsü gerektiren bir disk koruması olan %2$s ile korunuyor. Telefonda bu sürücü olmadığı için oyun büyük olasılıkla açılmayacak.</string>
+    <string name="play_offline">Çevrimdışı başlat</string>
+    <string name="with_others_question">Bu oyun Steam üzerinden başkalarıyla oynanır ve bunun için tam Steam istemcisi gerekir. Bu telefonda diğer uygulamaları kapatabilir, hatta telefonu yeniden başlatabilir.</string>
+    <string name="with_others_full">Tam Steam kullan</string>
+    <string name="with_others_alone">Tek başına oyna</string>
+    <string name="option_volume">Oyun sesi</string>
+    <string name="option_brightness">Ekran parlaklığı</string>
+    <string name="brightness_system">Telefondaki gibi</string>
+    <string name="only_direct3d">Oyun son seferde Direct3D kullanmadı, bu yüzden bu bir şey değiştirmedi</string>
+    <string name="apply_all">Tüm oyunlarda kullan</string>
+    <string name="apply_all_note">Tüm oyunların görüntü, hız ve kontrolleri buradaki gibi olur</string>
+    <string name="apply_all_question">Tüm oyunlar bu oyun gibi ayarlansın mı?</string>
+    <string name="needs_sign_in">Bunu kullanmak için uygulamada Steam’e giriş yapın</string>
+    <string name="meter_low">%%1 düşük: %1$d</string>
+    <string name="more_settings">Diğer ayarlar</string>
+    <string name="restart_game">Oyunu yeniden başlat</string>
+    <string name="restart_question">Oyun şimdi yeniden başlatılsın mı? Kaydedilmemiş her şey kaybolur.</string>
+    <string name="failed_sixteen_bit">Bu, Windows 3.1 için yapılmış 16 bitlik bir program. Telefonda çalışamaz.</string>
+    <string name="group_microphone">Mikrofon</string>
+    <string name="mic_in_game">Oyunda mikrofon</string>
+    <string name="mic_in_game_note">Oyunlardaki sesli sohbet için</string>
+    <string name="mic_volume">Mikrofon ses düzeyi</string>
+    <string name="mic_clean">Gürültü ve yankı engelleme</string>
+    <string name="mic_clean_note">Oyun mikrofonu yeniden kullandığında geçerli olur</string>
+    <string name="mic_allow">Mikrofona izin ver</string>
+    <string name="mic_allow_note">Android uygulamaya erişim vermedi</string>
+    <string name="preset_save">Kendi ön ayarım olarak kaydet</string>
+    <string name="preset_save_note">Bu hız ve görüntü ayarlarını bir adla saklar</string>
+    <string name="preset_delete">Ön ayarımı sil</string>
+    <string name="preset_delete_question">\"%s\" ön ayarı silinsin mi?</string>
+    <string name="preset_mine">Sizin ön ayarınız</string>
+    <string name="preset_name_usual">Ön ayarım %d</string>
+    <string name="preset_overwrite_question">\"%s\" ön ayarı değiştirilsin mi?</string>
+    <string name="store_account">Hesap</string>
 </resources>

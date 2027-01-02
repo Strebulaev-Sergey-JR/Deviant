@@ -38,47 +38,58 @@
             android:textColor="?attr/textMuted"
             android:textIsSelectable="true" />
 
-        <!-- Two or three to a row, and the report, which helps most, on its own. -->
+        <!-- The report, which helps most, first and on its own, as in the window that says a game closed. -->
         <app.gamedeck.PillRows
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp">
 
+            <!-- Takes the report's place where changing the launch settings is what helps. -->
+            <Button
+                android:id="@+id/failed_settings_first"
+                style="@style/Primary"
+                android:layout_width="wrap_content"
+                android:text="@string/launch_settings"
+                android:tag="alone"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/failed_send"
+                style="@style/Primary"
+                android:layout_width="wrap_content"
+                android:text="@string/send_report"
+                android:tag="alone" />
+
+            <Button
+                android:id="@+id/failed_close"
+                style="@style/Secondary"
+                android:layout_width="wrap_content"
+                android:text="@string/close" />
+
             <Button
                 android:id="@+id/failed_again"
                 style="@style/Secondary"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
                 android:text="@string/play_again" />
 
             <Button
                 android:id="@+id/failed_settings"
                 style="@style/Secondary"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:text="@string/tab_settings" />
+                android:text="@string/launch_settings" />
 
             <Button
-                android:id="@+id/failed_send"
-                style="@style/Primary"
+                android:id="@+id/failed_send_second"
+                style="@style/Secondary"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
                 android:text="@string/send_report"
-                android:tag="alone" />
+                android:visibility="gone" />
 
             <Button
                 android:id="@+id/failed_details"
                 style="@style/Secondary"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
                 android:text="@string/details" />
-
-            <Button
-                android:id="@+id/failed_close"
-                style="@style/Secondary"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:text="@string/close" />
         </app.gamedeck.PillRows>
 
         <TextView

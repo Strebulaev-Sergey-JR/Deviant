@@ -22,7 +22,9 @@
     <string name="confirm">Confirmer</string>
     <string name="sign_out">Se déconnecter</string>
     <string name="error_password">Nom de compte ou mot de passe incorrect.</string>
+    <string name="error_password_empty">Saisis ton nom de compte et ton mot de passe.</string>
     <string name="error_code">Ce code n’a pas fonctionné. Essaie le code actuel.</string>
+    <string name="error_code_empty">Saisis le code Steam Guard.</string>
     <string name="error_rate_limit">Trop de tentatives. Attends un peu et réessaie.</string>
     <string name="error_network">Pas de connexion. Vérifie Internet.</string>
     <string name="error_steam">Steam n’a pas accepté la demande. Réessaie.</string>
@@ -35,7 +37,7 @@
     <string name="tab_settings">Réglages</string>
     <string name="settings_phone">Ce téléphone</string>
     <string name="settings_diagnostics">Aide et diagnostic</string>
-    <string name="settings_chat">Notifications et discussion</string>
+    <string name="settings_chat">Notifications</string>
     <string name="diagnostics_tools">Outils de diagnostic</string>
     <string name="diagnostics_tools_note">Test de lancement, Steam pour Windows, collecte des pages Steam</string>
     <string name="signed_in">Connecté à Steam</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">Steam n’accepte plus la connexion enregistrée. Déconnecte-toi dans les réglages, puis reconnecte-toi.</string>
     <string name="session_refused">Steam n’accepte plus la connexion enregistrée.</string>
     <string name="sign_in_again">Se reconnecter</string>
-    <string name="anti_cheat_warning">Jouer en ligne pourrait faire bannir ton compte %3$s de %1$s. Le jeu est protégé par %2$s, qui peut prendre un téléphone pour un PC trafiqué, et il peut ne pas démarrer.</string>
     <string name="warn_memory">Sur PC, il demande %1$d Go de RAM. Ce téléphone en a %2$d Go, dont une partie pour Android. Le jeu peut se fermer.</string>
     <string name="play_anyway">Jouer quand même</string>
     <string name="launch_settings">Réglages de lancement</string>
@@ -203,10 +204,10 @@
     <string name="option_fast_sync_note">À désactiver si le jeu se fige</string>
     <string name="option_program">Fichier exécutable</string>
     <string name="option_arguments">Options de lancement</string>
-    <string name="option_steam">Fonctions Steam en jeu</string>
-    <string name="option_steam_note">Succès, cloud, jeu en ligne</string>
+    <string name="option_steam">Jeu relié à Steam</string>
+    <string name="option_steam_note">Succès et sauvegardes dans le cloud. Suffit pour jouer seul</string>
     <string name="option_full_steam">Client Steam complet</string>
-    <string name="option_full_steam_note">Pour jouer à plusieurs. Prend plus de mémoire</string>
+    <string name="option_full_steam_note">Le vrai programme Steam à côté du jeu : nécessaire pour jouer à plusieurs. Prend plus de mémoire</string>
     <string name="option_steam_host">Steam sans fenêtre (essai)</string>
     <string name="option_steam_host_note">La bibliothèque de Valve seule, au lieu de tout le client. Les sauvegardes du Steam Cloud ne sont pas synchronisées.</string>
     <string name="reset">Réinitialiser</string>
@@ -282,9 +283,12 @@
     </string-array>
     <string-array name="frame_limits">
         <item>Comme dans le jeu</item>
-        <item>Comme l’écran</item>
-        <item>60</item>
-        <item>30</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>Manette</item>
@@ -372,10 +376,13 @@
         <item>Pour les vieux jeux</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>Le jeu fixe lui-même sa fréquence d’images</item>
-        <item>Autant que l’écran peut afficher</item>
-        <item>Fluide</item>
-        <item>Économise le plus la batterie</item>
+        <item>Le jeu fixe lui-même sa fréquence</item>
+        <item>Pour les écrans 120 Hz</item>
+        <item>Pour les écrans 90 Hz</item>
+        <item>Image fluide</item>
+        <item>Régulier sur les écrans 90 Hz</item>
+        <item>Régulier sur les écrans 120 Hz, économise la batterie</item>
+        <item>Consommation minimale</item>
     </string-array>
     <string-array name="texture_notes">
         <item>Selon la RAM du téléphone</item>
@@ -432,6 +439,7 @@
     <string name="product_downloading">Téléchargement…</string>
     <string name="fit_yes">Fonctionnera</string>
     <string name="fit_slow">Risque de ralentir</string>
+    <string name="fit_maybe">Peut ne pas démarrer</string>
     <string name="fit_no">Ne fonctionnera pas</string>
     <string name="fit_unknown">Non vérifié</string>
     <string name="fit_ran">A déjà fonctionné sur ce téléphone.</string>
@@ -440,9 +448,8 @@
     <string name="fit_vr">Nécessite un casque VR.</string>
     <string name="fit_memory">Demande %1$d Go de mémoire ; ce téléphone en a %2$d Go.</string>
     <string name="fit_twelve">Nécessite Direct3D 12, que cette puce graphique peut ne pas gérer.</string>
-    <string name="fit_graphics">Demande une puce graphique plus récente que celle de ce téléphone (Vulkan 1.3).</string>
+    <string name="fit_graphics">Fait pour une puce graphique plus récente que celle-ci (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Nécessite Direct3D %1$d : lourd pour cette puce graphique.</string>
-    <string name="fit_guard">Protégé par %1$s : il peut ne pas démarrer, et jouer en ligne peut faire bannir le compte.</string>
     <string name="game_about">À propos du jeu</string>
     <string name="game_developer">Développeur</string>
     <string name="game_publisher">Éditeur</string>
@@ -475,7 +482,7 @@
     <string name="chat_section_groups">Discussions de groupe</string>
     <string name="chat_invisible">Invisible</string>
     <string name="chat_status">Statut</string>
-    <string name="chat_notify">Notifications de messages</string>
+    <string name="chat_notify">Alertes de nouveaux messages</string>
     <string name="chat_notify_note">Reste connecté et consomme un peu plus de batterie</string>
     <string name="chat_popups">Messages par-dessus le jeu</string>
     <string name="chat_voice_input">Dicter</string>
@@ -597,6 +604,7 @@
         <item>Bouton</item>
         <item>Stick</item>
         <item>Croix directionnelle</item>
+        <item>Menu radial</item>
     </string-array>
     <string-array name="steers">
         <item>Stick gauche</item>
@@ -610,15 +618,23 @@
         <item>Clic gauche</item>
         <item>Clic droit</item>
         <item>Clic molette</item>
+        <item>Bouton latéral 1</item>
+        <item>Bouton latéral 2</item>
         <item>Molette vers le haut</item>
         <item>Molette vers le bas</item>
+        <item>Molette à gauche</item>
+        <item>Molette à droite</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>LMB</item>
         <item>RMB</item>
         <item>MMB</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">Espace</string>
     <string name="stick_speed">Sensibilité des sticks</string>
@@ -636,10 +652,11 @@
     <string name="dead_zone">Zone morte du stick</string>
     <string name="dead_zone_note">Mouvement du doigt près du centre qui est ignoré</string>
     <string name="dead_zone_usual">La taille normale est 100 %</string>
+    <string name="dead_zone_plain">Normale</string>
     <string name="camera_speed">Vitesse de la caméra</string>
     <string name="camera_speed_note">Vitesse à laquelle le stick droit tourne la caméra</string>
     <string name="mouse_speed">Vitesse de la souris</string>
-    <string name="mouse_speed_note">Aussi pour le pavé tactile</string>
+    <string name="mouse_speed_note">Aussi pour le pavé tactile ; une vraie souris seulement quand le jeu capture le curseur</string>
     <string name="tilting">Visée gyroscopique</string>
     <string name="tilting_note">Tourne le téléphone pour bouger la caméra</string>
     <string-array name="tilt_modes">
@@ -653,7 +670,7 @@
         <item>En plus du stick droit</item>
     </string-array>
     <string name="vibration">Vibration</string>
-    <string name="vibration_note">De la manette ou, sans manette, du téléphone</string>
+    <string name="vibration_note">Les jeux font vibrer la manette (Android 12 ou plus) ou le téléphone avec la manette à l’écran, pas avec les touches</string>
     <string name="controller_buttons">Boutons de la manette</string>
     <string name="controller_buttons_note">Échanger les boutons d’une manette connectée</string>
     <string name="usual">Standard</string>
@@ -709,7 +726,7 @@
     <string name="achievement_share">%1$s%% des joueurs l\'ont</string>
     <string name="achievements_hidden_more">Autres masqués : %1$d</string>
     <string name="update_progress">Téléchargement : %1$d%%</string>
-    <string name="notifications_row">Notifications</string>
+    <string name="notifications_row">Notifications de l’application</string>
     <string name="notifications_row_note">Messages, appels et téléchargements</string>
     <string name="report_problem_note">Envoyer aux développeurs un message et un rapport</string>
     <string name="sign_in_checking">Vérification de la connexion…</string>
@@ -784,7 +801,6 @@
     <string name="open_scanner">Ouvrir le scanner de Steam</string>
     <string name="open_scanner_note">Il ne peut pas scanner l’écran de ce téléphone. Steam affichera un avertissement, car le scanner est ouvert depuis une autre appli.</string>
     <string name="tab_stores">Boutiques</string>
-    <string name="stores">Boutiques</string>
     <string name="stat_store">Boutique</string>
     <string name="store_connect">Connecter</string>
     <string name="store_choose_title">Choisissez une boutique</string>
@@ -897,4 +913,137 @@
     <string name="mods_needs_loader">Ce mod a besoin d\'un chargeur de mods, comme BepInEx. Ajoutez d\'abord le chargeur, ou choisissez un fichier qui le contient.</string>
     <string name="mods_empty">Il n\'y a rien à ajouter dans ce fichier.</string>
     <string name="mods_64bit">Ce jeu est en 64 bits. Les mods qui modifient le code du jeu n\'y fonctionnent pas encore et peuvent le fermer.</string>
+    <string name="mods_remove_question">Supprimer le mod « %s » du téléphone ?</string>
+    <string name="cancel_download_question">Annuler le téléchargement de %s ? Ce qui est déjà là reste jusqu’à la suppression du jeu.</string>
+    <string name="keep_downloading">Continuer le téléchargement</string>
+    <string name="try_anyway">Essayer quand même</string>
+    <string name="quit_short">Quitter</string>
+    <string name="open_in_library">Ouvrir dans la bibliothèque</string>
+    <string name="share_apps">Autre application</string>
+    <string name="add_cover">Ajouter une jaquette</string>
+    <string name="game_says">Message du jeu</string>
+    <string name="control_tuning">Réglages fins</string>
+    <string name="control_tuning_note">Sticks, gyroscope, vibration, bouton de menu</string>
+    <string name="swap_sticks">Inverser les sticks</string>
+    <string name="invert_camera">Inverser la caméra</string>
+    <string name="invert_move">Inverser le stick gauche</string>
+    <string name="stick_curve">Réponse des sticks de la manette</string>
+    <string name="pad_dead_left">Zone morte gauche de la manette</string>
+    <string name="pad_dead_right">Zone morte droite de la manette</string>
+    <string name="gyro_speed">Sensibilité du gyroscope</string>
+    <string name="gyro_button">Viser au gyroscope en maintenant</string>
+    <string name="gyro_usual_button">LT ou clic droit</string>
+    <string name="gyro_moves">Le gyroscope déplace</string>
+    <string name="relative_mouse">La souris tourne la caméra</string>
+    <string name="button_buzz">Vibration des boutons à l’écran</string>
+    <string name="rumble_strength">Force des vibrations en jeu</string>
+    <string name="screen_player">Boutons à l’écran avec manette (2e joueur)</string>
+    <string name="menu_button_pad">Bouton de menu de la manette</string>
+    <string name="meter_corner">Coin des compteurs</string>
+    <string name="pad_mode">Mode</string>
+    <string name="pad_combine">Appuyer avec un autre</string>
+    <string name="pad_single">Une seule touche</string>
+    <string name="pad_more_short">Plus</string>
+    <string name="pad_less">Moins</string>
+    <string name="layout_keep">Enregistrer sous un nom…</string>
+    <string name="layout_name">Nom</string>
+    <string name="layout_forget">Supprimer une disposition</string>
+    <string name="layout_forget_question">Supprimer la disposition « %1$s » ?</string>
+    <string name="layout_copy">Copier en texte</string>
+    <string name="layout_paste">Coller depuis le presse-papiers</string>
+    <string name="layout_copied">Disposition copiée</string>
+    <string name="layout_none">Aucune disposition dans le presse-papiers</string>
+    <string-array name="off_on">
+        <item>Non</item>
+        <item>Oui</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>Non</item>
+        <item>Haut/bas</item>
+        <item>Gauche/droite</item>
+        <item>Les deux</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>Régulière</item>
+        <item>Plus fine au centre</item>
+        <item>Plus vive</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>Automatique</item>
+        <item>Stick droit</item>
+        <item>Souris</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>Non</item>
+        <item>Légère</item>
+        <item>Normale</item>
+        <item>Forte</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide, ou Back avec Start</item>
+        <item>Back avec Start seulement</item>
+        <item>Guide seulement</item>
+    </string-array>
+    <string-array name="corners">
+        <item>En haut à gauche</item>
+        <item>En haut à droite</item>
+        <item>En bas à gauche</item>
+        <item>En bas à droite</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>Tant qu’on touche</item>
+        <item>Reste jusqu’au prochain appui</item>
+        <item>Répète en maintenant</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>Capture d’écran</item>
+        <item>Clavier</item>
+        <item>Mettre en pause</item>
+        <item>Menu du jeu</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
+    <string name="installing_extras">Installation de ce dont le jeu a besoin. Cela se fait une seule fois.</string>
+    <string name="needs_full_steam">Pour jouer avec d’autres, le client Steam complet est nécessaire. Redémarrer le jeu avec lui ?</string>
+    <string name="needs_full_steam_little">Pour jouer avec d’autres, le client Steam complet est nécessaire. Sur ce téléphone, il peut fermer d’autres applis ou même redémarrer le téléphone. Redémarrer le jeu avec lui ?</string>
+    <string name="restart_now">Redémarrer</string>
+    <string name="game_hung">Le jeu ne répond plus. Au prochain lancement, la synchronisation rapide des threads sera désactivée. Redémarrer maintenant ?</string>
+    <string name="disc_protection_warning">%1$s est protégé par %2$s, une protection de disque qui exige un pilote Windows. Un téléphone n’en a pas : le jeu ne démarrera très probablement pas.</string>
+    <string name="play_offline">Lancer hors ligne</string>
+    <string name="with_others_question">Ce jeu se joue avec d’autres via Steam, ce qui demande le client Steam complet. Sur ce téléphone, il peut fermer d’autres applis ou même redémarrer le téléphone.</string>
+    <string name="with_others_full">Steam complet</string>
+    <string name="with_others_alone">Jouer seul</string>
+    <string name="option_volume">Volume du jeu</string>
+    <string name="option_brightness">Luminosité de l’écran</string>
+    <string name="brightness_system">Comme le téléphone</string>
+    <string name="only_direct3d">La dernière fois, le jeu n’a pas utilisé Direct3D : ce réglage n’a rien changé</string>
+    <string name="apply_all">Appliquer à tous les jeux</string>
+    <string name="apply_all_note">L’image, la vitesse et les commandes de tous les jeux seront comme ici</string>
+    <string name="apply_all_question">Régler tous les jeux comme celui-ci ?</string>
+    <string name="needs_sign_in">Connectez-vous à Steam dans l’application pour l’utiliser</string>
+    <string name="meter_low">1%% bas : %1$d</string>
+    <string name="more_settings">Autres réglages</string>
+    <string name="restart_game">Redémarrer le jeu</string>
+    <string name="restart_question">Redémarrer le jeu maintenant ? Tout ce qui n’est pas enregistré sera perdu.</string>
+    <string name="failed_sixteen_bit">Ce programme 16 bits a été conçu pour Windows 3.1. Il ne peut pas fonctionner sur un téléphone.</string>
+    <string name="group_microphone">Microphone</string>
+    <string name="mic_in_game">Micro dans le jeu</string>
+    <string name="mic_in_game_note">Pour le chat vocal dans les jeux</string>
+    <string name="mic_volume">Volume du micro</string>
+    <string name="mic_clean">Réduction du bruit et de l’écho</string>
+    <string name="mic_clean_note">S’applique quand le jeu réutilise le micro</string>
+    <string name="mic_allow">Autoriser le micro</string>
+    <string name="mic_allow_note">Android n’a pas donné l’accès à l’application</string>
+    <string name="preset_save">Enregistrer comme mon préréglage</string>
+    <string name="preset_save_note">Garde ces réglages de vitesse et d’image sous un nom</string>
+    <string name="preset_delete">Supprimer mon préréglage</string>
+    <string name="preset_delete_question">Supprimer le préréglage « %s » ?</string>
+    <string name="preset_mine">Votre préréglage</string>
+    <string name="preset_name_usual">Mon préréglage %d</string>
+    <string name="preset_overwrite_question">Remplacer le préréglage « %s » ?</string>
+    <string name="store_account">Compte</string>
 </resources>

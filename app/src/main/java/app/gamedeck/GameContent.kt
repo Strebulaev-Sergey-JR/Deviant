@@ -1,5 +1,6 @@
 package app.gamedeck
 
+import app.gamedeck.play.InstallScripts
 import app.gamedeck.play.LaunchOption
 import app.gamedeck.stores.ContentSource
 import `in`.dragonbra.javasteam.enums.EResult
@@ -65,11 +66,14 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
             for (data in manifest.files) {
                 if (data.flags.any { it.name == "Directory" } || !data.linkTarget.isNullOrEmpty()) continue
                 val path = safePath(data.fileName, folders)
+                // Of what all games share, nothing but the installers that are needed.
+                if (owner == SHARED_INSTALLERS && !(path.lowercase().startsWith(INSTALLERS) && InstallScripts.needed(path))) continue
                 val pieces = data.chunks.map { Piece(it.chunkID!!, it.offset, it.compressedLength, it.uncompressedLength, it.checksum) }
                 files[path.lowercase()] = ContentFile(path, data.totalSize, pieces, depot)
             }
         }
-        files.keys.removeAll { it.startsWith(INSTALLERS) }
+        // Of the installers only those are fetched that the runtime does not make up for.
+        files.keys.removeAll { it.startsWith(INSTALLERS) && !InstallScripts.needed(it) }
         if (files.isEmpty()) throw NotAvailableException()
         return files.values.toList()
     }
@@ -150,7 +154,7 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
         val gid = node["manifests"]["public"]["gid"].value?.toLongOrNull()
         if (gid != null) return appId to gid
         val other = node["depotfromapp"].value?.toIntOrNull() ?: return null
-        return if (followed || other == appId || other == SHARED_INSTALLERS) null else manifest(other, depotId, followed = true)
+        return if (followed || other == appId) null else manifest(other, depotId, followed = true)
     }
 
     /** Names come from the network, so none may leave the game's folder. */
@@ -173,13 +177,10 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
         private const val ATTEMPTS = 6
         private const val PASS_TIMEOUT = 20_000L
 
-        /**
-         * The app whose depots are Microsoft's installers, the same few for all games. Steam runs them
-         * on a PC once; here the runtime has what they would install.
-         */
+        /** The app whose depots are the installers that many games share. */
         private const val SHARED_INSTALLERS = 228980
 
-        /** Where Steam puts these installers in a game's folder, and developers their own copies. */
+        /** Where Steam puts the installers that many games share, in a game's folder, and developers their own copies. */
         const val INSTALLERS = "_commonredist/"
     }
 }

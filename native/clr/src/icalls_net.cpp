@@ -31,8 +31,9 @@ Class* addressClass() {
 }
 i32 read(Object* from, Address& out) {
     if (!from) raiseNull("address");
-    Array* const bytes = get<Array*>(from, CLR_FIELD(addressClass(), "m_Buffer"));
-    out.size = std::min<i32>({get<i32>(from, CLR_FIELD(addressClass(), "m_Size")), i32(bytes->length), i32(sizeof(out.data))});
+    // The old library keeps an address in an array of exactly its length.
+    Array* const bytes = get<Array*>(from, CLR_EITHER(addressClass(), "m_Buffer", "data"));
+    out.size = std::min<i32>({known.mono2 ? i32(bytes->length) : get<i32>(from, CLR_FIELD(addressClass(), "m_Size")), i32(bytes->length), i32(sizeof(out.data))});
     if (out.size < 2) return NO_FAMILY;
     memcpy(out.data, bytes->data, size_t(out.size));
     const i32 family = out.data[0] | out.data[1] << 8;
@@ -42,13 +43,13 @@ Object* addressObject(const Address& from, i32* error) {
     const i32 family = from.data[0] | from.data[1] << 8, size = family == IPV4 ? 8 : family == IPV6 ? 28 : 0;
     if (!size) { *error = NO_FAMILY; return nullptr; }
     Object* const made = newObject(addressClass());
-    Array* const bytes = newArray(known.u1, u64(from.size) + 2);
+    Array* const bytes = newArray(known.u1, known.mono2 ? u64(size) : u64(from.size) + 2);
     memcpy(bytes->data, from.data, size_t(size));
     // Any address of the old kind is told as any address.
     static const u8 ANY[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF};
     if (family == IPV6) { memset(bytes->data + 4, 0, 4); if (!memcmp(bytes->data + 8, ANY, 16)) memset(bytes->data + 8, 0, 16); }
-    store(&made->at<Array*>(CLR_FIELD(addressClass(), "m_Buffer")->offset), bytes);
-    made->at<i32>(CLR_FIELD(addressClass(), "m_Size")->offset) = size;
+    store(&made->at<Array*>(CLR_EITHER(addressClass(), "m_Buffer", "data")->offset), bytes);
+    if (!known.mono2) made->at<i32>(CLR_FIELD(addressClass(), "m_Size")->offset) = size;
     return made;
 }
 
@@ -395,6 +396,43 @@ bool hostByAddress(String* address, Object** real, Object** aliases, Object** ad
 #define BOTH(cls, name, ...) INTERNAL(cls "::" name "_internal", __VA_ARGS__), INTERNAL(cls "::" name "_icall", __VA_ARGS__)
 #define SOCKET(name, ...) BOTH("System.Net.Sockets.Socket", name, __VA_ARGS__)
 
+// The old library leaves it to the socket itself whether a call waits, and asks with fewer words.
+Object* endPoint(iptr socket, bool other, i32* error) {
+    Address found;
+    *error = result(addressOf(socket, other, found.data, &found.size));
+    return *error ? nullptr : addressObject(found, error);
+}
+// A part of an array, which has to lie within it.
+Piece part(Array* array, i32 at, i32 count) {
+    if (!array) raiseNull("buffer");
+    if (at < 0 || count < 0 || u64(at) + u64(count) > array->length) raise("ArgumentOutOfRangeException");
+    return {u32(count), array->data + at};
+}
+const Internal older[] = {
+    INTERNAL("System.Net.Sockets.Socket::Receive_internal(intptr,byte[],int,int,System.Net.Sockets.SocketFlags,int&)", (iptr socket, Array* to, i32 at, i32 count, i32 flags, i32* error) -> i32 { const Piece piece = part(to, at, count); return receiveInto(socket, &piece, 1, flags, nullptr, error, false); }),
+    INTERNAL("System.Net.Sockets.Socket::Send_internal(intptr,byte[],int,int,System.Net.Sockets.SocketFlags,int&)", (iptr socket, Array* from, i32 at, i32 count, i32 flags, i32* error) -> i32 { const Piece piece = part(from, at, count); return sendFrom(socket, &piece, 1, flags, nullptr, error, false); }),
+    INTERNAL("System.Net.Dns::GetHostByName_internal(string,string&,string[]&,string[]&)", (String* name, Object** real, Object** aliases, Object** addresses) -> bool { return hostByName(name, real, aliases, addresses, 0); }),
+    INTERNAL("System.Net.Dns::GetHostByAddr_internal(string,string&,string[]&,string[]&)", (String* address, Object** real, Object** aliases, Object** addresses) -> bool { return hostByAddress(address, real, aliases, addresses, 0); }),
+    INTERNAL("System.Net.Sockets.Socket::Connect_internal_real", (iptr socket, Object* address, i32* error) -> void { connectTo(socket, address, error, false); }),
+    INTERNAL("System.Net.Sockets.Socket::LocalEndPoint_internal(intptr,int&)", (iptr socket, i32* error) -> Object* { return endPoint(socket, false, error); }),
+    INTERNAL("System.Net.Sockets.Socket::RemoteEndPoint_internal(intptr,int&)", (iptr socket, i32* error) -> Object* { return endPoint(socket, true, error); }),
+    INTERNAL("System.Net.Sockets.Socket::Receive_internal(intptr,System.Net.Sockets.Socket/WSABUF[],System.Net.Sockets.SocketFlags,int&)", (iptr socket, Array* pieces, i32 flags, i32* error) -> i32 { return receiveInto(socket, pieces->items<Piece>(), i32(pieces->length), flags, nullptr, error, false); }),
+    INTERNAL("System.Net.Sockets.Socket::Send_internal(intptr,System.Net.Sockets.Socket/WSABUF[],System.Net.Sockets.SocketFlags,int&)", (iptr socket, Array* pieces, i32 flags, i32* error) -> i32 { return sendFrom(socket, pieces->items<Piece>(), i32(pieces->length), flags, nullptr, error, false); }),
+    INTERNAL("System.Net.Sockets.Socket::RecvFrom_internal", (iptr socket, Array* to, i32 at, i32 count, i32 flags, Object** address, i32* error) -> i32 {
+        Address from;
+        const Piece piece = part(to, at, count);
+        const i32 got = receiveInto(socket, &piece, 1, flags, &from, error, false);
+        if (!*error) store(address, from.size > 0 ? addressObject(from, error) : nullptr);
+        return got;
+    }),
+    INTERNAL("System.Net.Sockets.Socket::SendTo_internal_real", (iptr socket, Array* from, i32 at, i32 count, i32 flags, Object* address, i32* error) -> i32 {
+        Address to;
+        if ((*error = read(address, to))) return 0;
+        const Piece piece = part(from, at, count);
+        return sendFrom(socket, &piece, 1, flags, &to, error, false);
+    }),
+};
+
 const Internal internals[] = {
     INTERNAL("System.Net.Sockets.Socket::Socket_internal", (Object*, i32 family, i32 type, i32 protocol, i32* error) -> iptr { return iptr(newSocket(family, type, protocol, error)); }),
     INTERNAL("System.Net.Sockets.Socket::Socket_icall", (i32 family, i32 type, i32 protocol, i32* error) -> iptr { return iptr(newSocket(family, type, protocol, error)); }),
@@ -436,7 +474,7 @@ const Internal internals[] = {
     SOCKET("SetSocketOption", (iptr socket, i32 level, i32 name, Object* object, Array* bytes, i32 value, i32* error) -> void { setOptionTo(socket, level, name, object, bytes, value, error); }),
     SOCKET("IOControl", (iptr socket, i32 code, Array* in, Array* out, i32* error) -> i32 { return controlWith(socket, code, in, out, error); }),
     INTERNAL("System.Net.Sockets.Socket::cancel_blocking_socket_operation", (Object* thread) -> void {
-        if (Thread* const other = threadOf(get<Object*>(thread, CLR_FIELD(known.thread, "internal_thread")))) other->socketClosed = true;
+        if (Thread* const other = threadOf(innerOf(thread))) other->socketClosed = true;
     }),
     INTERNAL("System.Net.Sockets.Socket::IsProtocolSupported_internal", (i32) -> bool { return true; }),
     INTERNAL("System.Net.Sockets.Socket::SupportsPortReuse", (i32) -> bool { return true; }),
@@ -463,6 +501,7 @@ const Internal internals[] = {
 
 } // namespace
 
-void addNetInternals() { addInternals(internals, std::size(internals)); }
+void addNetInternals() { addInternals(older, std::size(older));
+    addInternals(internals, std::size(internals)); }
 
 } // namespace clr

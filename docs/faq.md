@@ -35,11 +35,6 @@ About 500 MB for the extra files the app needs, plus the games themselves.
 
 Yes to sign in, download games and the extra files, and for cloud saves, the store and chat.
 
-### Is it safe for my Steam account?
-
-Deviant is unofficial and Valve has not approved it, so there may be a risk. Playing games with
-anti-cheat online could get your account banned from them.
-
 ### Is it an official Steam app?
 
 No. Deviant is not affiliated with Valve.

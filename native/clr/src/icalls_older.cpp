@@ -417,8 +417,77 @@ const Internal all[] = {
     INTERNAL("System.Threading.Semaphore::OpenSemaphore_internal", (String* name, u32 rights, i32* error) -> sys::Handle { return sys::openNamed(2, charsOf(name), lengthOf(name), rights, error); }),
 };
 
+// ---- The same for the library of old players, which asks with numbers of its own
+
+// Rounds away digits, half of one going away from zero as in writing a number out.
+void roundForText(Value& value, int drop) {
+    u32 last = 0;
+    for (int n = 0; n < drop; n++) last = value.size.divide(10);
+    if (last >= 5) value.size.times(1, 1);
+    value.scale -= drop;
+}
+std::string digitsOf(Wide size) {
+    std::string out;
+    while (!size.zero()) out.insert(out.begin(), char('0' + size.divide(10)));
+    return out;
+}
+void writeDecimal(const Decimal* number, i32 digits, i32 decimals, Array* to, i32* point, i32* negative) {
+    Value value = read(*number);
+    if (digits > 0) {
+        const int length = int(digitsOf(value.size).size());
+        if (length > digits) roundForText(value, length - digits);
+    } else if (decimals >= 0 && value.scale > decimals) {
+        roundForText(value, value.scale - decimals);
+    }
+    std::string text = digitsOf(value.size);
+    *point = text.empty() ? 1 : i32(text.size()) - value.scale;
+    *negative = value.negative && !text.empty();
+    while (text.size() > 1 && text.back() == '0') text.pop_back();
+    char16* const out = to->items<char16>();
+    memset(out, 0, size_t(to->length) * 2);
+    for (size_t n = 0; n < text.size() && n + 1 < to->length; n++) out[n] = char16(text[n]);
+}
+i32 readDecimal(Decimal* to, const String* digits, u32 point, i32 negative) {
+    std::string text;
+    for (i32 n = 0; digits && n < digits->length; n++) text += char(digits->chars[n]);
+    if (text.empty()) { *to = {}; return 0; }
+    return fromDigits(text.c_str(), int(text.size()), i32(point), negative != 0, to) ? 0 : 2;
+}
+i32 whole64(const Decimal* number, u64* result, bool withSign) {
+    Value value = read(*number);
+    cut(value);
+    const u64 size = u64(value.size.at[1]) << 32 | value.size.at[0];
+    if (value.size.at[2] || (withSign ? size > (value.negative ? 0x8000000000000000ull : 0x7FFFFFFFFFFFFFFFull) : value.negative && size)) return 2;
+    *result = value.negative ? 0 - size : size;
+    return 0;
+}
+
+const Internal older[] = {
+    INTERNAL("System.CurrentSystemTimeZone::GetTimeZoneData(int,long[]&,string[]&)", (i32 year, Array** data, Array** names) -> bool { bool inverted; return timeZone(year, data, names, &inverted); }),
+    INTERNAL("System.Decimal::decimal2UInt64", (const Decimal* number, u64* result) -> i32 { return whole64(number, result, false); }),
+    INTERNAL("System.Decimal::decimal2Int64", (const Decimal* number, u64* result) -> i32 { return whole64(number, result, true); }),
+    INTERNAL("System.Decimal::decimalIncr", (Decimal* a, const Decimal* b) -> i32 { addOrSubtract(a, b, 0); return 0; }),
+    INTERNAL("System.Decimal::decimal2string", (const Decimal* number, i32 digits, i32 decimals, Array* to, i32, i32* point, i32* negative) -> i32 { writeDecimal(number, digits, decimals, to, point, negative); return 0; }),
+    INTERNAL("System.Decimal::string2decimal", (Decimal* to, const String* digits, u32 point, i32 negative) -> i32 { return readDecimal(to, digits, point, negative); }),
+    INTERNAL("System.Decimal::decimalSetExponent", (Decimal* number, i32 by) -> i32 {
+        const i32 scale = i32(number->flags >> 16 & 0xFF) - by;
+        if (scale < 0 || scale > 28) return 2;
+        number->flags = (number->flags & 0x80000000u) | u32(scale) << 16;
+        return 0;
+    }),
+    INTERNAL("System.Decimal::decimal2double", (const Decimal* number) -> double { return toDouble(*number); }),
+    INTERNAL("System.Decimal::decimalFloorAndTrunc", (Decimal* number, i32 down) -> void { if (down) roundDown(number); else truncate(number); }),
+    INTERNAL("System.Decimal::decimalMult", (Decimal* a, const Decimal* b) -> i32 { multiply(a, b); return 0; }),
+    INTERNAL("System.Decimal::decimalDiv", (Decimal* to, const Decimal* a, const Decimal* b) -> i32 { Decimal made = *a; divide(&made, b); *to = made; return 0; }),
+    INTERNAL("System.Decimal::decimalIntDiv", (Decimal* to, const Decimal* a, const Decimal* b) -> i32 { Decimal made = *a; divide(&made, b); truncate(&made); *to = made; return 0; }),
+    INTERNAL("System.Decimal::decimalCompare", (const Decimal* a, const Decimal* b) -> i32 { return order(a, b); }),
+};
+
 } // namespace
 
-void addOlderInternals() { addInternals(all, std::size(all)); }
+void addOlderInternals() {
+    addInternals(all, std::size(all));
+    addInternals(older, std::size(older));
+}
 
 } // namespace clr

@@ -12,8 +12,13 @@ data class Control(
     val y: Float,
     val width: Float,
     val height: Float,
+    val mode: Mode = Mode.HOLD,
 ) {
-    enum class Kind { BUTTON, STICK, CROSS }
+    /** A [RADIAL] is a button that opens a ring of others around itself. */
+    enum class Kind { BUTTON, STICK, CROSS, RADIAL }
+
+    /** How a button holds: while the finger is on it, until pressed again, or over and over. */
+    enum class Mode { HOLD, TOGGLE, TURBO }
 
     /** Where it begins on a screen so many dp wide or high. */
     fun left(across: Float) = if (x < 0) across + x else x
@@ -42,11 +47,12 @@ object ReadyPads {
 
     val PADS = listOf(
         listOf(
-            stick("LEFT_STICK", 48, -180, 132), stick("RIGHT_STICK", -290, -160, 112), cross("DPAD", 216, -152, 104),
+            // Both sides alike, and the middle of the screen is the game's.
+            stick("LEFT_STICK", 48, -180, 132), stick("RIGHT_STICK", -300, -144, 96), cross("DPAD", 204, -144, 96),
             button("A", -132, -94), button("B", -94, -140), button("X", -170, -140), button("Y", -132, -186),
             button("LB", 48, 92, 68, 36), button("LT", 48, 48, 68, 36), button("RB", -116, 92, 68, 36), button("RT", -116, 48, 68, 36),
-            button("BACK", 132, 48, 46, 30), button("START", -178, 48, 46, 30),
-            button("L3", 190, -240, 40), button("R3", -164, -248, 40),
+            button("BACK", 232, 48, 46, 30), button("START", -278, 48, 46, 30),
+            button("L3", 190, -206, 40), button("R3", -230, -206, 40),
         ),
         // Large buttons, for games that need no camera.
         listOf(

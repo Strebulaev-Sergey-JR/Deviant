@@ -10,8 +10,8 @@ import android.widget.LinearLayout
 import kotlin.math.min
 
 /**
- * A rounded banner across the full width, in the shape of Steam's header art unless the screen is
- * too low for that.
+ * A banner across the full width, in the shape of Steam's header art unless the screen is too low for
+ * that.
  */
 class HeroLayout(context: Context, attrs: AttributeSet?) : FrameLayout(context, attrs) {
     init {
@@ -20,11 +20,9 @@ class HeroLayout(context: Context, attrs: AttributeSet?) : FrameLayout(context, 
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val available = MeasureSpec.getSize(widthMeasureSpec)
-        // The library's banner leaves room for the games below it.
-        val percent = if (id == R.id.resume) 36 else 50
-        var height = min(available * 215 / 460, resources.displayMetrics.heightPixels * percent / 100)
-        // Sideways it is low, so that covers are in view under it.
-        if (id == R.id.resume && !resources.configuration.isPortrait) height = min(height, (112 * resources.displayMetrics.density).toInt())
+        val most = resources.displayMetrics.heightPixels * 50 / 100
+        // A game without art says its name and offers a cover there, all of which must be seen.
+        val height = maxOf(min(available * 215 / 460, most), px(124))
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 }

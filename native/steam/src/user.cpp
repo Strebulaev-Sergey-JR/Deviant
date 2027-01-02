@@ -252,14 +252,7 @@ int Utils::FilterText(char* into, int size, const char* text, u8) {
 }
 int Utils::FilterText(int, u64, const char* text, char* into, int size) { return FilterText(into, size, text, 0); }
 
-// --- What Steam calls its controllers and its network, of which a phone has none.
-
-bool Input::Init() { return true; }
-bool Input::Init(u8) { return true; }
-bool Input::Shutdown() { return true; }
-bool Controller::Init() { return true; }
-bool Controller::Init(const char*) { return true; }
-bool Controller::Shutdown() { return true; }
+// --- What Steam calls its network, of which a phone has none of its own.
 
 // Millionths of a second from no point in particular, but never near nothing.
 u64 NetworkingUtils::GetLocalTimestamp() {
@@ -272,4 +265,94 @@ u64 NetworkingUtils::GetLocalTimestamp() {
 
 static std::atomic<bool> hooked = false;
 void Screenshots::HookScreenshots(u8 on) { hooked = on; }
+// The picture is the app's to take, unless the game wants to hand it over itself.
+void Screenshots::TriggerScreenshot() {
+    if (hooked) tell(ScreenshotRequested, u8(0));
+    else show(ShowScreenshot, "");
+}
+static u32 ready() {
+    static std::atomic<u32> last = 0;
+    const struct {
+        u32 handle;
+        i32 outcome;
+    } told{++last, Ok};
+    tell(ScreenshotReady, told);
+    return told.handle;
+}
+u32 Screenshots::WriteScreenshot(const void* pixels, u32 size, int width, int height) {
+    if (!pixels || width <= 0 || height <= 0 || width > 8192 || height > 8192 || size < u32(width) * u32(height) * 3 || size > MostOfAPicture)
+        return 0;
+    show(ShowPixels, std::to_string(width) + " " + std::to_string(height), pixels, u32(width) * u32(height) * 3);
+    return ready();
+}
+u32 Screenshots::AddScreenshotToLibrary(const char* path, const char*, int, int) {
+    if (!path) return 0;
+    HANDLE file = CreateFileW(wide(path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return 0;
+    const DWORD size = GetFileSize(file, nullptr);
+    std::vector<u8> bytes(size && size <= MostOfAPicture ? size : 0);
+    DWORD read = 0;
+    const bool done = !bytes.empty() && ReadFile(file, bytes.data(), size, &read, nullptr) && read == size;
+    CloseHandle(file);
+    if (!done) return 0;
+    show(ShowPicture, "", bytes.data(), size);
+    return ready();
+}
+
+// --- What the app shows over the game for it: Steam's window of a PC.
+
+void show(Shown what, const std::string& text, const void* data, u32 size) {
+    send(Screen, Writer().put(u16(what)).text(text.c_str()).blob(data, size));
+}
+
+namespace {
+std::string typed;
+}
+
+void takeTyped(Reader& in) {
+    const bool submitted = in.take<u8>();
+    typed = in.text();
+    const struct {
+        u8 submitted;
+        u32 length;
+        u32 app;
+    } told{submitted, submitted ? u32(typed.size() + 1) : 0, game.id};
+    tell(GamepadTextDismissed, told);
+}
+
+static bool ask(const char* description, const char* existing, u32 most, bool secret) {
+    std::string said = std::to_string(most) + "\n" + (secret ? "1" : "0") + "\n" + (description ? description : "") + "\n" + (existing ? existing : "");
+    show(ShowTextInput, said);
+    return true;
+}
+bool Utils::ShowGamepadTextInput(int mode, int, const char* description, u32 most) { return ask(description, "", most, mode == 1); }
+bool Utils::ShowGamepadTextInput(int mode, int, const char* description, u32 most, const char* existing) {
+    return ask(description, existing, most, mode == 1);
+}
+u32 Utils::GetEnteredGamepadTextLength() {
+    Locked lock;
+    return u32(typed.size() + 1);
+}
+bool Utils::GetEnteredGamepadTextInput(char* into, u32 size) {
+    if (!into || !size) return false;
+    Locked lock;
+    copy(typed, into, int(size));
+    return true;
+}
+bool Utils::ShowFloatingGamepadTextInput(int, int, int, int, int) {
+    show(ShowKeyboard, "");
+    return true;
+}
+bool Utils::DismissFloatingGamepadTextInput() {
+    show(HideKeyboard, "");
+    return true;
+}
+bool Utils::DismissGamepadTextInput() {
+    show(HideKeyboard, "");
+    return true;
+}
+bool Utils::IsOverlayEnabled() {
+    Locked lock;
+    return account.id != 0;
+}
 bool Screenshots::IsScreenshotsHooked() { return hooked; }

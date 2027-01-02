@@ -24,6 +24,7 @@ import app.gamedeck.light.Tree
 import app.gamedeck.px
 import app.gamedeck.refused
 import app.gamedeck.showFullscreen
+import app.gamedeck.toast
 import `in`.dragonbra.javasteam.enums.EResult
 import org.json.JSONObject
 import java.io.File
@@ -161,7 +162,11 @@ object Achievements {
 
 /** The list over the game's page or over the running game. [closed] is told when it goes. */
 fun Activity.showAchievements(appId: Int, game: String, closed: () -> Unit = {}) {
-    val user = SessionStore(this).load()?.steamId?.toLongOrNull() ?: return
+    val user = SessionStore(this).load()?.steamId?.toLongOrNull() ?: run {
+        toast(R.string.needs_sign_in)
+        closed()
+        return
+    }
     val content = layoutInflater.inflate(R.layout.achievements, null)
     val note = content.findViewById<TextView>(R.id.achievements_note)
     val bar = content.findViewById<ProgressBar>(R.id.achievements_bar)

@@ -47,6 +47,8 @@ jobs:
       - name: Build the Windows test programs
         run: |
           tests/windows/build.sh "$RUNNER_TEMP/programs"
+          sudo apt-get install -y -qq ffmpeg
+          sh tests/windows/clips.sh "$RUNNER_TEMP/programs"
           # A game as an archive of it comes: one folder around everything. The program is another
           # file than the folder's, so that the two are two games.
           mkdir -p "$RUNNER_TEMP/zipped/Zipped Game"

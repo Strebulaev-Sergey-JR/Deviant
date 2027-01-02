@@ -51,6 +51,10 @@
     }
     ready(function () {
         dress();
+        // Steam's newer pages write the class of <html> anew as they start, without ours.
+        new MutationObserver(function () {
+            if (!document.documentElement.classList.contains('dv')) dress();
+        }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
         // Steam's chat replaces the whole body's content; the sheet goes back if it went with it.
         new MutationObserver(function () {
             if (!style.isConnected) dress();

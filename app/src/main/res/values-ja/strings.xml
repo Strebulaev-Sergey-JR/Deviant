@@ -22,7 +22,9 @@
     <string name="confirm">確認</string>
     <string name="sign_out">サインアウト</string>
     <string name="error_password">アカウント名またはパスワードが違います。</string>
+    <string name="error_password_empty">アカウント名とパスワードを入力してください。</string>
     <string name="error_code">コードが無効です。現在のコードを試してください。</string>
+    <string name="error_code_empty">Steam ガードコードを入力してください。</string>
     <string name="error_rate_limit">試行回数が多すぎます。しばらく待ってからやり直してください。</string>
     <string name="error_network">接続できません。インターネットを確認してください。</string>
     <string name="error_steam">Steam が要求を受け付けませんでした。やり直してください。</string>
@@ -35,7 +37,7 @@
     <string name="tab_settings">設定</string>
     <string name="settings_phone">このスマホ</string>
     <string name="settings_diagnostics">ヘルプと診断</string>
-    <string name="settings_chat">通知とチャット</string>
+    <string name="settings_chat">通知</string>
     <string name="diagnostics_tools">診断ツール</string>
     <string name="diagnostics_tools_note">起動テスト、Windows版Steam、Steamページの収集</string>
     <string name="signed_in">Steam にサインイン済み</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">保存したサインインを Steam が受け付けなくなりました。設定でサインアウトし、もう一度サインインしてください。</string>
     <string name="session_refused">保存されたログインは Steam で使えなくなりました。</string>
     <string name="sign_in_again">もう一度ログイン</string>
-    <string name="anti_cheat_warning">オンラインで遊ぶと %3$s アカウントが %1$s から追放されるおそれがあります。このゲームは %2$s で保護されていて、スマホを改変された PC とみなし、起動しないことがあります。</string>
     <string name="warn_memory">PC では %1$d GB のメモリが必要です。この端末は %2$d GB で、一部は Android が使います。ゲームが落ちることがあります。</string>
     <string name="play_anyway">それでもプレイ</string>
     <string name="launch_settings">起動設定</string>
@@ -203,10 +204,10 @@
     <string name="option_fast_sync_note">固まる場合はオフ</string>
     <string name="option_program">実行ファイル</string>
     <string name="option_arguments">起動オプション</string>
-    <string name="option_steam">ゲーム内の Steam 機能</string>
-    <string name="option_steam_note">実績、クラウド、オンラインプレイ</string>
+    <string name="option_steam">ゲームと Steam の接続</string>
+    <string name="option_steam_note">実績とクラウドセーブ。一人で遊ぶならこれで十分です</string>
     <string name="option_full_steam">完全版 Steam クライアント</string>
-    <string name="option_full_steam_note">他の人と遊ぶために必要です。メモリを多く使います</string>
+    <string name="option_full_steam_note">ゲームと一緒に本物の Steam を起動します。オンラインプレイに必要で、メモリを多く使います</string>
     <string name="option_steam_host">ウィンドウなしの Steam（試験）</string>
     <string name="option_steam_host_note">クライアント全体の代わりに Valve のライブラリのみを使います。Steam クラウドのセーブは同期されません。</string>
     <string name="reset">リセット</string>
@@ -282,9 +283,12 @@
     </string-array>
     <string-array name="frame_limits">
         <item>ゲームに合わせる</item>
-        <item>画面に合わせる</item>
-        <item>60</item>
-        <item>30</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>ゲームパッド</item>
@@ -372,10 +376,13 @@
         <item>古いゲーム向け</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>フレームレートはゲームが決めます</item>
-        <item>画面が表示できる分だけ</item>
-        <item>滑らか</item>
-        <item>最も省電力</item>
+        <item>ゲームがフレームレートを決めます</item>
+        <item>120 Hz の画面向け</item>
+        <item>90 Hz の画面向け</item>
+        <item>なめらかな映像</item>
+        <item>90 Hz の画面で均一</item>
+        <item>120 Hz の画面で均一、省電力</item>
+        <item>バッテリー消費が最少</item>
     </string-array>
     <string-array name="texture_notes">
         <item>端末のメモリ量で決定</item>
@@ -432,6 +439,7 @@
     <string name="product_downloading">ダウンロード中…</string>
     <string name="fit_yes">動きます</string>
     <string name="fit_slow">重くなる可能性</string>
+    <string name="fit_maybe">起動しない可能性</string>
     <string name="fit_no">動きません</string>
     <string name="fit_unknown">未確認</string>
     <string name="fit_ran">このスマホで動いたことがあります。</string>
@@ -440,9 +448,8 @@
     <string name="fit_vr">VRヘッドセットが必要です。</string>
     <string name="fit_memory">メモリ%1$d GBが必要です。このスマホは%2$d GBです。</string>
     <string name="fit_twelve">Direct3D 12が必要ですが、このGPUでは対応できない可能性があります。</string>
-    <string name="fit_graphics">このスマートフォンより新しいグラフィック機能が必要です（Vulkan 1.3）。</string>
+    <string name="fit_graphics">このスマートフォンより新しいグラフィック機能向けです（Vulkan 1.3）。</string>
     <string name="fit_weak_graphics">Direct3D %1$dが必要で、このGPUには重いです。</string>
-    <string name="fit_guard">%1$sで保護されています。起動しない場合があり、オンラインで遊ぶとアカウントがBANされる恐れがあります。</string>
     <string name="game_about">このゲームについて</string>
     <string name="game_developer">開発元</string>
     <string name="game_publisher">パブリッシャー</string>
@@ -475,7 +482,7 @@
     <string name="chat_section_groups">グループチャット</string>
     <string name="chat_invisible">非表示</string>
     <string name="chat_status">ステータス</string>
-    <string name="chat_notify">メッセージの通知</string>
+    <string name="chat_notify">新着メッセージの通知</string>
     <string name="chat_notify_note">接続を保つため、バッテリーを少し多く使います</string>
     <string name="chat_popups">ゲーム上にメッセージを表示</string>
     <string name="chat_voice_input">音声入力</string>
@@ -597,6 +604,7 @@
         <item>ボタン</item>
         <item>スティック</item>
         <item>十字キー</item>
+        <item>ラジアルメニュー</item>
     </string-array>
     <string-array name="steers">
         <item>左スティック</item>
@@ -610,15 +618,23 @@
         <item>マウス左ボタン</item>
         <item>マウス右ボタン</item>
         <item>マウス中央ボタン</item>
+        <item>マウスサイドボタン1</item>
+        <item>マウスサイドボタン2</item>
         <item>ホイール上</item>
         <item>ホイール下</item>
+        <item>ホイール左</item>
+        <item>ホイール右</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>左</item>
         <item>右</item>
         <item>中</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">スペース</string>
     <string name="stick_speed">スティック感度</string>
@@ -636,10 +652,11 @@
     <string name="dead_zone">スティックの遊び</string>
     <string name="dead_zone_note">中心付近で無視する指の動き</string>
     <string name="dead_zone_usual">標準は 100% です</string>
+    <string name="dead_zone_plain">標準</string>
     <string name="camera_speed">カメラ速度</string>
     <string name="camera_speed_note">右スティックでカメラが動く速さ</string>
     <string name="mouse_speed">マウス速度</string>
-    <string name="mouse_speed_note">タッチパッドにも適用</string>
+    <string name="mouse_speed_note">タッチパッドにも適用。実際のマウスはゲームがカーソルを固定中のみ</string>
     <string name="tilting">ジャイロエイム</string>
     <string name="tilting_note">端末を傾けてカメラを動かす</string>
     <string-array name="tilt_modes">
@@ -653,7 +670,7 @@
         <item>右スティックと併用</item>
     </string-array>
     <string name="vibration">振動</string>
-    <string name="vibration_note">コントローラー、なければスマホが振動</string>
+    <string name="vibration_note">ゲームはコントローラー（Android 12 以降）か、画面ゲームパッド使用時の端末を振動させます。画面キーでは振動しません</string>
     <string name="controller_buttons">コントローラーのボタン</string>
     <string name="controller_buttons_note">接続したコントローラーのボタンを入れ替え</string>
     <string name="usual">標準</string>
@@ -709,7 +726,7 @@
     <string name="achievement_share">プレイヤーの %1$s%% が解除</string>
     <string name="achievements_hidden_more">非公開があと %1$d 件</string>
     <string name="update_progress">ダウンロード中: %1$d%%</string>
-    <string name="notifications_row">通知</string>
+    <string name="notifications_row">アプリの通知</string>
     <string name="notifications_row_note">メッセージ、通話、ダウンロード</string>
     <string name="report_problem_note">開発者に説明とレポートを送る</string>
     <string name="sign_in_checking">サインインを確認中…</string>
@@ -784,7 +801,6 @@
     <string name="open_scanner">Steam のスキャナーを開く</string>
     <string name="open_scanner_note">この端末自身の画面は読み取れません。別のアプリから開くため、Steam に警告が表示されます。</string>
     <string name="tab_stores">ストア</string>
-    <string name="stores">ストア</string>
     <string name="stat_store">ストア</string>
     <string name="store_connect">接続する</string>
     <string name="store_choose_title">ストアを選ぶ</string>
@@ -897,4 +913,137 @@
     <string name="mods_needs_loader">このMODにはBepInExなどのMODローダーが必要です。先にローダーを追加するか、ローダーが含まれるファイルを選んでください。</string>
     <string name="mods_empty">このファイルには追加できるものがありません。</string>
     <string name="mods_64bit">このゲームは64ビットです。ゲームのコードを変更するMODはまだ動作せず、ゲームが終了することがあります。</string>
+    <string name="mods_remove_question">MOD「%s」を端末から削除しますか？</string>
+    <string name="cancel_download_question">%s のダウンロードを中止しますか？ ダウンロード済みの分はゲームを削除するまで残ります。</string>
+    <string name="keep_downloading">ダウンロードを続ける</string>
+    <string name="try_anyway">それでも試す</string>
+    <string name="quit_short">終了</string>
+    <string name="open_in_library">ライブラリで開く</string>
+    <string name="share_apps">ほかのアプリ</string>
+    <string name="add_cover">カバーを追加</string>
+    <string name="game_says">ゲームからのメッセージ</string>
+    <string name="control_tuning">詳細調整</string>
+    <string name="control_tuning_note">スティック、ジャイロ、振動、メニューボタン</string>
+    <string name="swap_sticks">左右スティックを入れ替え</string>
+    <string name="invert_camera">カメラ反転</string>
+    <string name="invert_move">左スティック反転</string>
+    <string name="stick_curve">コントローラーのスティック反応</string>
+    <string name="pad_dead_left">コントローラー左の不感帯</string>
+    <string name="pad_dead_right">コントローラー右の不感帯</string>
+    <string name="gyro_speed">ジャイロ感度</string>
+    <string name="gyro_button">ジャイロ照準のボタン</string>
+    <string name="gyro_usual_button">LT または右クリック</string>
+    <string name="gyro_moves">ジャイロで動かすもの</string>
+    <string name="relative_mouse">マウスで視点操作</string>
+    <string name="button_buzz">画面ボタンの振動</string>
+    <string name="rumble_strength">ゲームの振動の強さ</string>
+    <string name="screen_player">コントローラー併用時も画面ボタン（2P）</string>
+    <string name="menu_button_pad">コントローラーのメニューボタン</string>
+    <string name="meter_corner">カウンターの位置</string>
+    <string name="pad_mode">モード</string>
+    <string name="pad_combine">別のキーと同時押し</string>
+    <string name="pad_single">キーは1つだけ</string>
+    <string name="pad_more_short">詳細</string>
+    <string name="pad_less">閉じる</string>
+    <string name="layout_keep">名前を付けて保存…</string>
+    <string name="layout_name">名前</string>
+    <string name="layout_forget">保存した配置を削除</string>
+    <string name="layout_forget_question">配置「%1$s」を削除しますか？</string>
+    <string name="layout_copy">テキストとしてコピー</string>
+    <string name="layout_paste">クリップボードから貼り付け</string>
+    <string name="layout_copied">配置をコピーしました</string>
+    <string name="layout_none">クリップボードに配置がありません</string>
+    <string-array name="off_on">
+        <item>オフ</item>
+        <item>オン</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>なし</item>
+        <item>上下</item>
+        <item>左右</item>
+        <item>両方</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>均等</item>
+        <item>中央付近を細かく</item>
+        <item>速め</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>自動</item>
+        <item>右スティック</item>
+        <item>マウス</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>オフ</item>
+        <item>弱</item>
+        <item>標準</item>
+        <item>強</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide または Back+Start</item>
+        <item>Back+Start のみ</item>
+        <item>Guide のみ</item>
+    </string-array>
+    <string-array name="corners">
+        <item>左上</item>
+        <item>右上</item>
+        <item>左下</item>
+        <item>右下</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>押している間</item>
+        <item>もう一度押すまで保持</item>
+        <item>長押しで連射</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>スクリーンショット</item>
+        <item>キーボード</item>
+        <item>一時停止</item>
+        <item>ゲームメニュー</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
+    <string name="installing_extras">ゲームに必要なものをインストールしています。これは一度だけです。</string>
+    <string name="needs_full_steam">他の人と遊ぶにはSteamの完全版クライアントが必要です。これを使ってゲームを再起動しますか？</string>
+    <string name="needs_full_steam_little">他の人と遊ぶにはSteamの完全版クライアントが必要です。このスマートフォンでは、他のアプリが閉じたり、端末が再起動したりすることがあります。これを使ってゲームを再起動しますか？</string>
+    <string name="restart_now">再起動</string>
+    <string name="game_hung">ゲームが応答しなくなりました。次回の起動では高速スレッド同期を使いません。今すぐ再起動しますか？</string>
+    <string name="disc_protection_warning">%1$sは%2$sで保護されています。これはWindowsのドライバーが必要なディスク保護です。スマートフォンにはないため、ゲームはおそらく起動しません。</string>
+    <string name="play_offline">オフラインで起動</string>
+    <string name="with_others_question">このゲームはSteamを通じて他の人と遊ぶもので、Steamの完全版クライアントが必要です。このスマートフォンでは、他のアプリが閉じたり、端末が再起動したりすることがあります。</string>
+    <string name="with_others_full">完全版Steamを使う</string>
+    <string name="with_others_alone">一人で遊ぶ</string>
+    <string name="option_volume">ゲーム音量</string>
+    <string name="option_brightness">画面の明るさ</string>
+    <string name="brightness_system">スマホに合わせる</string>
+    <string name="only_direct3d">前回このゲームは Direct3D を使わなかったため、効果はありませんでした</string>
+    <string name="apply_all">すべてのゲームに適用</string>
+    <string name="apply_all_note">すべてのゲームの画質・速度・操作がこの設定になります</string>
+    <string name="apply_all_question">すべてのゲームをこのゲームと同じ設定にしますか？</string>
+    <string name="needs_sign_in">この機能を使うにはアプリで Steam にサインインしてください</string>
+    <string name="meter_low">1%% low: %1$d</string>
+    <string name="more_settings">その他の設定</string>
+    <string name="restart_game">ゲームを再起動</string>
+    <string name="restart_question">今すぐゲームを再起動しますか？保存していない内容は失われます。</string>
+    <string name="failed_sixteen_bit">これは Windows 3.1 向けの 16 ビットプログラムです。スマートフォンでは動作しません。</string>
+    <string name="group_microphone">マイク</string>
+    <string name="mic_in_game">ゲーム内マイク</string>
+    <string name="mic_in_game_note">ゲームのボイスチャット用</string>
+    <string name="mic_volume">マイク音量</string>
+    <string name="mic_clean">ノイズとエコーの抑制</string>
+    <string name="mic_clean_note">ゲームが次にマイクを使うときから有効</string>
+    <string name="mic_allow">マイクを許可</string>
+    <string name="mic_allow_note">Android がアプリにアクセスを許可していません</string>
+    <string name="preset_save">自分のプリセットとして保存</string>
+    <string name="preset_save_note">速度と画質の設定を名前を付けて保存します</string>
+    <string name="preset_delete">自分のプリセットを削除</string>
+    <string name="preset_delete_question">プリセット「%s」を削除しますか？</string>
+    <string name="preset_mine">自分のプリセット</string>
+    <string name="preset_name_usual">マイプリセット %d</string>
+    <string name="preset_overwrite_question">プリセット「%s」を置き換えますか？</string>
+    <string name="store_account">アカウント</string>
 </resources>

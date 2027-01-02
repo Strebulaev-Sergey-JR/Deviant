@@ -142,7 +142,7 @@ class LightSteam private constructor(
     )
     private val pictures = SteamPictures(File(context.cacheDir, "steam"))
     private val line = SteamLine(context, session, { listen() }, ::joined, ::lost)
-    private val desk: Desk = Desk(this) { soon(LEFT) { if (!desk.busy) ask { bring() } } }
+    val desk: Desk = Desk(this) { soon(LEFT) { if (!desk.busy) ask { bring() } } }
     private val post = StatsPost(
         stats, clock,
         send = { letter, done ->
@@ -160,6 +160,11 @@ class LightSteam private constructor(
         refresh = { done -> ask { done(fetchStats()) } },
         stored = { outcome, unlocked -> desk.stored(outcome, unlocked) },
     )
+
+    /** The game has asked for something without which a part of it will not work. */
+    @Volatile
+    var wantsClient = false
+        private set
 
     /** What the game's programs find Steam by. */
     val variables get() = mapOf("GAMEDECK_STEAM" to desk.address)
@@ -383,7 +388,10 @@ class LightSteam private constructor(
             if (said.result != EResult.OK) return
             items = said.body.publishedfiledetailsList.map { WorkshopItem(it.publishedfileid, CHOSEN, it.fileSize, "", it.timeUpdated) }
             // Their files are fetched by Valve's client, from the next start on.
-            if (items.isNotEmpty()) SteamChoice.missed(context, appId, "Workshop items")
+            if (items.isNotEmpty()) {
+                SteamChoice.missed(context, appId, "Workshop items")
+                wantsClient = true
+            }
         } catch (e: IOException) {
             // As if there were none; it is asked again at the next start.
         }
@@ -560,6 +568,7 @@ class LightSteam private constructor(
         if (Needs.quiet(what)) return
         Log.i(TAG, "the game asked for $what")
         SteamChoice.missed(context, appId, what)
+        if (Needs.critical(what)) wantsClient = true
     }
 
     /** Null is said for whatever could not be had. */

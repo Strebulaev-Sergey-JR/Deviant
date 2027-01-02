@@ -43,8 +43,8 @@ object EpicApi {
 
         val before = known.associateBy { it.id }
         val pool = Executors.newFixedThreadPool(6)
-        try {
-            return pool.invokeAll(
+        val found = try {
+            pool.invokeAll(
                 owned.map { record ->
                     Callable { before[record.getString("appName")] ?: game(headers, record) }
                 },
@@ -54,6 +54,15 @@ object EpicApi {
         } finally {
             pool.shutdown()
         }
+        // Additions are no games of their own: each goes with its game, whose download it is a part of.
+        val (additions, games) = found.partition { it.extra.has("dlcOf") }
+        for (game in games) {
+            val own = additions.filter {
+                it.extra.optString("dlcOf") == game.extra.optString("item") && it.extra.optString("namespace") == game.extra.optString("namespace")
+            }
+            game.extra.put("dlc", JSONArray(own.map { JSONObject().put("app", it.id).put("item", it.extra.optString("item")) }))
+        }
+        return games
     }
 
     private fun game(headers: Map<String, String>, record: JSONObject): StoreGame? {
@@ -64,12 +73,17 @@ object EpicApi {
                 "&includeDLCDetails=true&includeMainGameDetails=true&country=US&locale=en-US",
             headers,
         ).optJSONObject(item) ?: return null
-        // Additions are no games of their own, and neither are mods.
-        if (about.has("mainGameItem") || objects(about.optJSONArray("categories")).any { it.optString("path") == "mods" }) return null
+        if (objects(about.optJSONArray("categories")).any { it.optString("path") == "mods" }) return null
         val platforms = objects(about.optJSONArray("releaseInfo")).flatMap { release ->
             release.optJSONArray("platform")?.let { all -> (0 until all.length()).map(all::getString) }.orEmpty()
         }
         if (platforms.isNotEmpty() && platforms.none { it == "Windows" || it == "Win32" }) return null
+
+        val main = about.optJSONObject("mainGameItem")
+        if (main != null) {
+            val part = JSONObject().put("namespace", namespace).put("item", item).put("dlcOf", main.optString("id"))
+            return StoreGame(record.getString("appName"), about.optString("title"), null, null, part)
+        }
 
         val attributes = about.optJSONObject("customAttributes") ?: JSONObject()
         val values = attributes.keys().asSequence().associate {

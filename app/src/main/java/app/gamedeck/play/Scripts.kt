@@ -7,11 +7,15 @@ import java.io.RandomAccessFile
 /**
  * What a game made with Unity has in C#: the [engine] that it brings along to run it, the folder of
  * its [code], and the [player] that asks the engine for everything. [x86] is for a game of 32 bits.
+ * Games of Unity before 2018 mostly bring an older engine, whose file has the name [OLDER].
  */
 class Scripts(val name: String, val engine: File, val code: File, val player: File, val x86: Boolean) {
     companion object {
         /** The same file name as our own engine has, see native/clr. */
         const val ENGINE = "mono-2.0-bdwgc.dll"
+
+        /** The name that the players of older versions load. Ours stands for that one as well. */
+        const val OLDER = "mono.dll"
 
         /** What a file for 64-bit PCs says of itself. */
         private const val AMD64 = 0x8664
@@ -29,20 +33,24 @@ class Scripts(val name: String, val engine: File, val code: File, val player: Fi
         /** The last line, on what was done for it. */
         private val DONE = Regex("""^\d+ methods, """)
 
-        /** Null for a game without C#, for one whose C# was made into the processor's language ahead, and for one with an older engine. */
+        /** Null for a game without C#, for one whose C# was made into the processor's language ahead, and for one whose engine ours does not stand for. */
         fun of(program: File): Scripts? {
             val folder = program.parentFile ?: return null
             val data = Unity.find(folder, program.nameWithoutExtension + "_Data") ?: return null
             val code = Unity.find(data, "Managed")?.takeIf { it.isDirectory } ?: return null
-            val engine = listOf(folder, data).firstNotNullOfOrNull { Unity.find(it, "MonoBleedingEdge") }
-                ?.walkTopDown()?.maxDepth(3)?.firstOrNull { it.name.equals(ENGINE, ignoreCase = true) } ?: return null
+            // A game that has both kinds is run with the newer one.
+            val engine = engine(folder, data, "MonoBleedingEdge", ENGINE) ?: engine(folder, data, "Mono", OLDER) ?: return null
             val machine = machine(engine)
             if (machine != AMD64 && machine != I386) return null
             // In older ones the player is the program itself.
             return Scripts(program.nameWithoutExtension, engine, code, Unity.find(folder, "UnityPlayer.dll") ?: program, machine == I386)
         }
 
-        /** Whether a game brings an engine for C# that [of] is not for, an older Mono or .NET: it must not run with that one. */
+        private fun engine(folder: File, data: File, place: String, name: String) =
+            listOf(folder, data).firstNotNullOfOrNull { Unity.find(it, place) }
+                ?.walkTopDown()?.maxDepth(3)?.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+        /** Whether a game brings an engine for C# that [of] is not for, another Mono or .NET: it must not run with that one. */
         fun foreign(program: File): Boolean {
             val folder = program.parentFile ?: return false
             // .NET of its own.

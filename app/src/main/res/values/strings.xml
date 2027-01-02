@@ -24,7 +24,9 @@
     <string name="confirm">Confirm</string>
     <string name="sign_out">Sign out</string>
     <string name="error_password">Wrong account name or password.</string>
+    <string name="error_password_empty">Enter your account name and password.</string>
     <string name="error_code">That code did not work. Try the current one.</string>
+    <string name="error_code_empty">Enter the Steam Guard code.</string>
     <string name="error_rate_limit">Too many attempts. Wait a while and try again.</string>
     <string name="error_network">No connection. Check the internet.</string>
     <string name="error_steam">Steam did not accept the request. Try again.</string>
@@ -37,7 +39,7 @@
     <string name="tab_settings">Settings</string>
     <string name="settings_phone">Device</string>
     <string name="settings_diagnostics">Help and diagnostics</string>
-    <string name="settings_chat">Notifications and chat</string>
+    <string name="settings_chat">Notifications</string>
     <string name="diagnostics_tools">Diagnostic tools</string>
     <string name="diagnostics_tools_note">Launch test, Steam for Windows, Steam page collection</string>
     <string name="signed_in">Signed in to Steam</string>
@@ -172,7 +174,6 @@
     <string name="error_web_session">Steam no longer accepts the saved sign-in. Sign out in Settings and sign in again.</string>
     <string name="session_refused">Steam no longer accepts the saved sign-in.</string>
     <string name="sign_in_again">Sign in again</string>
-    <string name="anti_cheat_warning">Your %3$s account could be banned from %1$s for playing online. The game is protected by %2$s, which may take a phone for a tampered PC, and it may not start.</string>
     <string name="warn_memory">On a PC it asks for %1$d GB of RAM. This phone has %2$d GB, and Android needs part of it. The game may close.</string>
     <string name="play_anyway">Play anyway</string>
     <string name="launch_settings">Launch settings</string>
@@ -207,10 +208,10 @@
     <string name="option_fast_sync_note">Turn off if the game freezes</string>
     <string name="option_program">Executable</string>
     <string name="option_arguments">Launch arguments</string>
-    <string name="option_steam">Steam features in game</string>
-    <string name="option_steam_note">Achievements, cloud saves, online play</string>
+    <string name="option_steam">Game connected to Steam</string>
+    <string name="option_steam_note">Achievements and cloud saves. Enough for playing alone</string>
     <string name="option_full_steam">Full Steam client</string>
-    <string name="option_full_steam_note">For playing with others. Takes more memory</string>
+    <string name="option_full_steam_note">Valve\'s own Steam program beside the game: needed to play with others. Takes more memory</string>
     <string name="option_steam_host">Steam without its window (trial)</string>
     <string name="option_steam_host_note">Valve\'s library alone, in place of the whole client. Saves in the Steam Cloud are not synced.</string>
     <string name="reset">Reset</string>
@@ -286,8 +287,11 @@
     </string-array>
     <string-array name="frame_limits">
         <item>As in the game</item>
-        <item>Screen refresh rate</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
         <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
         <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
@@ -378,8 +382,11 @@
     </string-array>
     <string-array name="frame_limit_notes">
         <item>The game sets its own frame rate</item>
-        <item>No more than the screen can show</item>
+        <item>For screens of 120 Hz</item>
+        <item>For screens of 90 Hz</item>
         <item>Smooth picture</item>
+        <item>Even on screens of 90 Hz</item>
+        <item>Even on screens of 120 Hz, saves battery</item>
         <item>Lowest battery drain</item>
     </string-array>
     <string-array name="texture_notes">
@@ -437,6 +444,7 @@
     <string name="product_downloading">Downloading…</string>
     <string name="fit_yes">Will run</string>
     <string name="fit_slow">May be slow</string>
+    <string name="fit_maybe">May not start</string>
     <string name="fit_no">Won’t run</string>
     <string name="fit_unknown">Not checked</string>
     <string name="fit_ran">It has already run on this phone.</string>
@@ -445,9 +453,8 @@
     <string name="fit_vr">It needs a VR headset.</string>
     <string name="fit_memory">Asks for %1$d GB of memory; this phone has %2$d GB.</string>
     <string name="fit_twelve">Needs Direct3D 12, which this graphics chip may not manage.</string>
-    <string name="fit_graphics">Needs newer graphics than this phone has (Vulkan 1.3).</string>
+    <string name="fit_graphics">Made for newer graphics than this phone has (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Needs Direct3D %1$d: heavy for this graphics chip.</string>
-    <string name="fit_guard">Protected by %1$s: it may not start, and playing online can get an account banned.</string>
     <string name="game_about">About this game</string>
     <string name="game_developer">Developer</string>
     <string name="game_publisher">Publisher</string>
@@ -480,7 +487,7 @@
     <string name="chat_section_groups">Group chats</string>
     <string name="chat_invisible">Invisible</string>
     <string name="chat_status">Status</string>
-    <string name="chat_notify">Message notifications</string>
+    <string name="chat_notify">New message alerts</string>
     <string name="chat_notify_note">Stays connected and uses a little more battery</string>
     <string name="chat_popups">Messages over the game</string>
     <string name="chat_voice_input">Dictate</string>
@@ -602,6 +609,7 @@
         <item>Button</item>
         <item>Stick</item>
         <item>D-pad</item>
+        <item>Radial menu</item>
     </string-array>
     <string-array name="steers">
         <item>Left stick</item>
@@ -615,15 +623,23 @@
         <item>Left mouse button</item>
         <item>Right mouse button</item>
         <item>Middle mouse button</item>
+        <item>Mouse side button 1</item>
+        <item>Mouse side button 2</item>
         <item>Wheel up</item>
         <item>Wheel down</item>
+        <item>Wheel left</item>
+        <item>Wheel right</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>LMB</item>
         <item>RMB</item>
         <item>MMB</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">Space</string>
     <string name="stick_speed">Stick sensitivity</string>
@@ -641,10 +657,11 @@
     <string name="dead_zone">Stick dead zone</string>
     <string name="dead_zone_note">Finger movement near the middle that is ignored</string>
     <string name="dead_zone_usual">The usual size is 100 %</string>
+    <string name="dead_zone_plain">Usual</string>
     <string name="camera_speed">Camera speed</string>
     <string name="camera_speed_note">How fast the right stick turns the camera</string>
     <string name="mouse_speed">Mouse speed</string>
-    <string name="mouse_speed_note">Also for the touchpad</string>
+    <string name="mouse_speed_note">Also for the touchpad; a real mouse only while the game holds the cursor</string>
     <string name="tilting">Gyro aiming</string>
     <string name="tilting_note">Turn the phone to move the camera</string>
     <string-array name="tilt_modes">
@@ -658,7 +675,7 @@
         <item>Together with the right stick</item>
     </string-array>
     <string name="vibration">Vibration</string>
-    <string name="vibration_note">Of the controller, or of the phone without one</string>
+    <string name="vibration_note">Games shake a controller (Android 12 or newer) or the phone for the on-screen gamepad, not for on-screen keys</string>
     <string name="controller_buttons">Controller buttons</string>
     <string name="controller_buttons_note">Swap buttons of a connected controller</string>
     <string name="usual">Standard</string>
@@ -714,7 +731,7 @@
     <string name="achievement_share">%1$s%% of players have it</string>
     <string name="achievements_hidden_more">%1$d more hidden</string>
     <string name="update_progress">Downloading: %1$d%%</string>
-    <string name="notifications_row">Notifications</string>
+    <string name="notifications_row">App notifications</string>
     <string name="notifications_row_note">Messages, calls and downloads</string>
     <string name="report_problem_note">Send the developers your words and a report</string>
     <string name="sign_in_checking">Checking the sign-in…</string>
@@ -789,7 +806,6 @@
     <string name="open_scanner">Open Steam’s scanner</string>
     <string name="open_scanner_note">It cannot scan this phone’s own screen. Steam will show a warning, as the scanner is opened from another app.</string>
     <string name="tab_stores">Stores</string>
-    <string name="stores">Stores</string>
     <string name="stat_store">Store</string>
     <string name="store_connect">Connect</string>
     <string name="store_choose_title">Choose a store</string>
@@ -913,4 +929,137 @@
     <string name="mods_needs_loader">This mod needs a mod loader, such as BepInEx. Add the loader first, or pick a file that has it inside.</string>
     <string name="mods_empty">There is nothing to add in this file.</string>
     <string name="mods_64bit">This game is 64-bit. Mods that change the game\'s code do not work in it yet and may close it.</string>
+    <string name="mods_remove_question">Remove the mod “%s” from the phone?</string>
+    <string name="cancel_download_question">Cancel the download of %s? What is already here stays until you delete the game.</string>
+    <string name="keep_downloading">Keep downloading</string>
+    <string name="try_anyway">Try anyway</string>
+    <string name="quit_short">Quit</string>
+    <string name="open_in_library">Open in library</string>
+    <string name="share_apps">Another app</string>
+    <string name="add_cover">Add a cover</string>
+    <string name="game_says">A message from the game</string>
+    <string name="control_tuning">Fine tuning</string>
+    <string name="control_tuning_note">Sticks, gyro, vibration, menu button</string>
+    <string name="swap_sticks">Swap the sticks</string>
+    <string name="invert_camera">Turn the camera the other way</string>
+    <string name="invert_move">Turn the left stick the other way</string>
+    <string name="stick_curve">Controller stick response</string>
+    <string name="pad_dead_left">Controller left stick dead zone</string>
+    <string name="pad_dead_right">Controller right stick dead zone</string>
+    <string name="gyro_speed">Gyro sensitivity</string>
+    <string name="gyro_button">Gyro aiming while holding</string>
+    <string name="gyro_usual_button">LT or right mouse button</string>
+    <string name="gyro_moves">Gyro moves</string>
+    <string name="relative_mouse">Mouse turns the camera</string>
+    <string name="button_buzz">Buzz of on-screen buttons</string>
+    <string name="rumble_strength">Vibration strength in games</string>
+    <string name="screen_player">Screen buttons beside a controller (2nd player)</string>
+    <string name="menu_button_pad">Menu button of a controller</string>
+    <string name="meter_corner">Corner of the counters</string>
+    <string name="pad_mode">Mode</string>
+    <string name="pad_combine">Press together with another</string>
+    <string name="pad_single">Only one key</string>
+    <string name="pad_more_short">More</string>
+    <string name="pad_less">Less</string>
+    <string name="layout_keep">Save under a name…</string>
+    <string name="layout_name">Name</string>
+    <string name="layout_forget">Delete a saved layout</string>
+    <string name="layout_forget_question">Delete the layout “%1$s”?</string>
+    <string name="layout_copy">Copy as text</string>
+    <string name="layout_paste">Paste from clipboard</string>
+    <string name="layout_copied">Layout copied</string>
+    <string name="layout_none">There is no layout in the clipboard</string>
+    <string-array name="off_on">
+        <item>Off</item>
+        <item>On</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>No</item>
+        <item>Up and down</item>
+        <item>Left and right</item>
+        <item>Both</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>Even</item>
+        <item>Finer near the middle</item>
+        <item>Quicker</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>Automatic</item>
+        <item>Right stick</item>
+        <item>Mouse</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>Off</item>
+        <item>Light</item>
+        <item>Usual</item>
+        <item>Strong</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide, or Back with Start</item>
+        <item>Back with Start only</item>
+        <item>Guide only</item>
+    </string-array>
+    <string-array name="corners">
+        <item>Top left</item>
+        <item>Top right</item>
+        <item>Bottom left</item>
+        <item>Bottom right</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>Held while touched</item>
+        <item>Stays down until pressed again</item>
+        <item>Repeats while held</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>Screenshot</item>
+        <item>Keyboard</item>
+        <item>Pause the game</item>
+        <item>Game menu</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
+    <string name="installing_extras">Installing what the game needs. This is done once.</string>
+    <string name="needs_full_steam">Playing with others needs the full Steam client. Restart the game with it?</string>
+    <string name="needs_full_steam_little">Playing with others needs the full Steam client. On this phone it may close other apps or even restart the phone. Restart the game with it?</string>
+    <string name="restart_now">Restart</string>
+    <string name="game_hung">The game stopped responding. The next start goes without fast thread synchronisation. Restart now?</string>
+    <string name="disc_protection_warning">%1$s is protected by %2$s, a disc protection that needs a Windows driver. A phone has none, so the game will most likely not start.</string>
+    <string name="play_offline">Start offline</string>
+    <string name="with_others_question">This game is played with others through Steam, which needs the full Steam client. On this phone it may close other apps or even restart the phone.</string>
+    <string name="with_others_full">Use full Steam</string>
+    <string name="with_others_alone">Play alone</string>
+    <string name="option_volume">Game volume</string>
+    <string name="option_brightness">Screen brightness</string>
+    <string name="brightness_system">As the phone</string>
+    <string name="only_direct3d">The game did not use Direct3D the last time, so this changed nothing</string>
+    <string name="apply_all">Use for all games</string>
+    <string name="apply_all_note">Picture, speed and controls of every game become as here</string>
+    <string name="apply_all_question">Set every game up as this one is?</string>
+    <string name="needs_sign_in">Sign in to Steam in the app to use this</string>
+    <string name="meter_low">1%% low: %1$d</string>
+    <string name="more_settings">More settings</string>
+    <string name="restart_game">Restart the game</string>
+    <string name="restart_question">Restart the game now? Anything not saved in it is lost.</string>
+    <string name="failed_sixteen_bit">This is a 16-bit program made for Windows 3.1. It cannot run on a phone.</string>
+    <string name="group_microphone">Microphone</string>
+    <string name="mic_in_game">Microphone in the game</string>
+    <string name="mic_in_game_note">For voice chat in games</string>
+    <string name="mic_volume">Microphone volume</string>
+    <string name="mic_clean">Noise and echo suppression</string>
+    <string name="mic_clean_note">Applies the next time the game uses the microphone</string>
+    <string name="mic_allow">Allow the microphone</string>
+    <string name="mic_allow_note">Android has not given the app access</string>
+    <string name="preset_save">Save as my preset</string>
+    <string name="preset_save_note">Keeps these speed and picture settings under a name</string>
+    <string name="preset_delete">Delete my preset</string>
+    <string name="preset_delete_question">Delete the preset \"%s\"?</string>
+    <string name="preset_mine">Your preset</string>
+    <string name="preset_name_usual">My preset %d</string>
+    <string name="preset_overwrite_question">Replace the preset \"%s\"?</string>
+    <string name="store_account">Account</string>
 </resources>

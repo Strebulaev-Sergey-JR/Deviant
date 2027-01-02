@@ -9,6 +9,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
@@ -60,18 +61,18 @@ class SignInActivity : Activity() {
         }
         val rows = Rows(view(R.id.choice_rows))
         rows.group()
-        rows.action(R.drawable.ic_store, R.string.store_name_steam) {
+        rows.action(Store.STEAM.icon, R.string.store_name_steam) {
             steam = true
             SignIn.attach(this, ::render)
         }
         for ((store, name) in listOf(Store.EPIC to R.string.store_name_epic, Store.GOG to R.string.store_name_gog)) {
-            rows.action(R.drawable.ic_store, name) { startActivityForResult(StoreSignInActivity.intent(this, store), STORE_SIGN_IN) }
+            rows.action(store.icon, name) { startActivityForResult(StoreSignInActivity.intent(this, store), STORE_SIGN_IN) }
         }
         // Games from the player's own files need no account.
         rows.action(R.drawable.ic_library, R.string.store_name_local) {
             LocalLibrary.choose(this)
             shell()
-        }
+        }.asWideAsSigns()
         Updater.bind(this, view(R.id.update))
     }
 
@@ -121,9 +122,20 @@ class SignInActivity : Activity() {
         if (built) arrange(newConfig)
     }
 
-    private fun arrange(config: Configuration) = arrangeSignIn(
-        view<LinearLayout>(R.id.sign_in_root), view(R.id.qr_card), view(R.id.form), config.isPortrait,
-    )
+    private fun arrange(config: Configuration) {
+        val card = view<LinearLayout>(R.id.qr_card)
+        arrangeSignIn(view(R.id.sign_in_root), card, view(R.id.form), config.isPortrait)
+        // One under the other the code and the other ways are higher than a phone on its side.
+        val beside = !config.isPortrait && config.screenWidthDp >= WIDE
+        card.orientation = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        card.gravity = if (beside) Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL
+        view<View>(R.id.qr_ways).run {
+            (layoutParams as LinearLayout.LayoutParams).marginStart = if (beside) card.px(12) else 0
+            requestLayout()
+        }
+        // Where the card stays high it starts under the language button, which is in that corner.
+        if (!config.isPortrait && !beside) (card.layoutParams as LinearLayout.LayoutParams).topMargin = card.px(48)
+    }
 
     private fun holdBack(on: Boolean) {
         awayFromQr = on
@@ -279,6 +291,9 @@ class SignInActivity : Activity() {
         /** Opens at Steam's sign-in, without the choice of stores. */
         const val STEAM = "steam"
         private const val STORE_SIGN_IN = 7
+
+        /** From this width in dp the sideways screen has room for three columns. */
+        private const val WIDE = 840
 
         private const val STEAM_APP = "com.valvesoftware.android.steam.community"
 

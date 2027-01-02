@@ -21,6 +21,8 @@ import java.security.MessageDigest
  * that ours does not stand for at all does not start. What is found out holds for this engine and
  * these files of the game.
  *
+ * Programs of the .NET Framework, XNA and FNA bring no engine, and get ours as well, see [DotNet].
+ *
  * Games of 32 bits have a build of the engine of their own. Their code is not translated ahead, as the
  * check is a 64-bit program: all of it is translated as the game goes.
  */
@@ -159,12 +161,18 @@ object CSharp {
     fun launch(context: Context, appId: Int, step: (String) -> Unit, cancelled: () -> Boolean): Launch? {
         if (appId == 0) return null
         val scripts = scripts(context, appId)
+        // A program of .NET, also a small one that only starts the game.
+        val net = programs(context, appId).firstOrNull()?.takeIf(DotNet::managed)
+        if (scripts == null && net != null) {
+            val own = unpack(context)
+            return Launch(withNet(context, own), "Deviant's engine for a program of .NET, with Mono's class library")
+        }
         if (scripts == null) {
             // A tool that lies beside the game says nothing of it: the program that Play starts
             // tells, and games made with Unity where that one only starts them.
             val programs = programs(context, appId)
             if (programs.firstOrNull()?.let(Scripts::foreign) == true || programs.drop(1).any { Scripts.unity(it) && Scripts.foreign(it) }) {
-                refuse(context, "the game needs an engine that ours does not stand for: an older one, or .NET")
+                refuse(context, "the game needs an engine that ours does not stand for: another Mono, or .NET")
             }
             return null
         }
@@ -182,7 +190,8 @@ object CSharp {
         } catch (e: IOException) {
             Log.w("Deviant", "no copy of the saved games of $appId", e)
         }
-        val variables = overrides(unpack(context)) + mapOf("CLR_STORE" to Wine.windowsPath(folder), "CLR_REPORT" to "1")
+        val own = unpack(context)
+        val variables = (if (net != null) withNet(context, own) else overrides(own)) + mapOf("CLR_STORE" to Wine.windowsPath(folder), "CLR_REPORT" to "1")
         val which = if (scripts.x86) " of 32 bits, which compiles as the game goes" else ""
         return Launch(variables, "Deviant's engine$which" + found(context, folder))
     }
@@ -203,10 +212,16 @@ object CSharp {
         "not started, as ours cannot run it: $why",
     )
 
+    /** For a program of .NET our mscoree is let in, which asks for our engine. */
+    private fun withNet(context: Context, own: File): Map<String, String> {
+        val variables = overrides(own)
+        return variables + DotNet.variables(context, own) + ("WINEDLLOVERRIDES" to "${variables["WINEDLLOVERRIDES"]};mscoree=n")
+    }
+
     private fun overrides(own: File) = mapOf(
         "WINEDLLPATH" to own.path,
         // Ours or none: the game's own is never taken.
-        "WINEDLLOVERRIDES" to "${Wine.OVERRIDES};*${Scripts.ENGINE.removeSuffix(".dll")}=b",
+        "WINEDLLOVERRIDES" to "${Wine.OVERRIDES};" + listOf(Scripts.ENGINE, Scripts.OLDER).joinToString(";") { "*${it.removeSuffix(".dll")}=b" },
     )
 
     /** The libraries lie where Wine looks for those of 64-bit and of 32-bit PCs, in a folder of its own for each build. */
@@ -216,7 +231,11 @@ object CSharp {
         all.listFiles().orEmpty().filter { it != own }.forEach { it.deleteRecursively() }
         val libraries = File(own, "x86_64-windows").apply { mkdirs() }
         val libraries32 = File(own, "i386-windows").apply { mkdirs() }
-        val files = listOf(CHECK to File(own, CHECK), Scripts.ENGINE to File(libraries, Scripts.ENGINE), X86 to File(libraries32, Scripts.ENGINE))
+        // The same library under the name that older players load as well.
+        val files = listOf(
+            CHECK to File(own, CHECK), Scripts.ENGINE to File(libraries, Scripts.ENGINE), X86 to File(libraries32, Scripts.ENGINE),
+            Scripts.ENGINE to File(libraries, Scripts.OLDER), X86 to File(libraries32, Scripts.OLDER),
+        )
         for ((name, target) in files) {
             if (target.isFile) continue
             val half = File(target.parentFile, "${target.name}.new")

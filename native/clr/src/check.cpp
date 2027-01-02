@@ -361,7 +361,7 @@ private:
         for (Class* const one : cls->interfaces) each(one);
         if (cls->type.el != El::SzArray) return;
         // Those an array has for the kind of its items are not written down with it.
-        for (const char* const name : {"IEnumerable`1", "ICollection`1", "IList`1", "IReadOnlyCollection`1", "IReadOnlyList`1"}) each(instantiate(findKnown("System.Collections.Generic", name), {&cls->element->type}));
+        for (const char* const name : {"IEnumerable`1", "ICollection`1", "IList`1", "IReadOnlyCollection`1", "IReadOnlyList`1"}) if (Class* const one = instantiate(findKnown("System.Collections.Generic", name), {&cls->element->type})) each(one);
     }
     static Class* kind(Class* above) { return above->isInterface() && above->definition ? above->definition : above; }
     void ask(Method* method, Method* cause) {
@@ -525,7 +525,9 @@ bool prepareGame(const char* managed, const char* player, const char* folder) {
             std::string why;
             // Libraries that are not C# lie among them at times.
             Assembly* const assembly = loadAssembly((from + "/" + name).c_str(), &why);
-            if (assembly && !isLibrary(assembly->image)) game.emplace_back(name, assembly);
+            // The encodings of I18N are made by their names, so no code tells which of them a game
+            // will ask for: they are compiled with it, or they would be while it runs.
+            if (assembly && (!isLibrary(assembly->image) || startsWith(assembly->name.name.c_str(), "I18N"))) game.emplace_back(name, assembly);
         }
         std::vector<std::string> told;                       // what is wrong is told in the second round
         for (const auto& [name, assembly] : game) eachMethod(assembly, told, [&](Method* method) { if (isStart(method)) work.reach(method, nullptr); });

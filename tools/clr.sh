@@ -71,6 +71,8 @@ case $target in
     # Wine takes a library for one of its own by this mark behind the header.
     printf 'Wine builtin DLL\0' | dd of="$out/mono-2.0-bdwgc.dll" bs=1 seek=64 conv=notrunc status=none
     arm64ec-w64-mingw32-clang++ -std=c++20 -O2 -static -s -municode -o "$out/clr-prepare.exe" "$here/prepare/main.cpp"
+    # What runs programs of the .NET Framework.
+    arm64ec-w64-mingw32-clang++ -std=c++20 -O2 -shared -static -s -Wl,--no-insert-timestamp -o "$out/mscoree.dll" "$here/mscoree/mscoree.cpp" "$here/mscoree/mscoree.def" -lshell32
     # What calls it in a game is x64 code, and so are these.
     x86_64-w64-mingw32-clang++ -std=c++20 -O2 -static -o "$out/host.exe" "$here/test/embed/host.cpp"
     x86_64-w64-mingw32-clang++ -std=c++20 -O2 -static -s -o "$out/run.exe" "$here/test/embed/run.cpp"
@@ -86,6 +88,8 @@ case $target in
     i686-w64-mingw32-clang++ -shared -static -s -Wl,--no-insert-timestamp,--file-alignment=4096,--large-address-aware -Wl,-Map="$out/engine.map" -o "$out/mono-2.0-bdwgc.dll" "$here/src/embed.def" "$objects"/*.o -lmingwex -lole32 -ladvapi32 -lws2_32
     printf 'Wine builtin DLL\0' | dd of="$out/mono-2.0-bdwgc.dll" bs=1 seek=64 conv=notrunc status=none
     i686-w64-mingw32-clang++ -std=c++20 -O2 -static -s -municode -Wl,--large-address-aware -o "$out/clr-prepare.exe" "$here/prepare/main.cpp"
+    # What runs programs of the .NET Framework.
+    i686-w64-mingw32-clang++ -std=c++20 -O2 -shared -static -s -Wl,--no-insert-timestamp,--kill-at -o "$out/mscoree.dll" "$here/mscoree/mscoree.cpp" "$here/mscoree/mscoree.def" -lshell32
     # For the tests: runs programs and compiles whole libraries, as clr does on Linux.
     i686-w64-mingw32-clang++ "${flags[@]}" -static -s -Wl,--large-address-aware -o "$out/console.exe" "$here/test/run.cpp" "$objects"/*.o -lmingwex -lole32 -ladvapi32 -lws2_32
     for program in embed/host embed/run bench/passes bench/ending; do

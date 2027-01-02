@@ -22,7 +22,9 @@
     <string name="confirm">确认</string>
     <string name="sign_out">退出登录</string>
     <string name="error_password">账户名称或密码错误。</string>
+    <string name="error_password_empty">请输入账户名称和密码。</string>
     <string name="error_code">验证码无效，请使用当前的验证码。</string>
+    <string name="error_code_empty">请输入 Steam 令牌验证码。</string>
     <string name="error_rate_limit">尝试次数过多，请稍后再试。</string>
     <string name="error_network">没有连接，请检查网络。</string>
     <string name="error_steam">Steam 未接受请求，请重试。</string>
@@ -35,7 +37,7 @@
     <string name="tab_settings">设置</string>
     <string name="settings_phone">这部手机</string>
     <string name="settings_diagnostics">帮助与诊断</string>
-    <string name="settings_chat">通知和聊天</string>
+    <string name="settings_chat">通知</string>
     <string name="diagnostics_tools">诊断工具</string>
     <string name="diagnostics_tools_note">启动测试、Windows 版 Steam、收集 Steam 页面</string>
     <string name="signed_in">已登录 Steam</string>
@@ -168,7 +170,6 @@
     <string name="error_web_session">Steam 不再接受已保存的登录。请在设置中退出后重新登录。</string>
     <string name="session_refused">Steam 不再接受已保存的登录。</string>
     <string name="sign_in_again">重新登录</string>
-    <string name="anti_cheat_warning">联机游玩可能导致你的 %3$s 账户在 %1$s 中被封禁。该游戏受 %2$s 保护，它可能把手机当作被篡改的电脑，游戏可能无法启动。</string>
     <string name="warn_memory">电脑上需要 %1$d GB 内存。本机有 %2$d GB，其中一部分被 Android 占用。游戏可能会闪退。</string>
     <string name="play_anyway">仍然开始</string>
     <string name="launch_settings">启动设置</string>
@@ -203,10 +204,10 @@
     <string name="option_fast_sync_note">游戏卡死时关闭</string>
     <string name="option_program">可执行文件</string>
     <string name="option_arguments">启动参数</string>
-    <string name="option_steam">游戏内 Steam 功能</string>
-    <string name="option_steam_note">成就、云存档、联机游玩</string>
+    <string name="option_steam">游戏连接 Steam</string>
+    <string name="option_steam_note">成就和云存档。单人游戏用这个就够了</string>
     <string name="option_full_steam">完整 Steam 客户端</string>
-    <string name="option_full_steam_note">用于与他人联机游戏。占用更多内存</string>
+    <string name="option_full_steam_note">在游戏旁运行真正的 Steam 客户端：联机游玩需要它，占用更多内存</string>
     <string name="option_steam_host">无窗口的 Steam（试用）</string>
     <string name="option_steam_host_note">只使用 Valve 的库，不运行整个客户端。Steam 云中的存档不会同步。</string>
     <string name="reset">Reset</string>
@@ -281,10 +282,13 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>与游戏一致</item>
-        <item>跟随屏幕</item>
-        <item>60</item>
-        <item>30</item>
+        <item>按游戏设置</item>
+        <item>120 FPS</item>
+        <item>90 FPS</item>
+        <item>60 FPS</item>
+        <item>45 FPS</item>
+        <item>40 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>手柄</item>
@@ -372,10 +376,13 @@
         <item>适合老游戏</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>帧率由游戏决定</item>
-        <item>屏幕能显示多少就多少</item>
-        <item>流畅</item>
-        <item>最省电</item>
+        <item>由游戏决定帧率</item>
+        <item>适合 120 Hz 屏幕</item>
+        <item>适合 90 Hz 屏幕</item>
+        <item>画面流畅</item>
+        <item>在 90 Hz 屏幕上节奏均匀</item>
+        <item>在 120 Hz 屏幕上节奏均匀，更省电</item>
+        <item>耗电最少</item>
     </string-array>
     <string-array name="texture_notes">
         <item>按手机运行内存选择</item>
@@ -432,6 +439,7 @@
     <string name="product_downloading">下载中…</string>
     <string name="fit_yes">可以运行</string>
     <string name="fit_slow">可能卡顿</string>
+    <string name="fit_maybe">可能无法启动</string>
     <string name="fit_no">无法运行</string>
     <string name="fit_unknown">未经验证</string>
     <string name="fit_ran">已在本机运行过。</string>
@@ -442,7 +450,6 @@
     <string name="fit_twelve">需要 Direct3D 12，此图形芯片可能无法胜任。</string>
     <string name="fit_graphics">需要比本机更新的图形功能（Vulkan 1.3）。</string>
     <string name="fit_weak_graphics">需要 Direct3D %1$d，对此图形芯片负担较重。</string>
-    <string name="fit_guard">受 %1$s 保护：可能无法启动，在线游玩可能导致账号被封。</string>
     <string name="game_about">关于这款游戏</string>
     <string name="game_developer">开发者</string>
     <string name="game_publisher">发行商</string>
@@ -475,7 +482,7 @@
     <string name="chat_section_groups">群聊</string>
     <string name="chat_invisible">隐身</string>
     <string name="chat_status">状态</string>
-    <string name="chat_notify">消息通知</string>
+    <string name="chat_notify">新消息提醒</string>
     <string name="chat_notify_note">保持连接，会稍微多耗一些电量</string>
     <string name="chat_popups">在游戏上显示消息</string>
     <string name="chat_voice_input">语音输入</string>
@@ -597,6 +604,7 @@
         <item>按键</item>
         <item>摇杆</item>
         <item>十字键</item>
+        <item>轮盘菜单</item>
     </string-array>
     <string-array name="steers">
         <item>左摇杆</item>
@@ -610,15 +618,23 @@
         <item>鼠标左键</item>
         <item>鼠标右键</item>
         <item>鼠标中键</item>
+        <item>鼠标侧键1</item>
+        <item>鼠标侧键2</item>
         <item>滚轮向上</item>
         <item>滚轮向下</item>
+        <item>滚轮左</item>
+        <item>滚轮右</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>左键</item>
         <item>右键</item>
         <item>中键</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">空格</string>
     <string name="stick_speed">摇杆灵敏度</string>
@@ -636,10 +652,11 @@
     <string name="dead_zone">摇杆死区</string>
     <string name="dead_zone_note">中心附近被忽略的手指移动</string>
     <string name="dead_zone_usual">正常大小为 100%</string>
+    <string name="dead_zone_plain">标准</string>
     <string name="camera_speed">视角速度</string>
     <string name="camera_speed_note">右摇杆转动视角的快慢</string>
     <string name="mouse_speed">鼠标速度</string>
-    <string name="mouse_speed_note">同样作用于触摸板</string>
+    <string name="mouse_speed_note">也用于触控板；实体鼠标仅在游戏锁定光标时生效</string>
     <string name="tilting">陀螺仪瞄准</string>
     <string name="tilting_note">转动手机来移动视角</string>
     <string-array name="tilt_modes">
@@ -653,7 +670,7 @@
         <item>与右摇杆同时使用</item>
     </string-array>
     <string name="vibration">振动</string>
-    <string name="vibration_note">手柄振动，没有手柄时手机振动</string>
+    <string name="vibration_note">游戏会让手柄（Android 12 及以上）震动，使用屏幕手柄时让手机震动；屏幕按键模式不震动</string>
     <string name="controller_buttons">手柄按键</string>
     <string name="controller_buttons_note">更改已连接手柄的按键</string>
     <string name="usual">标准</string>
@@ -709,7 +726,7 @@
     <string name="achievement_share">%1$s%% 的玩家已解锁</string>
     <string name="achievements_hidden_more">另有 %1$d 项隐藏</string>
     <string name="update_progress">正在下载：%1$d%%</string>
-    <string name="notifications_row">通知</string>
+    <string name="notifications_row">应用通知</string>
     <string name="notifications_row_note">消息、通话和下载</string>
     <string name="report_problem_note">向开发者发送说明和报告</string>
     <string name="sign_in_checking">正在检查登录状态…</string>
@@ -784,7 +801,6 @@
     <string name="open_scanner">打开 Steam 扫码器</string>
     <string name="open_scanner_note">它无法扫描本机屏幕。由于是从其他应用打开扫码器，Steam 会显示警告。</string>
     <string name="tab_stores">商店</string>
-    <string name="stores">商店</string>
     <string name="stat_store">商店</string>
     <string name="store_connect">连接</string>
     <string name="store_choose_title">选择商店</string>
@@ -897,4 +913,137 @@
     <string name="mods_needs_loader">此模组需要模组加载器（例如 BepInEx）。请先添加加载器，或选择包含加载器的文件。</string>
     <string name="mods_empty">此文件中没有可添加的内容。</string>
     <string name="mods_64bit">这是 64 位游戏。修改游戏代码的模组暂时无法在其中运行，并可能导致游戏关闭。</string>
+    <string name="mods_remove_question">要从手机中删除模组“%s”吗？</string>
+    <string name="cancel_download_question">要取消下载 %s 吗？已下载的部分会保留，直到你删除游戏。</string>
+    <string name="keep_downloading">继续下载</string>
+    <string name="try_anyway">仍然尝试</string>
+    <string name="quit_short">退出</string>
+    <string name="open_in_library">在游戏库中打开</string>
+    <string name="share_apps">其他应用</string>
+    <string name="add_cover">添加封面</string>
+    <string name="game_says">游戏发来的消息</string>
+    <string name="control_tuning">精细调整</string>
+    <string name="control_tuning_note">摇杆、陀螺仪、震动、菜单键</string>
+    <string name="swap_sticks">交换左右摇杆</string>
+    <string name="invert_camera">反转视角</string>
+    <string name="invert_move">反转左摇杆</string>
+    <string name="stick_curve">手柄摇杆响应</string>
+    <string name="pad_dead_left">手柄左摇杆死区</string>
+    <string name="pad_dead_right">手柄右摇杆死区</string>
+    <string name="gyro_speed">陀螺仪灵敏度</string>
+    <string name="gyro_button">陀螺仪瞄准按键</string>
+    <string name="gyro_usual_button">LT 或鼠标右键</string>
+    <string name="gyro_moves">陀螺仪控制</string>
+    <string name="relative_mouse">鼠标控制视角</string>
+    <string name="button_buzz">屏幕按键震动</string>
+    <string name="rumble_strength">游戏震动强度</string>
+    <string name="screen_player">连接手柄时保留屏幕按键（2P）</string>
+    <string name="menu_button_pad">手柄菜单键</string>
+    <string name="meter_corner">计数器位置</string>
+    <string name="pad_mode">模式</string>
+    <string name="pad_combine">与另一键同时按下</string>
+    <string name="pad_single">仅单个按键</string>
+    <string name="pad_more_short">更多</string>
+    <string name="pad_less">收起</string>
+    <string name="layout_keep">命名保存…</string>
+    <string name="layout_name">名称</string>
+    <string name="layout_forget">删除已存布局</string>
+    <string name="layout_forget_question">删除布局“%1$s”？</string>
+    <string name="layout_copy">复制为文本</string>
+    <string name="layout_paste">从剪贴板粘贴</string>
+    <string name="layout_copied">布局已复制</string>
+    <string name="layout_none">剪贴板中没有布局</string>
+    <string-array name="off_on">
+        <item>关</item>
+        <item>开</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>否</item>
+        <item>上下</item>
+        <item>左右</item>
+        <item>全部</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>均匀</item>
+        <item>中心更细腻</item>
+        <item>更灵敏</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>自动</item>
+        <item>右摇杆</item>
+        <item>鼠标</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>关</item>
+        <item>轻</item>
+        <item>标准</item>
+        <item>强</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide 或 Back+Start</item>
+        <item>仅 Back+Start</item>
+        <item>仅 Guide</item>
+    </string-array>
+    <string-array name="corners">
+        <item>左上</item>
+        <item>右上</item>
+        <item>左下</item>
+        <item>右下</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>按住时</item>
+        <item>保持按下直到再次点击</item>
+        <item>按住连发</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>截图</item>
+        <item>键盘</item>
+        <item>暂停游戏</item>
+        <item>游戏菜单</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
+    <string name="installing_extras">正在安装游戏所需的组件，只需一次。</string>
+    <string name="needs_full_steam">与他人联机需要完整的 Steam 客户端。要使用它重新启动游戏吗？</string>
+    <string name="needs_full_steam_little">与他人联机需要完整的 Steam 客户端。在这部手机上，它可能会关闭其他应用，甚至让手机重启。要使用它重新启动游戏吗？</string>
+    <string name="restart_now">重新启动</string>
+    <string name="game_hung">游戏停止响应。下次启动时将不使用快速线程同步。现在重新启动吗？</string>
+    <string name="disc_protection_warning">%1$s 使用 %2$s 保护，这种光盘保护需要 Windows 驱动程序。手机上没有该驱动，游戏很可能无法启动。</string>
+    <string name="play_offline">离线启动</string>
+    <string name="with_others_question">这款游戏通过 Steam 与他人联机，需要完整的 Steam 客户端。在这部手机上，它可能会关闭其他应用，甚至让手机重启。</string>
+    <string name="with_others_full">使用完整版 Steam</string>
+    <string name="with_others_alone">单人游玩</string>
+    <string name="option_volume">游戏音量</string>
+    <string name="option_brightness">屏幕亮度</string>
+    <string name="brightness_system">跟随手机</string>
+    <string name="only_direct3d">上次游戏没有使用 Direct3D，因此此项未起作用</string>
+    <string name="apply_all">应用到所有游戏</string>
+    <string name="apply_all_note">所有游戏的画面、速度和操控都将与此处一致</string>
+    <string name="apply_all_question">要把所有游戏设置成和这个一样吗？</string>
+    <string name="needs_sign_in">请先在应用中登录 Steam</string>
+    <string name="meter_low">1%% 低帧：%1$d</string>
+    <string name="more_settings">更多设置</string>
+    <string name="restart_game">重新启动游戏</string>
+    <string name="restart_question">现在重新启动游戏？未保存的内容将会丢失。</string>
+    <string name="failed_sixteen_bit">这是为 Windows 3.1 编写的 16 位程序，无法在手机上运行。</string>
+    <string name="group_microphone">麦克风</string>
+    <string name="mic_in_game">游戏内麦克风</string>
+    <string name="mic_in_game_note">用于游戏内语音聊天</string>
+    <string name="mic_volume">麦克风音量</string>
+    <string name="mic_clean">降噪和回声消除</string>
+    <string name="mic_clean_note">游戏下次使用麦克风时生效</string>
+    <string name="mic_allow">允许使用麦克风</string>
+    <string name="mic_allow_note">Android 未向应用授予权限</string>
+    <string name="preset_save">保存为我的预设</string>
+    <string name="preset_save_note">以自定义名称保存当前的性能和画面设置</string>
+    <string name="preset_delete">删除我的预设</string>
+    <string name="preset_delete_question">删除预设“%s”？</string>
+    <string name="preset_mine">你的预设</string>
+    <string name="preset_name_usual">我的预设 %d</string>
+    <string name="preset_overwrite_question">替换预设“%s”？</string>
+    <string name="store_account">帐户</string>
 </resources>

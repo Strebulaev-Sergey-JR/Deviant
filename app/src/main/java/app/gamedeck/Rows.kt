@@ -25,16 +25,18 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
 
     fun refresh() = updates.forEach { it() }
 
-    fun group(title: Int? = null, note: Int? = null) {
+    fun group(title: Int? = null, note: Int? = null, shown: (() -> Boolean)? = null) {
+        var heading: TextView? = null
         if (title != null) {
-            val heading = inflater.inflate(R.layout.row_title, column, false) as TextView
-            heading.setText(title)
-            heading.isAccessibilityHeading = true
+            val titled = inflater.inflate(R.layout.row_title, column, false) as TextView
+            heading = titled
+            titled.setText(title)
+            titled.isAccessibilityHeading = true
             // The first heading of the launch settings is right under the page's own title.
             if (column.id == R.id.options_rows && column.childCount == 0) {
-                (heading.layoutParams as LinearLayout.LayoutParams).topMargin = column.px(6)
+                (titled.layoutParams as LinearLayout.LayoutParams).topMargin = column.px(6)
             }
-            column.addView(heading)
+            column.addView(titled)
         }
         if (note != null) {
             // Said once over all of the group, in line with its title.
@@ -50,6 +52,14 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
             (group.layoutParams as LinearLayout.LayoutParams).topMargin = column.px(if (low) 6 else if (compact) 8 else 12)
         }
         column.addView(group)
+        if (shown != null) {
+            val block = group
+            update {
+                val visibility = if (shown()) View.VISIBLE else View.GONE
+                heading?.visibility = visibility
+                block.visibility = visibility
+            }
+        }
     }
 
     /** A row that does something or opens something; [value] is what is chosen now. */
@@ -71,6 +81,11 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
         }
         findViewById<View>(R.id.row_more).visibility = if (opens && !danger) View.VISIBLE else View.GONE
         setOnClickListener { done() }
+    }
+
+    /** For a [row] of [action] that unfolds what is under it: its arrow points down, and up once [open]. */
+    fun unfolds(row: View?, open: Boolean) {
+        row?.findViewById<ImageView>(R.id.row_more)?.setImageResource(if (open) R.drawable.ic_up else R.drawable.ic_expand)
     }
 
     fun toggle(
@@ -104,7 +119,15 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
     ): View {
         val row = inflater.inflate(R.layout.row, group, false)
         row.findViewById<TextView>(R.id.row_name).text = name
-        row.findViewById<ImageView>(R.id.row_icon).setImageResource(icon)
+        row.findViewById<ImageView>(R.id.row_icon).run {
+            setImageResource(icon)
+            // A store's sign is a picture of its own colours, and large enough to be known by.
+            if (icon in LOGOS) {
+                imageTintList = null
+                layoutParams.width = px(40)
+                layoutParams.height = px(40)
+            }
+        }
         row.findViewById<Switch>(R.id.row_switch).apply {
             visibility = View.GONE
             // All rows' switches share one identifier, the unseen ones too: kept by it while the
@@ -160,3 +183,12 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
         visibility = if (words.isNullOrEmpty()) View.GONE else View.VISIBLE
     }
 }
+
+/** A row with a plain picture among rows with signs: it takes the same room, so that the names stay in line. */
+fun View.asWideAsSigns() = findViewById<ImageView>(R.id.row_icon).run {
+    layoutParams.width = px(40)
+    layoutParams.height = px(40)
+    setPadding(px(8), px(8), px(8), px(8))
+}
+
+private val LOGOS = setOf(R.drawable.logo_steam, R.drawable.logo_epic, R.drawable.logo_gog)
