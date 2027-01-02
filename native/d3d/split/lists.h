@@ -45,6 +45,14 @@ template <>
 inline constexpr bool WIDE<&IDXGIKeyedMutex::AcquireSync> = true;
 template <>
 inline constexpr bool WIDE<&IDXGIKeyedMutex::ReleaseSync> = true;
+template <>
+inline constexpr bool WIDE<&ID3D11Device5::CreateFence> = true;
+template <>
+inline constexpr bool WIDE<&ID3D11DeviceContext4::Signal> = true;
+template <>
+inline constexpr bool WIDE<&ID3D11DeviceContext4::Wait> = true;
+template <>
+inline constexpr bool WIDE<&ID3D11Fence::SetEventOnCompletion> = true;
 
 // ================ Direct3D 11 ================
 
@@ -129,6 +137,8 @@ using Sampler11Methods = With<DeviceChild11, &ID3D11SamplerState::GetDesc>;
 using Query11Methods = With<DeviceChild11, &ID3D11Asynchronous::GetDataSize, &ID3D11Query::GetDesc, &ID3D11Query1::GetDesc1>;
 using List11Methods = With<DeviceChild11, &ID3D11CommandList::GetContextFlags>;
 using Linkage11Methods = With<DeviceChild11, &ID3D11ClassLinkage::GetClassInstance, &ID3D11ClassLinkage::CreateClassInstance>;
+
+using Fence11Methods = With<DeviceChild11, &ID3D11Fence::CreateSharedHandle, &ID3D11Fence::GetCompletedValue, &ID3D11Fence::SetEventOnCompletion>;
 
 using DxgiObject = With<Unknown, &IDXGIObject::SetPrivateData, &IDXGIObject::SetPrivateDataInterface, &IDXGIObject::GetPrivateData, &IDXGIObject::GetParent>;
 using DxgiChild = With<DxgiObject, &IDXGIDeviceSubObject::GetDevice>;
@@ -328,7 +338,7 @@ using Indices8Methods =
     X(Uav11, Uav11Methods, false) X(Rtv11, Rtv11Methods, false) X(Dsv11, Dsv11Methods, false) X(Blend11, Blend11Methods, false)            \
     X(Depth11, Depth11Methods, false) X(Raster11, Raster11Methods, false) X(Sampler11, Sampler11Methods, false)                            \
     X(Child11, DeviceChild11, false) X(Query11, Query11Methods, false) X(List11, List11Methods, false) X(Linkage11, Linkage11Methods, false) \
-    X(DxgiDevice11, DxgiDevice11Methods, true) X(DxgiResource11, DxgiResource11Methods, false) X(DxgiSurface11, DxgiSurface11Methods, true) \
+    X(Fence11, Fence11Methods, false) X(DxgiDevice11, DxgiDevice11Methods, true) X(DxgiResource11, DxgiResource11Methods, false) X(DxgiSurface11, DxgiSurface11Methods, true) \
     X(KeyedMutex11, KeyedMutex11Methods, true) X(SwapChain11, SwapChain11Methods, true)
 // A device of 10 takes the commands itself, and what is mapped or asked for must come after them.
 #define GD_FAMILIES_10(X)                                                                                                                 \

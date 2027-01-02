@@ -1,4 +1,5 @@
 #include "context.h"
+#include "fence.h"
 
 #include "log.h"
 #include "meter.h"
@@ -1036,6 +1037,25 @@ void Context::Flush1(D3D11_CONTEXT_TYPE, HANDLE event) {
         SetEvent(event);
     });
     send();
+}
+
+HRESULT Context::Signal(ID3D11Fence* fence, UINT64 value) {
+    if (!fence || deferred_) return DXGI_ERROR_INVALID_CALL;
+    auto entered = enter();
+    emit([state = static_cast<Fence*>(fence)->state, value](Renderer& r) {
+        r.flush();
+        signalFence(state, value, r.gpu.recording - 1);
+    });
+    send();
+    return S_OK;
+}
+
+// There is one queue, which runs what is handed to it in order: what was signalled before is done before
+// what comes after. What came before is sent, so that a signal of another device is ahead of it.
+HRESULT Context::Wait(ID3D11Fence* fence, UINT64) {
+    if (!fence || deferred_) return DXGI_ERROR_INVALID_CALL;
+    Flush();
+    return S_OK;
 }
 
 void Context::SwapDeviceContextState(ID3DDeviceContextState* given, ID3DDeviceContextState** previous) {

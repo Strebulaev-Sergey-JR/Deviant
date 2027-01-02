@@ -199,8 +199,8 @@ public:
     void STDMETHODCALLTYPE Flush1(D3D11_CONTEXT_TYPE type, HANDLE event) override;
     void STDMETHODCALLTYPE SetHardwareProtectionState(WINBOOL) override {}
     void STDMETHODCALLTYPE GetHardwareProtectionState(WINBOOL* out) override { *out = FALSE; }
-    HRESULT STDMETHODCALLTYPE Signal(ID3D11Fence*, UINT64) override { return E_NOTIMPL; }
-    HRESULT STDMETHODCALLTYPE Wait(ID3D11Fence*, UINT64) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE Signal(ID3D11Fence* fence, UINT64 value) override;
+    HRESULT STDMETHODCALLTYPE Wait(ID3D11Fence* fence, UINT64 value) override;
     void STDMETHODCALLTYPE EndEvent() override {}
 
     // ---- For the swap chain ----

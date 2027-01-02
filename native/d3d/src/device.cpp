@@ -1,6 +1,7 @@
 #include "device.h"
 
 #include "context.h"
+#include "fence.h"
 #include "log.h"
 #include "store.h"
 
@@ -36,6 +37,7 @@ Device::Device(std::shared_ptr<Gpu> gpu, IDXGIAdapter* adapter, D3D_FEATURE_LEVE
     auto& caps = gpu_->caps;
     options_.pointSize = !caps.maintenance5;
     options_.readAnyFormat = caps.features.shaderStorageImageReadWithoutFormat;
+    options_.doubles = caps.features.shaderFloat64;
     options_.preserveNan = caps.properties12.shaderSignedZeroInfNanPreserveFloat32;
     options_.flushDenorms = caps.properties12.shaderDenormFlushToZeroFloat32;
     options_.storageAlignment = uint32_t(caps.properties.limits.minStorageBufferOffsetAlignment);
@@ -533,6 +535,31 @@ HRESULT Device::CreateClassLinkage(ID3D11ClassLinkage** out) {
     return give(made, out);
 }
 
+// ================ Fences ================
+
+HRESULT Device::CreateFence(UINT64 initial, D3D11_FENCE_FLAG flags, REFIID iid, void** out) {
+    if (out) *out = nullptr;
+    Ref<Fence> made = new Fence(this, makeFenceState(gpu_, initial), flags);
+    if (!out) return S_FALSE;
+    made->AddRef();
+    const HRESULT hr = made->QueryInterface(iid, out);
+    made->Release();
+    return hr;
+}
+
+HRESULT Device::OpenSharedFence(HANDLE handle, REFIID iid, void** out) {
+    if (!out) return E_INVALIDARG;
+    *out = nullptr;
+    auto state = sharedFence(handle);
+    // A fence of another program, or of another chip, whose progress is not seen from here.
+    if (!state) return E_INVALIDARG;
+    Ref<Fence> made = new Fence(this, std::move(state), D3D11_FENCE_FLAG_SHARED);
+    made->AddRef();
+    const HRESULT hr = made->QueryInterface(iid, out);
+    made->Release();
+    return hr;
+}
+
 // ================ Queries and contexts ================
 
 HRESULT Device::CreateQuery(const D3D11_QUERY_DESC* desc, ID3D11Query** out) {
@@ -707,7 +734,7 @@ HRESULT Device::CheckFeatureSupport(D3D11_FEATURE feature, void* data, UINT size
     };
     switch (feature) {
     case D3D11_FEATURE_THREADING: return answer(D3D11_FEATURE_DATA_THREADING{TRUE, TRUE});
-    case D3D11_FEATURE_DOUBLES: return answer(D3D11_FEATURE_DATA_DOUBLES{FALSE});
+    case D3D11_FEATURE_DOUBLES: return answer(D3D11_FEATURE_DATA_DOUBLES{WINBOOL(caps.features.shaderFloat64)});
     case D3D11_FEATURE_FORMAT_SUPPORT: {
         auto d = static_cast<D3D11_FEATURE_DATA_FORMAT_SUPPORT*>(data);
         return size == sizeof *d ? CheckFormatSupport(d->InFormat, &d->OutFormatSupport) : E_INVALIDARG;
@@ -735,6 +762,7 @@ HRESULT Device::CheckFeatureSupport(D3D11_FEATURE feature, void* data, UINT size
         D3D11_FEATURE_DATA_D3D11_OPTIONS o = {};
         o.DiscardAPIsSeenByDriver = o.FlagsForUpdateAndCopySeenByDriver = TRUE;
         o.ClearView = o.CopyWithOverlap = TRUE;
+        o.ExtendedDoublesShaderInstructions = caps.features.shaderFloat64;
         o.ConstantBufferPartialUpdate = o.ConstantBufferOffsetting = TRUE;
         o.MapNoOverwriteOnDynamicConstantBuffer = o.MapNoOverwriteOnDynamicBufferSRV = TRUE;
         o.MultisampleRTVWithForcedSampleCountOne = FALSE;
