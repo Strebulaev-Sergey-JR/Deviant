@@ -126,10 +126,11 @@ class SettingsPage(
             if (steamId != null) browse(Profile.address(steamId)) else chooseAvatar()
         }
 
-        rows.group(R.string.stores)
-        for (store in Store.entries - Store.LOCAL) {
+        // Every store has a block of its own: its account, and for Steam all else that is Steam's alone.
+        fun account(store: Store) {
+            rows.group(activity.storeName(store))
             rows.action(
-                store.icon, activity.storeName(store), opens = false,
+                store.icon, R.string.store_account, opens = false,
                 value = { activity.accountName(store, session) ?: activity.getString(R.string.store_connect) },
             ) {
                 if (activity.accountName(store, session) == null) {
@@ -139,9 +140,7 @@ class SettingsPage(
                 }
             }
         }
-
-        rows.group(R.string.settings_look)
-        theme()
+        account(Store.STEAM)
         rows.toggle(
             R.drawable.ic_layers, R.string.steam_original, R.string.steam_original_note,
             on = { Look.steamOriginal(activity) }, shown = { session != null },
@@ -149,18 +148,6 @@ class SettingsPage(
             Look.setSteamOriginal(activity, it)
             // The pages already open are made anew.
             activity.recreate()
-        }
-        rows.action(R.drawable.ic_language, R.string.language, value = { Language.current(activity) }) { Language.choose(activity) }
-
-        rows.group(R.string.settings_chat)
-        // Asked for once, and a player who said no has to be able to change his mind.
-        rows.action(
-            R.drawable.ic_bell, R.string.notifications_row, R.string.notifications_row_note,
-            value = { activity.getString(if (notifications()) R.string.on else R.string.off) },
-        ) {
-            activity.startActivity(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName),
-            )
         }
         rows.toggle(
             R.drawable.ic_chat, R.string.chat_notify, R.string.chat_notify_note,
@@ -175,6 +162,23 @@ class SettingsPage(
             on = { ChatAlerts.popups(activity) }, shown = { session != null },
         ) { ChatAlerts.showPopups(activity, it) }
 
+        account(Store.EPIC)
+        account(Store.GOG)
+
+        rows.group(R.string.settings_look)
+        theme()
+        rows.action(R.drawable.ic_language, R.string.language, value = { Language.current(activity) }) { Language.choose(activity) }
+
+        rows.group(R.string.settings_chat)
+        // Asked for once, and a player who said no has to be able to change his mind.
+        rows.action(
+            R.drawable.ic_bell, R.string.notifications_row, R.string.notifications_row_note,
+            value = { activity.getString(if (notifications()) R.string.on else R.string.off) },
+        ) {
+            activity.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName),
+            )
+        }
         rows.group(R.string.settings_phone)
         val verdict = rows.action(
             R.drawable.ic_phone, R.string.phone_details, detail = { activity.getString(Phone.estimate) }, value = { Phone.processor },

@@ -37,7 +37,7 @@
     <string name="tab_settings">Ajustes</string>
     <string name="settings_phone">Este celular</string>
     <string name="settings_diagnostics">Ajuda e diagnóstico</string>
-    <string name="settings_chat">Notificações e chat</string>
+    <string name="settings_chat">Notificações</string>
     <string name="diagnostics_tools">Ferramentas de diagnóstico</string>
     <string name="diagnostics_tools_note">Teste de início, Steam para Windows, coleta de páginas do Steam</string>
     <string name="signed_in">Conectado ao Steam</string>
@@ -204,10 +204,10 @@
     <string name="option_fast_sync_note">Desligue se o jogo travar</string>
     <string name="option_program">Executável</string>
     <string name="option_arguments">Opções de inicialização</string>
-    <string name="option_steam">Recursos do Steam no jogo</string>
-    <string name="option_steam_note">Conquistas, nuvem, jogo online</string>
+    <string name="option_steam">Jogo ligado ao Steam</string>
+    <string name="option_steam_note">Conquistas e jogos salvos na nuvem. Basta para jogar sozinho</string>
     <string name="option_full_steam">Cliente Steam completo</string>
-    <string name="option_full_steam_note">Para jogar com outras pessoas. Usa mais memória</string>
+    <string name="option_full_steam_note">O programa Steam da Valve junto do jogo: necessário para jogar com outros. Usa mais memória</string>
     <string name="option_steam_host">Steam sem janela (teste)</string>
     <string name="option_steam_host_note">Só a biblioteca da Valve no lugar do cliente inteiro. Os jogos salvos no Steam Cloud não são sincronizados.</string>
     <string name="reset">Reset</string>
@@ -801,7 +801,6 @@
     <string name="open_scanner">Abrir o leitor do Steam</string>
     <string name="open_scanner_note">Ele não lê a tela deste próprio celular. O Steam vai mostrar um aviso, pois o leitor foi aberto por outro app.</string>
     <string name="tab_stores">Lojas</string>
-    <string name="stores">Lojas</string>
     <string name="stat_store">Loja</string>
     <string name="store_connect">Conectar</string>
     <string name="store_choose_title">Escolha uma loja</string>
@@ -1046,4 +1045,5 @@
     <string name="preset_mine">Sua predefinição</string>
     <string name="preset_name_usual">Minha predefinição %d</string>
     <string name="preset_overwrite_question">Substituir a predefinição \"%s\"?</string>
+    <string name="store_account">Conta</string>
 </resources>

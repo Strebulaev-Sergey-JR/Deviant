@@ -37,7 +37,7 @@
     <string name="tab_settings">设置</string>
     <string name="settings_phone">这部手机</string>
     <string name="settings_diagnostics">帮助与诊断</string>
-    <string name="settings_chat">通知和聊天</string>
+    <string name="settings_chat">通知</string>
     <string name="diagnostics_tools">诊断工具</string>
     <string name="diagnostics_tools_note">启动测试、Windows 版 Steam、收集 Steam 页面</string>
     <string name="signed_in">已登录 Steam</string>
@@ -204,10 +204,10 @@
     <string name="option_fast_sync_note">游戏卡死时关闭</string>
     <string name="option_program">可执行文件</string>
     <string name="option_arguments">启动参数</string>
-    <string name="option_steam">游戏内 Steam 功能</string>
-    <string name="option_steam_note">成就、云存档、联机游玩</string>
+    <string name="option_steam">游戏连接 Steam</string>
+    <string name="option_steam_note">成就和云存档。单人游戏用这个就够了</string>
     <string name="option_full_steam">完整 Steam 客户端</string>
-    <string name="option_full_steam_note">用于与他人联机游戏。占用更多内存</string>
+    <string name="option_full_steam_note">在游戏旁运行真正的 Steam 客户端：联机游玩需要它，占用更多内存</string>
     <string name="option_steam_host">无窗口的 Steam（试用）</string>
     <string name="option_steam_host_note">只使用 Valve 的库，不运行整个客户端。Steam 云中的存档不会同步。</string>
     <string name="reset">Reset</string>
@@ -801,7 +801,6 @@
     <string name="open_scanner">打开 Steam 扫码器</string>
     <string name="open_scanner_note">它无法扫描本机屏幕。由于是从其他应用打开扫码器，Steam 会显示警告。</string>
     <string name="tab_stores">商店</string>
-    <string name="stores">商店</string>
     <string name="stat_store">商店</string>
     <string name="store_connect">连接</string>
     <string name="store_choose_title">选择商店</string>
@@ -1046,4 +1045,5 @@
     <string name="preset_mine">你的预设</string>
     <string name="preset_name_usual">我的预设 %d</string>
     <string name="preset_overwrite_question">替换预设“%s”？</string>
+    <string name="store_account">帐户</string>
 </resources>

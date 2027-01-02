@@ -101,11 +101,17 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             shown = { settings.controls != Controls.HIDDEN },
         ) { editControls() }
 
-        // In the open, for a game with others does not work without it.
+        // All that is Steam's own stands together, for a game of Steam's that asks for it.
+        rows.group(R.string.store_name_steam, shown = { facts?.steam == true })
+        rows.toggle(R.drawable.ic_sync, R.string.option_steam, R.string.option_steam_note, { settings.steam }) {
+            save(settings.copy(steam = it))
+        }
         rows.toggle(
-            R.drawable.ic_window, R.string.option_full_steam, R.string.option_full_steam_note, { settings.fullSteam },
-            { facts?.steam == true && settings.steam },
+            R.drawable.ic_window, R.string.option_full_steam, R.string.option_full_steam_note, { settings.fullSteam }, { settings.steam },
         ) { save(settings.copy(fullSteam = it)) }
+        rows.toggle(
+            R.drawable.ic_test, R.string.option_steam_host, R.string.option_steam_host_note, { settings.steamHost }, { settings.steam },
+        ) { save(settings.copy(steamHost = it)) }
 
         rows.group(R.string.group_microphone)
         rows.toggle(R.drawable.ic_mic, R.string.mic_in_game, R.string.mic_in_game_note, { settings.mic }) { save(settings.copy(mic = it)) }
@@ -205,20 +211,12 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             shown = { facts?.order == false },
         ) { settings.copy(fastTranslation = it) }
 
-        switch(
-            R.drawable.ic_window, R.string.option_steam_host, R.string.option_steam_host_note, { it.steamHost },
-            shown = { facts?.steam == true && settings.steam },
-        ) { settings.copy(steamHost = it) }
-
         advanced.action(R.drawable.ic_play, R.string.option_program, R.string.option_program_note, value = {
             settings.program?.fileName() ?: usualProgram?.let { activity.getString(R.string.auto_is, it) } ?: activity.getString(R.string.automatic)
         }) { chooseProgram() }
         advanced.action(R.drawable.ic_text, R.string.option_arguments, R.string.option_arguments_note, value = {
             settings.arguments.ifEmpty { activity.getString(R.string.none) }
         }) { editArguments() }
-        switch(R.drawable.ic_window, R.string.option_steam, R.string.option_steam_note, { it.steam }, shown = { facts?.steam == true }) {
-            settings.copy(steam = it)
-        }
 
         advanced.group()
         advanced.action(R.drawable.ic_library, R.string.apply_all, R.string.apply_all_note, opens = false) {

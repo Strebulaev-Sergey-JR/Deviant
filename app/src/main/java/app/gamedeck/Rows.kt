@@ -25,16 +25,18 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
 
     fun refresh() = updates.forEach { it() }
 
-    fun group(title: Int? = null, note: Int? = null) {
+    fun group(title: Int? = null, note: Int? = null, shown: (() -> Boolean)? = null) {
+        var heading: TextView? = null
         if (title != null) {
-            val heading = inflater.inflate(R.layout.row_title, column, false) as TextView
-            heading.setText(title)
-            heading.isAccessibilityHeading = true
+            val titled = inflater.inflate(R.layout.row_title, column, false) as TextView
+            heading = titled
+            titled.setText(title)
+            titled.isAccessibilityHeading = true
             // The first heading of the launch settings is right under the page's own title.
             if (column.id == R.id.options_rows && column.childCount == 0) {
-                (heading.layoutParams as LinearLayout.LayoutParams).topMargin = column.px(6)
+                (titled.layoutParams as LinearLayout.LayoutParams).topMargin = column.px(6)
             }
-            column.addView(heading)
+            column.addView(titled)
         }
         if (note != null) {
             // Said once over all of the group, in line with its title.
@@ -50,6 +52,14 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
             (group.layoutParams as LinearLayout.LayoutParams).topMargin = column.px(if (low) 6 else if (compact) 8 else 12)
         }
         column.addView(group)
+        if (shown != null) {
+            val block = group
+            update {
+                val visibility = if (shown()) View.VISIBLE else View.GONE
+                heading?.visibility = visibility
+                block.visibility = visibility
+            }
+        }
     }
 
     /** A row that does something or opens something; [value] is what is chosen now. */

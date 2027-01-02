@@ -300,10 +300,11 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         flag(rows, R.drawable.ic_timer, R.string.option_short_queue, { game.settings.shortQueue }) {
             game.settings.copy(shortQueue = it)
         }
-        flag(rows, R.drawable.ic_window, R.string.option_steam, { game.settings.steam }, { facts.steam }) {
+        rows.group(R.string.store_name_steam, shown = { facts.steam })
+        flag(rows, R.drawable.ic_sync, R.string.option_steam, { game.settings.steam }) {
             game.settings.copy(steam = it)
         }
-        flag(rows, R.drawable.ic_window, R.string.option_full_steam, { game.settings.fullSteam }, { facts.steam && game.settings.steam }) {
+        flag(rows, R.drawable.ic_window, R.string.option_full_steam, { game.settings.fullSteam }, { game.settings.steam }) {
             game.settings.copy(fullSteam = it)
         }
 

@@ -219,17 +219,17 @@ P
 
     say "the settings"
     demo; sleep 4; tap tab_settings && shot g-settings
-    window "$(word store_name_steam)" g-sign-out
-    window "$(word theme)" g-themes
-    own_theme && shot g-own-theme && tap "$(word theme_background)" && sleep 1 && shot g-backgrounds && back
-    own_theme && tap "$(word theme_accent)" && sleep 1 && shot g-accents && back && expect "$(word theme_background)" "back leads to the window it was opened from" && tap "$(word theme_accent)" && sleep 1 && tap button2 && sleep 1 && expect "$(word theme_background)" "so does Cancel"
-    demo; sleep 4; tap tab_settings
+    window "$(word store_account)" g-sign-out
     flip "$(word steam_original)" g-original
-    window "$(word language)" g-languages
     # Not flipped: turning it on may bring Android's own question over all that follows.
     reach "$(word chat_notify)" && shot g-chat-notify
     flip "$(word chat_mentions)" g-chat-mentions
     flip "$(word chat_popups)" g-chat-popups
+    window "$(word theme)" g-themes
+    own_theme && shot g-own-theme && tap "$(word theme_background)" && sleep 1 && shot g-backgrounds && back
+    own_theme && tap "$(word theme_accent)" && sleep 1 && shot g-accents && back && expect "$(word theme_background)" "back leads to the window it was opened from" && tap "$(word theme_accent)" && sleep 1 && tap button2 && sleep 1 && expect "$(word theme_background)" "so does Cancel"
+    demo; sleep 4; tap tab_settings
+    press "$(word language)" && shot g-languages && back
     window "$(word phone_details)" g-phone
     drag up; shot g-settings-middle
     window "$(word free_space)" g-storage
@@ -253,6 +253,7 @@ options() {
     demo; sleep 4; tap resume && press "$(word launch_settings)" && sleep 2 && shot o-top
     window "$(word option_preset)" o-preset
     for name in option_screen option_frame_limit controls; do window "$(word $name)" "o-$name"; done
+    flip "$(word option_steam)" o-steam
     flip "$(word option_full_steam)" o-full-steam
     press "$(word advanced)" && shot o-advanced
     flip "$(word picture_stretched)" o-stretched
@@ -272,7 +273,6 @@ options() {
     flip "$(word option_fast_sync)" o-sync
     window "$(word option_program)" o-program
     window "$(word option_arguments)" o-arguments
-    flip "$(word option_steam)" o-steam
     window "$(word option_reset)" o-reset
     shot o-end
     press options_back || { drag down; drag down; drag down; drag down; tap options_back; }

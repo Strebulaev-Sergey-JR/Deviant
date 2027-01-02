@@ -37,7 +37,7 @@
     <string name="tab_settings">Настройки</string>
     <string name="settings_phone">Устройство</string>
     <string name="settings_diagnostics">Помощь и диагностика</string>
-    <string name="settings_chat">Уведомления и чат</string>
+    <string name="settings_chat">Уведомления</string>
     <string name="diagnostics_tools">Инструменты диагностики</string>
     <string name="diagnostics_tools_note">Тест запуска, Steam для Windows, сбор страниц Steam</string>
     <string name="signed_in">Вход в Steam выполнен</string>
@@ -204,10 +204,10 @@
     <string name="option_fast_sync_note">Выключите, если игра зависает</string>
     <string name="option_program">Исполняемый файл</string>
     <string name="option_arguments">Аргументы запуска</string>
-    <string name="option_steam">Функции Steam в игре</string>
-    <string name="option_steam_note">Достижения, облако, игра по сети</string>
+    <string name="option_steam">Связь игры со Steam</string>
+    <string name="option_steam_note">Достижения и сохранения в облаке. Для одиночной игры хватает этого</string>
     <string name="option_full_steam">Полный клиент Steam</string>
-    <string name="option_full_steam_note">Для игры по сети. Занимает больше памяти</string>
+    <string name="option_full_steam_note">Настоящая программа Steam рядом с игрой: нужна для игры по сети. Занимает больше памяти</string>
     <string name="option_steam_host">Steam без окна (проба)</string>
     <string name="option_steam_host_note">Только библиотека Valve вместо всего клиента. Сохранения в облаке Steam не синхронизируются.</string>
     <string name="reset">Сбросить</string>
@@ -801,7 +801,6 @@
     <string name="open_scanner">Открыть сканер Steam</string>
     <string name="open_scanner_note">Свой же экран он не отсканирует. Steam покажет предупреждение, потому что сканер открыт из другого приложения.</string>
     <string name="tab_stores">Магазины</string>
-    <string name="stores">Магазины</string>
     <string name="stat_store">Магазин</string>
     <string name="store_connect">Подключить</string>
     <string name="store_choose_title">Выберите магазин</string>
@@ -1054,4 +1053,5 @@
     <string name="preset_mine">Ваш пресет</string>
     <string name="preset_name_usual">Мой пресет %d</string>
     <string name="preset_overwrite_question">Заменить пресет «%s»?</string>
+    <string name="store_account">Аккаунт</string>
 </resources>

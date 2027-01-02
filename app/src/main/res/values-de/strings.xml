@@ -37,7 +37,7 @@
     <string name="tab_settings">Einstellungen</string>
     <string name="settings_phone">Dieses Handy</string>
     <string name="settings_diagnostics">Hilfe und Diagnose</string>
-    <string name="settings_chat">Benachrichtigungen und Chat</string>
+    <string name="settings_chat">Benachrichtigungen</string>
     <string name="diagnostics_tools">Diagnosewerkzeuge</string>
     <string name="diagnostics_tools_note">Starttest, Steam für Windows, Erfassen der Steam-Seiten</string>
     <string name="signed_in">Bei Steam angemeldet</string>
@@ -204,10 +204,10 @@
     <string name="option_fast_sync_note">Ausschalten, wenn das Spiel hängt</string>
     <string name="option_program">Programmdatei</string>
     <string name="option_arguments">Startparameter</string>
-    <string name="option_steam">Steam-Funktionen im Spiel</string>
-    <string name="option_steam_note">Erfolge, Cloud, Onlinespiel</string>
+    <string name="option_steam">Spiel mit Steam verbunden</string>
+    <string name="option_steam_note">Errungenschaften und Cloud-Spielstände. Reicht zum Alleinspielen</string>
     <string name="option_full_steam">Voller Steam-Client</string>
-    <string name="option_full_steam_note">Für das Spielen mit anderen. Braucht mehr Speicher</string>
+    <string name="option_full_steam_note">Das echte Steam-Programm neben dem Spiel: nötig für das Spielen mit anderen. Braucht mehr Speicher</string>
     <string name="option_steam_host">Steam ohne Fenster (Test)</string>
     <string name="option_steam_host_note">Nur Valves Bibliothek statt des ganzen Clients. Spielstände in der Steam Cloud werden nicht abgeglichen.</string>
     <string name="reset">Zurücksetzen</string>
@@ -801,7 +801,6 @@
     <string name="open_scanner">Steam-Scanner öffnen</string>
     <string name="open_scanner_note">Den Bildschirm dieses Telefons kann er nicht scannen. Steam zeigt eine Warnung, weil der Scanner aus einer anderen App geöffnet wird.</string>
     <string name="tab_stores">Stores</string>
-    <string name="stores">Stores</string>
     <string name="stat_store">Store</string>
     <string name="store_connect">Verbinden</string>
     <string name="store_choose_title">Store wählen</string>
@@ -1046,4 +1045,5 @@
     <string name="preset_mine">Deine Voreinstellung</string>
     <string name="preset_name_usual">Meine Voreinstellung %d</string>
     <string name="preset_overwrite_question">Voreinstellung „%s“ ersetzen?</string>
+    <string name="store_account">Konto</string>
 </resources>

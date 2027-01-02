@@ -37,7 +37,7 @@
     <string name="tab_settings">설정</string>
     <string name="settings_phone">이 휴대폰</string>
     <string name="settings_diagnostics">도움말 및 진단</string>
-    <string name="settings_chat">알림 및 채팅</string>
+    <string name="settings_chat">알림</string>
     <string name="diagnostics_tools">진단 도구</string>
     <string name="diagnostics_tools_note">실행 테스트, Windows용 Steam, Steam 페이지 수집</string>
     <string name="signed_in">Steam에 로그인됨</string>
@@ -204,10 +204,10 @@
     <string name="option_fast_sync_note">게임이 멈추면 끄세요</string>
     <string name="option_program">실행 파일</string>
     <string name="option_arguments">실행 옵션</string>
-    <string name="option_steam">게임 내 Steam 기능</string>
-    <string name="option_steam_note">도전 과제, 클라우드, 온라인 플레이</string>
+    <string name="option_steam">게임과 Steam 연결</string>
+    <string name="option_steam_note">도전 과제와 클라우드 저장. 혼자 플레이할 때는 이것으로 충분합니다</string>
     <string name="option_full_steam">전체 Steam 클라이언트</string>
-    <string name="option_full_steam_note">다른 사람과 플레이할 때 필요합니다. 메모리를 더 사용합니다</string>
+    <string name="option_full_steam_note">게임 옆에서 실제 Steam 프로그램을 실행합니다. 함께 플레이하려면 필요하며 메모리를 더 씁니다</string>
     <string name="option_steam_host">창 없는 Steam(시험)</string>
     <string name="option_steam_host_note">전체 클라이언트 대신 Valve 라이브러리만 사용합니다. Steam 클라우드 저장 파일은 동기화되지 않습니다.</string>
     <string name="reset">초기화</string>
@@ -801,7 +801,6 @@
     <string name="open_scanner">Steam 스캐너 열기</string>
     <string name="open_scanner_note">이 휴대전화의 화면은 스캔할 수 없습니다. 다른 앱에서 여는 것이므로 Steam에 경고가 표시됩니다.</string>
     <string name="tab_stores">스토어</string>
-    <string name="stores">스토어</string>
     <string name="stat_store">스토어</string>
     <string name="store_connect">연결</string>
     <string name="store_choose_title">스토어 선택</string>
@@ -1046,4 +1045,5 @@
     <string name="preset_mine">내 프리셋</string>
     <string name="preset_name_usual">내 프리셋 %d</string>
     <string name="preset_overwrite_question">프리셋 \"%s\"을(를) 바꿀까요?</string>
+    <string name="store_account">계정</string>
 </resources>

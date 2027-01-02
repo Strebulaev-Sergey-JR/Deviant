@@ -37,7 +37,7 @@
     <string name="tab_settings">設定</string>
     <string name="settings_phone">このスマホ</string>
     <string name="settings_diagnostics">ヘルプと診断</string>
-    <string name="settings_chat">通知とチャット</string>
+    <string name="settings_chat">通知</string>
     <string name="diagnostics_tools">診断ツール</string>
     <string name="diagnostics_tools_note">起動テスト、Windows版Steam、Steamページの収集</string>
     <string name="signed_in">Steam にサインイン済み</string>
@@ -204,10 +204,10 @@
     <string name="option_fast_sync_note">固まる場合はオフ</string>
     <string name="option_program">実行ファイル</string>
     <string name="option_arguments">起動オプション</string>
-    <string name="option_steam">ゲーム内の Steam 機能</string>
-    <string name="option_steam_note">実績、クラウド、オンラインプレイ</string>
+    <string name="option_steam">ゲームと Steam の接続</string>
+    <string name="option_steam_note">実績とクラウドセーブ。一人で遊ぶならこれで十分です</string>
     <string name="option_full_steam">完全版 Steam クライアント</string>
-    <string name="option_full_steam_note">他の人と遊ぶために必要です。メモリを多く使います</string>
+    <string name="option_full_steam_note">ゲームと一緒に本物の Steam を起動します。オンラインプレイに必要で、メモリを多く使います</string>
     <string name="option_steam_host">ウィンドウなしの Steam（試験）</string>
     <string name="option_steam_host_note">クライアント全体の代わりに Valve のライブラリのみを使います。Steam クラウドのセーブは同期されません。</string>
     <string name="reset">リセット</string>
@@ -801,7 +801,6 @@
     <string name="open_scanner">Steam のスキャナーを開く</string>
     <string name="open_scanner_note">この端末自身の画面は読み取れません。別のアプリから開くため、Steam に警告が表示されます。</string>
     <string name="tab_stores">ストア</string>
-    <string name="stores">ストア</string>
     <string name="stat_store">ストア</string>
     <string name="store_connect">接続する</string>
     <string name="store_choose_title">ストアを選ぶ</string>
@@ -1046,4 +1045,5 @@
     <string name="preset_mine">自分のプリセット</string>
     <string name="preset_name_usual">マイプリセット %d</string>
     <string name="preset_overwrite_question">プリセット「%s」を置き換えますか？</string>
+    <string name="store_account">アカウント</string>
 </resources>

@@ -37,7 +37,7 @@
     <string name="tab_settings">Ustawienia</string>
     <string name="settings_phone">Ten telefon</string>
     <string name="settings_diagnostics">Pomoc i diagnostyka</string>
-    <string name="settings_chat">Powiadomienia i czat</string>
+    <string name="settings_chat">Powiadomienia</string>
     <string name="diagnostics_tools">Narzędzia diagnostyczne</string>
     <string name="diagnostics_tools_note">Test uruchamiania, Steam dla Windows, zbieranie stron Steam</string>
     <string name="signed_in">Zalogowano do Steam</string>
@@ -204,10 +204,10 @@
     <string name="option_fast_sync_note">Wyłącz, jeśli gra się zawiesza</string>
     <string name="option_program">Plik wykonywalny</string>
     <string name="option_arguments">Parametry uruchamiania</string>
-    <string name="option_steam">Funkcje Steam w grze</string>
-    <string name="option_steam_note">Osiągnięcia, chmura, gra w sieci</string>
+    <string name="option_steam">Gra połączona ze Steam</string>
+    <string name="option_steam_note">Osiągnięcia i zapisy w chmurze. Wystarcza do gry samemu</string>
     <string name="option_full_steam">Pełny klient Steam</string>
-    <string name="option_full_steam_note">Do gry z innymi. Zajmuje więcej pamięci</string>
+    <string name="option_full_steam_note">Prawdziwy program Steam obok gry: potrzebny do gry z innymi. Zajmuje więcej pamięci</string>
     <string name="option_steam_host">Steam bez okna (próba)</string>
     <string name="option_steam_host_note">Sama biblioteka Valve zamiast całego klienta. Zapisy w Steam Cloud nie są synchronizowane.</string>
     <string name="reset">Resetuj</string>
@@ -801,7 +801,6 @@
     <string name="open_scanner">Otwórz skaner Steam</string>
     <string name="open_scanner_note">Nie zeskanuje ekranu tego telefonu. Steam pokaże ostrzeżenie, bo skaner otwiera inna aplikacja.</string>
     <string name="tab_stores">Sklepy</string>
-    <string name="stores">Sklepy</string>
     <string name="stat_store">Sklep</string>
     <string name="store_connect">Połącz</string>
     <string name="store_choose_title">Wybierz sklep</string>
@@ -1046,4 +1045,5 @@
     <string name="preset_mine">Twój preset</string>
     <string name="preset_name_usual">Mój preset %d</string>
     <string name="preset_overwrite_question">Zastąpić preset „%s”?</string>
+    <string name="store_account">Konto</string>
 </resources>
