@@ -82,6 +82,8 @@ struct StorageDesc {
     bool volume = false;
     bool lockable = true;
     bool discards = false;     // depth that nobody misses once the picture is shown or another takes its turn
+    // Of a texture that other devices see: the handle that names one to open, or where a new one's goes.
+    HANDLE* shared = nullptr;
 };
 
 // Memory that a game may write with the widest instructions.
@@ -102,6 +104,7 @@ public:
         subs_[0].onChip = true;
     }
     HRESULT create();
+    HRESULT open(HANDLE handle, const ImageDesc& wanted);
 
     UINT count() const { return desc.levels * desc.layers; }
     UINT width(UINT sub) const { return std::max(1u, desc.width >> sub % desc.levels); }
