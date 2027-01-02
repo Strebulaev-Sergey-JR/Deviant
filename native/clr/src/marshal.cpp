@@ -7,6 +7,7 @@
 #include "import.h"
 #include "locks.h"
 #include "reflection.h"
+#include "standin.h"
 
 namespace clr {
 
@@ -23,7 +24,7 @@ struct CustomMarshal {
 namespace {
 
 enum Unmanaged : u32 {
-    BOOL = 2, I1 = 3, U1 = 4, I2 = 5, U2 = 6, I4 = 7, U4 = 8, I8 = 9, U8 = 10, R4 = 11, R8 = 12, BSTR = 19, LPSTR = 20, LPWSTR = 21, LPTSTR = 22,
+    BOOL = 2, I1 = 3, U1 = 4, I2 = 5, U2 = 6, I4 = 7, U4 = 8, I8 = 9, U8 = 10, R4 = 11, R8 = 12, BSTR = 19, IUNKNOWN = 25, IDISPATCH = 26, INTERFACE = 28, LPSTR = 20, LPWSTR = 21, LPTSTR = 22,
     BYVALTSTR = 23, STRUCT = 27, BYVALARRAY = 30, SYSINT = 31, SYSUINT = 32, TBSTR = 36, VARIANT_BOOL = 37, FUNCTION = 38, AS_ANY = 40, LPARRAY = 42,
     LPSTRUCT = 43, CUSTOM = 44, LPUTF8STR = 48, NOTHING = 0x50,
 };
@@ -60,6 +61,10 @@ NativeType nativeOf(Image* image, Type* type, Blob spec, bool wide, bool inside)
         made.custom = new CustomMarshal{image, name, cookie};
         return made;
     }
+    const bool asInterface = said == INTERFACE || said == IUNKNOWN || said == IDISPATCH;
+    if (!cls->valueType && ((cls->isInterface() && (cls->flags & flag::IMPORT) && (said == NOTHING || asInterface)) || (cls == known.object && asInterface)))
+        return {Way::Interface, POINTER, POINTER, cls};
+    if (cls == known.object && said == STRUCT) return {Way::Variant, VARIANT_SIZE, 8, cls};
     if (!cls->valueType && (type->el == El::Ptr || type->el == El::FnPtr)) return {};
     if (cls->valueType) {
         needLayout(cls);
@@ -237,6 +242,89 @@ Object* askMarshaler(CustomMarshal& custom, const char* name, void* argument) {
     return invoke(method, marshaler, given, nullptr);
 }
 
+// ---- VARIANT
+
+enum : u16 {
+    VT_EMPTY = 0, VT_NULL = 1, VT_I2 = 2, VT_I4 = 3, VT_R4 = 4, VT_R8 = 5, VT_BSTR = 8, VT_DISPATCH = 9, VT_ERROR = 10, VT_BOOL = 11, VT_VARIANT = 12,
+    VT_UNKNOWN = 13, VT_I1 = 16, VT_UI1 = 17, VT_UI2 = 18, VT_UI4 = 19, VT_I8 = 20, VT_UI8 = 21, VT_INT = 22, VT_UINT = 23, VT_BYREF = 0x4000,
+};
+
+void toVariant(u8* to, Object* object) {
+    memset(to, 0, VARIANT_SIZE);
+    if (!object) return;
+    Class* const cls = object->cls();
+    u8* const value = to + 8;
+    if (cls == known.string) {
+        toNative({Way::Bstr, POINTER, POINTER, cls}, value, &object);
+        write<u16>(to, VT_BSTR);
+        return;
+    }
+    if (isComObject(object)) {
+        write<void*>(value, comPointerOf(object, known.object));
+        write<u16>(to, VT_UNKNOWN);
+        return;
+    }
+    if (cls == known.boolean) {
+        write<i16>(value, *static_cast<const u8*>(object->value()) ? -1 : 0);
+        write<u16>(to, VT_BOOL);
+        return;
+    }
+    u16 kind = 0;
+    u32 size = 0;
+    if (cls->valueType) {
+        switch (cls->storage()) {
+            case El::I1: kind = VT_I1; size = 1; break;
+            case El::U1: kind = VT_UI1; size = 1; break;
+            case El::I2: kind = VT_I2; size = 2; break;
+            case El::U2: case El::Char: kind = VT_UI2; size = 2; break;
+            case El::I4: kind = VT_I4; size = 4; break;
+            case El::U4: kind = VT_UI4; size = 4; break;
+            case El::I8: kind = VT_I8; size = 8; break;
+            case El::U8: kind = VT_UI8; size = 8; break;
+            case El::R4: kind = VT_R4; size = 4; break;
+            case El::R8: kind = VT_R8; size = 8; break;
+            default: break;
+        }
+    }
+    if (!kind) help::raiseRefused(kept("Cannot marshal " + nameOf(cls) + " as a VARIANT"));
+    memcpy(value, object->value(), size);
+    write<u16>(to, kind);
+}
+Object* fromVariant(const u8* from) {
+    u16 kind = read<u16>(from);
+    const u8* value = from + 8;
+    if (kind & VT_BYREF) {
+        value = read<const u8*>(value);
+        kind &= ~VT_BYREF;
+        if (kind == VT_VARIANT) return fromVariant(value);
+    }
+    switch (kind) {
+        case VT_EMPTY: case VT_NULL: return nullptr;
+        case VT_I1: return box(known.i1, value);
+        case VT_UI1: return box(known.u1, value);
+        case VT_I2: return box(known.i2, value);
+        case VT_UI2: return box(known.u2, value);
+        case VT_I4: case VT_INT: case VT_ERROR: return box(known.i4, value);
+        case VT_UI4: case VT_UINT: return box(known.u4, value);
+        case VT_I8: return box(known.i8, value);
+        case VT_UI8: return box(known.u8, value);
+        case VT_R4: return box(known.r4, value);
+        case VT_R8: return box(known.r8, value);
+        case VT_BOOL: { const u8 yes = read<i16>(value) != 0; return box(known.boolean, &yes); }
+        case VT_BSTR: { Object* text = nullptr; toManaged({Way::Bstr, POINTER, POINTER, known.string}, &text, value); return text; }
+        case VT_UNKNOWN: case VT_DISPATCH: { void* const pointer = read<void*>(value); return pointer ? comObjectFor(pointer) : nullptr; }
+        default: help::raiseRefused(kept(format("Cannot marshal a VARIANT of kind %u", unsigned(kind))));
+    }
+    return nullptr;
+}
+void clearVariant(u8* at) {
+    const u16 kind = read<u16>(at);
+    void* const pointer = read<void*>(at + 8);
+    if (pointer && kind == VT_BSTR) sys::freeNative(static_cast<u8*>(pointer) - 8);
+    if (pointer && (kind == VT_UNKNOWN || kind == VT_DISPATCH)) comRelease(pointer);
+    memset(at, 0, VARIANT_SIZE);
+}
+
 Array* arrayFrom(const Passing& passing, const u8* items, i32 count) {
     Array* const array = newArrayOf(passing.type.cls, u64(std::max(count, 0)));
     const NativeType& item = *passing.type.item;
@@ -323,6 +411,8 @@ void toNative(const NativeType& type, void* to, const void* from) {
             write<void*>(to, made ? read<void*>(made->value()) : nullptr);
             return;
         }
+        case Way::Interface: write<void*>(to, object ? comPointerOf(object, type.cls) : nullptr); return;
+        case Way::Variant: toVariant(static_cast<u8*>(to), object); return;
         case Way::Function: write(to, object ? functionFor(object) : nullptr); return;
         case Way::Safe: {
             if (!object) raiseNull("handle");
@@ -396,6 +486,8 @@ void toManaged(const NativeType& type, void* to, const void* from) {
             return;
         }
         case Way::Function: { void* const function = read<void*>(from); give(function ? delegateFor(function, type.cls) : nullptr); return; }
+        case Way::Interface: { void* const pointer = read<void*>(from); give(pointer ? comObjectFor(pointer) : nullptr); return; }
+        case Way::Variant: give(fromVariant(static_cast<const u8*>(from))); return;
         case Way::Custom: {
             void* native = read<void*>(from);
             give(native ? askMarshaler(*type.custom, "MarshalNativeToManaged", &native) : nullptr);
@@ -424,6 +516,8 @@ void releaseNative(const NativeType& type, void* native) {
     switch (type.way) {
         case Way::Text: case Way::Wide: case Way::Builder: case Way::WideBuilder: sys::freeNative(pointer); return;
         case Way::Bstr: if (pointer) sys::freeNative(static_cast<u8*>(pointer) - 8); return;
+        case Way::Interface: { void* const held = read<void*>(native); if (held) comRelease(held); return; }
+        case Way::Variant: clearVariant(static_cast<u8*>(native)); return;
         case Way::Custom: { void* made = read<void*>(native); if (made) askMarshaler(*type.custom, "CleanUpNativeData", &made); return; }
         case Way::Struct: for (const NativeField& field : nativeLayoutOf(type.cls)->fields) releaseNative(field.type, static_cast<u8*>(native) + field.at); return;
         case Way::Inline: for (u32 n = 0; n < type.count; n++) releaseNative(*type.item, static_cast<u8*>(native) + n * type.item->size); return;
@@ -743,7 +837,7 @@ void take(const Passing* passing, void* managed, void* native) {
     }
     // What the other side has put there is its own, unless it was made for us.
     if (!passing->byref || passing->type.way == Way::Struct || !passing->out) releaseNative(passing->type, native);
-    else if (way == Way::Text || way == Way::Wide || way == Way::Bstr) releaseNative(passing->type, native);
+    else if (way == Way::Text || way == Way::Wide || way == Way::Bstr || way == Way::Interface || way == Way::Variant) releaseNative(passing->type, native);
 }
 // An array that the other side hands over, in an argument or as the result. It is ours to free.
 void releaseItems(const Passing* passing, u8* items, i32 count) {
@@ -762,10 +856,16 @@ Object* takeArray(const Passing* passing, void* native, i32 count) {
     releaseItems(passing, static_cast<u8*>(native), std::max(count, 0));
     return array;
 }
+// A struct or VARIANT that came back, from where it lies to where the program wants it.
+void takeWhole(const Passing* passing, void* native, void* managed) {
+    toManaged(passing->type, managed, native);
+    if (passing->type.way == Way::Struct && passing->type.cls->hasPointers) shadeRange(managed, passing->type.cls, 1);
+    releaseNative(passing->type, native);
+}
 Object* takeResult(const Passing* passing, void* native) {
     Object* object = nullptr;
     toManaged(passing->type, &object, &native);
-    if (passing->type.way == Way::Custom) releaseNative(passing->type, &native);
+    if (passing->type.way == Way::Custom || passing->type.way == Way::Interface) releaseNative(passing->type, &native);
     if (passing->type.way == Way::Text || passing->type.way == Way::Wide || passing->type.way == Way::Bstr) releaseNative(passing->type, &native);
     return object;
 }
@@ -846,7 +946,7 @@ void Importer::importNative(const Outside& outside, Sig* sig, std::vector<Value>
         after.push_back({&passing, managed, native});
         const u32 size = passing.type.size;
         // cdecl and stdcall have a struct on the stack as it is, however large.
-        if (passing.byref || passing.address || (!CLR_X86 && way == Way::Struct && size > (sys::foreignCall() ? 8u : 16u))) {
+        if (passing.byref || passing.address || (!CLR_X86 && (way == Way::Struct || way == Way::Variant) && size > (sys::foreignCall() ? 8u : 16u))) {
             types.push_back(whole);
             given.push_back({slotAddress(native), whole});
         } else {
@@ -859,7 +959,18 @@ void Importer::importNative(const Outside& outside, Sig* sig, std::vector<Value>
     const bool gives = sig->ret->el != El::Void || sig->ret->byref;
     const Way way = gives ? outside.result.type.way : Way::Same;
     Type* ret = sig->ret;
-    if (way == Way::Unsupported || way == Way::Struct || (way == Way::Items && !outside.result.sized)) return refuse(outside.result.type.cls);
+    if (way == Way::Unsupported || (way == Way::Items && !outside.result.sized)) return refuse(outside.result.type.cls);
+    // A struct or VARIANT as large as it is outside, where it lies before it is converted.
+    const bool wholeResult = way == Way::Struct || way == Way::Variant;
+    const u32 returned = outside.result.type.size;
+    bool byPointer = false;
+    if (wholeResult && outside.plainResult) {
+        // Returned by value: in registers where its size is that of a number, else, as Windows has it,
+        // in a place the caller hands over first.
+        const bool number = returned == 1 || returned == 2 || returned == 4 || returned == 8;
+        byPointer = !number && (CLR_X86 || sys::foreignCall());
+        if (way == Way::Variant || (!number && !byPointer)) return refuse(outside.result.type.cls);
+    }
     // How long an array is that comes back: what an argument says, and so many more.
     const auto countOf = [&](const Passing& passing) -> Ins* {
         Ins* count = number(K::I32, passing.sizeConst);
@@ -875,9 +986,21 @@ void Importer::importNative(const Outside& outside, Sig* sig, std::vector<Value>
     else if (way == Way::Flag2 || way == Way::Flag1 || way == Way::Narrow) ret = way == Way::Flag2 ? &known.i2->type : &known.u1->type;
     else if (way != Way::Same || ret->byref) ret = whole;
     Slot* answer = nullptr;
+    if (wholeResult && outside.plainResult) {
+        answer = c.newSlot(u32(alignUp(std::max(returned, 8u), 8)), 16);
+        answer->exposed = true;
+        if (byPointer) {
+            types.insert(types.begin(), whole);
+            given.insert(given.begin(), {slotAddress(answer), whole});
+            ret = &known.voidType->type;
+        } else {
+            ret = returned == 1 ? &known.u1->type : returned == 2 ? &known.u2->type : returned == 4 ? &known.i4->type : &known.i8->type;
+        }
+    }
     if (!outside.plainResult) {
         if (gives) {
-            answer = c.newSlot(8, 8);
+            const u32 room = u32(alignUp(std::max(wholeResult ? returned : way == Way::Same ? sizeOf(sig->ret) : 8u, 8u), 8));
+            answer = c.newSlot(room, 16);
             answer->exposed = true;
             store(M::I64, slotAddress(answer), 0, number(K::I64, 0), nullptr, 0);
             types.push_back(whole);
@@ -888,13 +1011,21 @@ void Importer::importNative(const Outside& outside, Sig* sig, std::vector<Value>
     callOutside(newSig(ret, types), given, target);
     if (outside.keepsError) helper(keepError, K::None, {});
     Value result;
-    if (gives || !outside.plainResult) result = pop();
+    if ((gives && !byPointer) || !outside.plainResult) result = pop();
     if (!outside.plainResult) {
         helper(checkResult, K::None, {result.ins});
-        if (gives) result = way == Way::Same ? loadValue(sig->ret, slotAddress(answer), 0, nullptr, 0) : Value{load(M_PTR, slotAddress(answer), 0, nullptr, 0), whole};
+        if (gives && !wholeResult) result = way == Way::Same ? loadValue(sig->ret, slotAddress(answer), 0, nullptr, 0) : Value{load(M_PTR, slotAddress(answer), 0, nullptr, 0), whole};
+    }
+    Slot* converted = nullptr;
+    if (wholeResult && gives) {
+        if (outside.plainResult && !byPointer) store(memoryOf(ret), slotAddress(answer), 0, result.ins, nullptr, 0);
+        converted = temporary(sig->ret);
+        converted->exposed = true;
+        zero(slotAddress(converted), sig->ret);
+        helper(takeWhole, K::None, {symbol(SymKind::Raw, const_cast<Passing*>(&outside.result)), slotAddress(answer), slotAddress(converted)});
     }
     Slot* kept = nullptr;
-    if (gives && way >= Way::Text) {
+    if (gives && way >= Way::Text && !wholeResult) {
         void* const passing = const_cast<Passing*>(&outside.result);
         if (way == Way::Items) result = {helper(takeArray, K_PTR, {symbol(SymKind::Raw, passing), result.ins, countOf(outside.result)}), sig->ret};
         else result = {helper(takeResult, K_PTR, {symbol(SymKind::Raw, passing), result.ins}), sig->ret};
@@ -908,6 +1039,7 @@ void Importer::importNative(const Outside& outside, Sig* sig, std::vector<Value>
         else helper(take, K::None, {passing, one.managed, slotAddress(one.native)});
     }
     if (!gives) return;
+    if (converted) return push(loadValue(sig->ret, slotAddress(converted), 0, nullptr, 0));
     if (way == Way::Flag4 || way == Way::Flag2 || way == Way::Flag1) result = {compare(Cond::Ne, asKind(result.ins, K::I32), number(K::I32, 0)), sig->ret};
     else if (way == Way::Narrow) result = {result.ins, sig->ret};
     else if (kept) result = {load(M_PTR, slotAddress(kept), 0, nullptr, 0), sig->ret};
@@ -1170,6 +1302,32 @@ struct Arriving {
     std::vector<u32> places;
     Array* room;
     void** arguments;
+    struct Later { const Passing* passing; size_t n; u8* items; Array* made; };
+    std::vector<Later> later;
+    // Once all are there.
+    void makeArrays(const Sig* sig) {
+        for (Later& one : later) {
+            if (!one.items) continue;
+            i32 count = 0;
+            const size_t said = size_t(one.passing->sizeParam);
+            if (one.passing->sizeParam >= 0 && said < sig->params.count && arguments[said]) {
+                Type* const type = sig->params[u32(said)];
+                const u32 size = std::min(sizeOf(type->byref ? &type->cls->type : type), 4u);
+                memcpy(&count, arguments[said], size);
+            }
+            one.made = arrayFrom(*one.passing, one.items, count + one.passing->sizeConst);
+            store(reinterpret_cast<Object**>(room->data + places[one.n]), static_cast<Object*>(one.made));
+            arguments[one.n] = one.made;
+        }
+    }
+    // What was written to those that are to go back.
+    void returnArrays() {
+        for (const Later& one : later) {
+            if (!one.made || !one.passing->out) continue;
+            const NativeType& item = *one.passing->type.item;
+            for (u64 k = 0; k < one.made->length; k++) toNative(item, one.items + k * item.size, one.made->data + k * one.made->cls()->elementSize);
+        }
+    }
     explicit Arriving(const Sig* sig) {
         const size_t count = sig->params.count;
         u32 size = 0;
@@ -1180,6 +1338,12 @@ struct Arriving {
     // `from` is where the value of the other side lies.
     void take(const Passing& passing, Type* type, size_t n, const void* from) {
         u8* const to = room->data + places[n];
+        // How long an array is may be said by an argument that comes later.
+        if (!passing.byref && passing.sized && passing.type.way == Way::Items) {
+            later.push_back({&passing, n, read<u8*>(from), nullptr});
+            arguments[n] = nullptr;
+            return;
+        }
         if (passing.address) {
             if (const void* const address = read<void*>(from)) toManaged(passing.type, to, address);
             arguments[n] = to;
@@ -1221,9 +1385,11 @@ void onCallback(const void* about, const u32* stack, CallbackResult* out) {
     }
     *out = {};
     out->pop = callback->pops ? at * 4 : 0;
+    in.makeArrays(sig);
     Object* thrown = nullptr;
     Object* const result = invoke(callback->invoke, callback->delegate, in.arguments, &thrown);
     if (thrown) raiseOn(thrown);
+    in.returnArrays();
     for (size_t n = 0; n < count; n++) {
         const Passing& passing = callback->outside->arguments[n];
         if (!passing.byref || !passing.out || passing.type.way == Way::Same) continue;
@@ -1298,9 +1464,11 @@ u64 enterCallback(const Callback* callback, const Shape& shape, u64* whole, doub
         if (passed.how == Passed::Address) from = read<const void*>(raw);
         in.take(passing, sig->params[n], n, from);
     }
+    in.makeArrays(sig);
     Object* thrown = nullptr;
     Object* const result = invoke(callback->invoke, callback->delegate, arguments, &thrown);
     if (thrown) raiseOn(thrown);
+    in.returnArrays();
     (void)thread;
     for (size_t n = 0; n < count; n++) {
         const Passing& passing = callback->outside->arguments[n];
@@ -1365,6 +1533,7 @@ void* functionFor(Object* delegate) {
             case Way::Flag2: return &known.i2->type;
             case Way::Flag1: case Way::Narrow: return &known.u1->type;
             case Way::Unsupported: help::raiseRefused(kept("Cannot marshal " + nameOf(passing.type.cls)));
+            case Way::Variant: help::raiseRefused(kept("A VARIANT by value cannot be taken from outside"));
             case Way::Struct: if (!passing.type.count) return type; [[fallthrough]];
             default: return &known.i->type;
         }

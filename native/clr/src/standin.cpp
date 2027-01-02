@@ -175,6 +175,7 @@ const Outside* comOutsideOf(Method* method) {
         if (told) return;
         if (passing.type.way == Way::Text || passing.type.way == Way::Wide) passing.type.way = Way::Bstr;
         else if (passing.type.way == Way::Flag4) passing.type = {Way::Flag2, 2, 2};
+        else if (passing.type.way == Way::Object && passing.type.cls == known.object) passing.type = {Way::Variant, VARIANT_SIZE, 8, known.object};
     };
     for (size_t n = 0; n < all->arguments.size(); n++) {
         usual(all->arguments[n], said[n + 1]);
@@ -396,6 +397,14 @@ void* comInterfaceOf(Object* object, Class* wanted) {
     held.push_back({wanted, pointer});
     return pointer;
 }
+
+void* comPointerOf(Object* object, Class* wanted) {
+    if (!isComObject(object)) raise("NotSupportedException", "An object of the program's own cannot be handed to COM.");
+    void* const pointer = wanted->isInterface() ? comForCall(object, wanted) : unknownOf(object);
+    entry<u32 (COM_CALL *)(void*)>(pointer, 1)(pointer);
+    return pointer;
+}
+void comRelease(void* pointer) { releaseOne(pointer); }
 
 Object* comCreate(Class* cls) {
     Guid id;

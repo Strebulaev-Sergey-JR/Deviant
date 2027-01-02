@@ -14,6 +14,9 @@ bool isProxy(Object* object);
 Object* comObjectFor(void* pointer);                 // the one object for it, as long as that lives
 void* comInterfaceOf(Object* object, Class* wanted); // null when it does not have that interface
 Object* comCreate(Class* cls);                       // a new object of a class of Windows, by its GUID
+// The pointer of an object for one of its interfaces (or its IUnknown), counted once more for whoever gets it.
+void* comPointerOf(Object* object, Class* wanted);
+void comRelease(void* pointer);
 void addStandInInternals();
 
 } // namespace clr

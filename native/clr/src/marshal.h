@@ -19,9 +19,13 @@ enum class Way : u8 {
     Fixed, WideFixed,     // text inside of a struct
     Inline,               // an array inside of a struct
     Custom,               // whatever a marshaler of the program makes of it
+    Interface,            // an object of COM by the pointer of one of its interfaces
+    Variant,              // anything, as a VARIANT of COM
     Unsupported,
 };
 
+// A kind, three words nobody uses, and two addresses' worth of value.
+constexpr u32 VARIANT_SIZE = 8 + 2 * sizeof(void*);
 struct CustomMarshal;             // which marshaler, and the object once it was asked for
 struct NativeType {
     Way way = Way::Same;

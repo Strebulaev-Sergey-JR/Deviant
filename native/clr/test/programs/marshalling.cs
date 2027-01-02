@@ -26,7 +26,11 @@ sealed class Utf8 : ICustomMarshaler {
     public int GetNativeDataSize() { return -1; }
 }
 
+// Not laid out outside as it is here, and returned by value.
+[StructLayout(LayoutKind.Sequential)] struct Divided { public int quotient; [MarshalAs(UnmanagedType.Bool)] public bool rest; }
+
 static class Program {
+    [DllImport("libc")] static extern Divided div(int a, int b);
     [DllImport("libc")] static extern IntPtr strlen([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(Utf8))] string text);
     [DllImport("libc")] [return: MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(Utf8))] static extern string strdup(string text);
     [DllImport("libc")] [return: MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] static extern byte[] strndup(string text, int count);
@@ -43,5 +47,7 @@ static class Program {
         Console.WriteLine(memcmp(guid, ref same, new IntPtr(16)));
         same = Guid.Empty;
         Console.WriteLine(memcmp(guid, ref same, new IntPtr(16)) != 0);
+        var divided = div(7, 2);
+        Console.WriteLine(divided.quotient + " " + divided.rest);
     }
 }
