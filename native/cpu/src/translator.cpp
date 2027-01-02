@@ -284,6 +284,7 @@ void Translator::flowAs(const Flow& flow) {
     onStack = flow.stack;
     stored87.next = 0;
     wholes = 0;
+    wides = 0;
     loose = true;
     nextWaiter = 0;
     for (int r = 0; r < 16; r++) {
@@ -467,6 +468,7 @@ void Translator::comeBack(uint64_t to) {
     cleared = 0;
     useAll();
     wholes = 0;
+    wides = 0;
     loose = true;
     if (!goesOn) go(to);
 }

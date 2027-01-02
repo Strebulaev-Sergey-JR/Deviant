@@ -420,9 +420,10 @@ private:
                 chooseSize(false);
                 return toRegister({0x0F, 0x40 | int(random.below(16))});
             case 24: {
-                // Jumps over an instruction, or not.
+                // Jumps over an instruction, or not. Some of them count down as they do.
                 hasRex = false;
-                put({0x70 | int(random.below(16)), 0});
+                const int how = random.one(4) ? 0xE0 | int(random.below(4)) : 0x70 | int(random.below(16));
+                put({how, 0});
                 const size_t from = body.size();
                 static const int adds[] = {0xC0, 0xC1, 0xC2, 0xC5};
                 put({0x81, adds[random.below(4)]});
@@ -706,7 +707,12 @@ private:
             case 3: depth--; return put({0xDE, 0xC0 | operation | (other ? other : 1)});
             case 4: return memory87(0xDC, operation >> 3);
             case 5: return memory87(random.one(2) ? 0xDA : 0xDE, operation >> 3);
-            case 6: return put({0xD9, 0xC8 | other});
+            case 6: {
+                // It has other names too.
+                static const int codes[] = {0xD9, 0xDD, 0xDF};
+                const int code = pick(codes);
+                return put({code, 0xC8 | other});
+            }
             case 7: return put({0xD9, random.one(3) ? 0xFA : 0xE0 | int(random.below(2))});
             case 8:
                 put({0xD8, 0xD0 | other});
@@ -779,6 +785,82 @@ private:
                 [[fallthrough]];
             default: depth--; return memory87(0xDD, 3);
         }
+    }
+
+    // Numbers with more bits than a double holds, which have to come out to the last one: whole ones of
+    // 64 bits, and fractions of 80 as they are loaded and stored. The unit is asked for all of them,
+    // and to round in one of the four ways. Leaves the stack as empty as it found it.
+    void exact87() {
+        hasRex = false;
+        const auto at = [this](int first, int digit, int where) {
+            put({first, 0x86 | digit << 3});
+            putNumber(where, 4);
+        };
+        const auto word = [&](int where, uint32_t value) {
+            at(0xC7, 0, where);
+            putNumber(value, 4);
+        };
+        const auto control = [&](uint32_t value) {
+            word(0x700, value);
+            at(0xD9, 5, 0x700);
+        };
+        // Added, multiplied, subtracted both ways and divided both ways, each taking one off the stack.
+        static const int operations[] = {0xC1, 0xC9, 0xE1, 0xE9, 0xF1, 0xF9};
+        control(0x37F | random.below(4) << 10);
+        if (random.one(2)) {
+            const int operation = int(random.below(7));  // 6 is the root
+            const bool pair = operation < 6;
+            uint64_t first = random.next();
+            first = first >> random.below(40) | 1;
+            // There is no root of what is below zero.
+            if (!pair) first = first >> 1 | 1;
+            if (pair && random.one(2)) first = 0 - first;
+            uint64_t second = random.next();
+            second = second >> random.below(40) | 1;
+            if (random.one(2)) second = 0 - second;
+            // Numbers that lie close together are alike as doubles.
+            if (random.one(3)) second = first + 2 * random.below(3);
+            word(0x710, uint32_t(first));
+            word(0x714, uint32_t(first >> 32));
+            at(0xDF, 5, 0x710);
+            if (!pair) {
+                put({0xD9, 0xFA});
+            } else {
+                word(0x718, uint32_t(second));
+                word(0x71C, uint32_t(second >> 32));
+                at(0xDF, 5, 0x718);
+                if (random.one(3)) {
+                    put({0xD8, 0xD1, 0xDF, 0xE0, 0x25});
+                    putNumber(0x7D00, 4);
+                }
+                put({0xDE, operations[operation]});
+            }
+            if (random.one(2)) at(0xDF, 7, 0x720);
+            else at(0xDB, 7, 0x720);
+        } else {
+            for (int n = 0; n < 2; n++) {
+                uint64_t mantissa = random.next() | 1ull << 63;
+                // Some of them a double holds as well.
+                if (random.one(4)) mantissa &= ~0x7FFull;
+                uint32_t top = 16383 - 40 + random.below(80);
+                top |= random.below(2) << 15;
+                word(0x730 + 16 * n, uint32_t(mantissa));
+                word(0x734 + 16 * n, uint32_t(mantissa >> 32));
+                word(0x738 + 16 * n, top);
+            }
+            at(0xDB, 5, 0x730);
+            const int kind = int(random.below(5));
+            if (kind == 1) put({0xD9, 0xE0 | int(random.below(2))});
+            if (kind == 2) put({0xD9, 0xC0, 0xDD, 0xD9});  // a copy, and back
+            if (kind == 3) put({0xD9, 0xE8, 0xD9, 0xC9});  // one more, and the two change places
+            if (kind == 4) {
+                at(0xDB, 5, 0x740);
+                put({0xDE, operations[random.below(6)]});
+            }
+            at(0xDB, 7, 0x720);
+            if (kind == 3) put({0xDD, 0xD8});
+        }
+        control(0x27F);
     }
 
     // ---- AVX ----
@@ -1077,7 +1159,8 @@ private:
         const int count = 1 + int(random.below(c.lane ? 4 : 8));
         if (c.fractions87) {
             depth = 0;
-            for (int n = 0; n < count * 2 + 3; n++) append(c, [this] { float87(); });
+            if (random.one(4)) append(c, [this] { exact87(); });
+            else for (int n = 0; n < count * 2 + 3; n++) append(c, [this] { float87(); });
             while (depth) append(c, [this] { hasRex = false; depth--; memory87(0xDD, 3); });
         } else if (c.lane && kind < 11) {
             int lane = 0;
