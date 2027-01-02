@@ -1,0 +1,9 @@
+True
+True
+True
+False
+42
+4
+refused
+1
+gone

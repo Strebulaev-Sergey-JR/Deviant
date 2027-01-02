@@ -7,6 +7,7 @@
 #include "import.h"
 #include "marshal.h"
 #include "written.h"
+#include "standin.h"
 
 namespace clr {
 
@@ -430,6 +431,12 @@ void Importer::importNew(u32 token) {
     std::vector<Value> arguments(stack.end() - long(count), stack.end());
     stack.resize(stack.size() - count);
     if (cls->isArray()) { arrayCall(method, arguments); return; }
+    // A class that is only described here: the object is made by Windows.
+    if ((cls->flags & flag::IMPORT) && !cls->valueType && !cls->delegate && !count) {
+        Ins* const made = helper(comCreate, K_PTR, {symbol(SymKind::ClassPtr, cls)});
+        made->flags |= NOT_NULL;
+        return push(made, &cls->type);
+    }
     if (cls->flags & flag::ABSTRACT_TYPE) {
         helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("InvalidOperationException")), number(K_PTR, 0)}, false);
         return;
@@ -631,6 +638,9 @@ bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
     const auto gives = [&](Ins* value) { push(value, sig->ret); return true; };
     // A domain that was made is the object itself, not a stand-in for one elsewhere (see icalls.cpp).
     if (same(space, "System.Runtime.Remoting") && same(owner, "RemotingServices") && same(name, "GetDomainProxy") && count == 1) return gives(at(0));
+    // Straight to the object of COM: the class library would go by way of a proxy of its own.
+    if (same(space, "System.Runtime.InteropServices") && same(owner, "Marshal") && same(name, "GetObjectForIUnknown") && count == 1)
+        return gives(helper(comObjectFor, K_PTR, {at(0)}));
     if (same(space, "System")) {
         if (same(owner, "Math") || same(owner, "MathF")) {
             if (!count || !isPlain(sig->params[0])) return false;

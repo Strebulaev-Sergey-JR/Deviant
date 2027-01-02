@@ -8,6 +8,7 @@
 #include "threads.h"
 #include "emitted.h"
 #include "written.h"
+#include "standin.h"
 
 namespace clr {
 
@@ -40,6 +41,7 @@ void addAllInternals() {
     addMono2Internals();     // last: some are other names for those above
     addWrittenInternals();
     addEmittedInternals();
+    addStandInInternals();
 }
 
 int runMain(Assembly* assembly, Array* arguments) {

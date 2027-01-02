@@ -1,5 +1,6 @@
 // Objects of all kinds, questions about them, and calls from outside into compiled code.
 #include "runtime.h"
+#include "standin.h"
 
 #include <algorithm>
 #include <condition_variable>
@@ -135,6 +136,7 @@ Object* isInstance(Object* object, Class* cls) {
     Class* const own = object->cls();
     if (own == cls) return object;
     if (cls->nullable) cls = cls->arguments[0]->cls;
+    if (own->standIn) return standInIs(object, cls) ? object : nullptr;
     if (cls->hasTable.load(std::memory_order_acquire) && !cls->isInterface() && !cls->isArray() && !cls->delegate) {
         // Where a class stands among the parents of another is always the same place.
         const u32 depth = cls->supers.count;

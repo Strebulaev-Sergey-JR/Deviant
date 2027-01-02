@@ -1,4 +1,5 @@
 #include "types.h"
+#include "standin.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -1535,7 +1536,8 @@ static Method* interfaceTarget(Class* cls, Method* asked) {
 Method* findTarget(Class* cls, Method* method) {
     if (!method->isVirtual() || !method->cls->isInterface()) return virtualTarget(cls, method);
     const Guard guard(typeLock);
-    return interfaceTarget(cls, method);
+    Method* const target = interfaceTarget(cls, method);
+    return !target && cls->standIn ? standInMethod(cls, method) : target;
 }
 
 Method* virtualTarget(Class* cls, Method* method) {
@@ -1544,7 +1546,8 @@ Method* virtualTarget(Class* cls, Method* method) {
         const Guard guard(typeLock);
         auto& known = targets[mix(cls, uintptr_t(method))];
         for (const auto& [key, target] : known) if (key.first == cls && key.second == method) return target;
-        Method* const target = interfaceTarget(cls, method);
+        Method* target = interfaceTarget(cls, method);
+        if (!target && cls->standIn) target = standInMethod(cls, method);
         targets[mix(cls, uintptr_t(method))].push_back({{cls, method}, target});
         return target;
     }

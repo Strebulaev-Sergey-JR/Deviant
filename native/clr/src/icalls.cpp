@@ -12,6 +12,7 @@
 #include "marshal.h"
 #include "program.h"
 #include "reflection.h"
+#include "standin.h"
 #include "threads.h"
 
 namespace clr {
@@ -667,7 +668,7 @@ const Internal system_[] = {
         *page = usual ? -1 : 3;
         return usual && named ? newString(format("CP%u", usual)) : nullptr;
     }),
-    INTERNAL("System.Runtime.Remoting.RemotingServices::IsTransparentProxy", (Object*) -> bool { return false; }),
+    INTERNAL("System.Runtime.Remoting.RemotingServices::IsTransparentProxy", (Object* object) -> bool { return isProxy(object); }),
     INTERNAL("System.Runtime.Remoting.Contexts.Context::RegisterContext", (Object*) -> void {}),
     INTERNAL("System.Runtime.Remoting.Contexts.Context::ReleaseContext", (Object*) -> void {}),
     INTERNAL("System.Runtime.Remoting.Activation.ActivationServices::AllocateUninitializedClassInstance", (Object* type) -> Object* { return newObject(typeFrom(type)->cls); }),
