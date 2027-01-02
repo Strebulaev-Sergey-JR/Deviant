@@ -224,7 +224,7 @@ void run(Method* method, void** arguments) {
     if (!method) return;
     Object* thrown = nullptr;
     invoke(method, nullptr, arguments, &thrown);
-    if (thrown) unhandled(thrown);
+    if (thrown) core::unhandled(thrown);
 }
 
 } // namespace
