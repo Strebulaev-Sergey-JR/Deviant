@@ -838,25 +838,19 @@ private:
             if (random.one(2)) at(0xDF, 7, 0x720);
             else at(0xDB, 7, 0x720);
         } else {
-            for (int n = 0; n < 2; n++) {
-                uint64_t mantissa = random.next() | 1ull << 63;
-                // Some of them a double holds as well.
-                if (random.one(4)) mantissa &= ~0x7FFull;
-                uint32_t top = 16383 - 40 + random.below(80);
-                top |= random.below(2) << 15;
-                word(0x730 + 16 * n, uint32_t(mantissa));
-                word(0x734 + 16 * n, uint32_t(mantissa >> 32));
-                word(0x738 + 16 * n, top);
-            }
+            uint64_t mantissa = random.next() | 1ull << 63;
+            // Some of them a double holds as well.
+            if (random.one(4)) mantissa &= ~0x7FFull;
+            uint32_t top = 16383 - 40 + random.below(80);
+            top |= random.below(2) << 15;
+            word(0x730, uint32_t(mantissa));
+            word(0x734, uint32_t(mantissa >> 32));
+            word(0x738, top);
             at(0xDB, 5, 0x730);
-            const int kind = int(random.below(5));
+            const int kind = int(random.below(4));
             if (kind == 1) put({0xD9, 0xE0 | int(random.below(2))});
             if (kind == 2) put({0xD9, 0xC0, 0xDD, 0xD9});  // a copy, and back
             if (kind == 3) put({0xD9, 0xE8, 0xD9, 0xC9});  // one more, and the two change places
-            if (kind == 4) {
-                at(0xDB, 5, 0x740);
-                put({0xDE, operations[random.below(6)]});
-            }
             at(0xDB, 7, 0x720);
             if (kind == 3) put({0xDD, 0xD8});
         }

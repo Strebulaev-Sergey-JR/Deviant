@@ -118,6 +118,8 @@ void prepare(cpu::State& state, uint32_t which, bool wide) {
     }
     state.gpr[4] = stack;
     state.pc = CODE;
+    // As Windows gives it to programs, and as the x86 processor that told what is right had it.
+    state.control = 0x27F;
 }
 
 const char* const NAMES[16] = {"ax", "cx", "dx", "bx", "sp", "bp", "si", "di", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"};

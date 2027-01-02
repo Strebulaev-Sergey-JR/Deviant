@@ -3,7 +3,9 @@
 //
 // Where a program can tell the difference, all 80 bits are kept next to the double: of numbers that
 // are loaded with them, or as whole ones of 64 bits, and stored again. And where it asks the unit for
-// that precision, what is worked out from such numbers nearby is worked out in software, with all of it.
+// that precision, what is worked out nearby from such whole numbers is worked out in software, with all
+// of it. Not so what comes of numbers of 80 bits: compilers keep their own on the way in those, and
+// loops full of them would be many times slower.
 #include "registers.h"
 #include "translator.h"
 
@@ -58,10 +60,11 @@ void Translator::math87(int row, int to, int from) {
 }
 
 void Translator::copy87(int n) {
-    const bool is = isWide87(0);
+    const bool wide = isWide87(0), kept = isAsLoaded87(0);
     vmov(number(n), number(0));
     changed(n);
-    setWide87(n, is);
+    setWide87(n, wide);
+    setAsLoaded87(n, kept);
 }
 
 void Translator::exchange87(int n) {
@@ -71,6 +74,7 @@ void Translator::exchange87(int n) {
     vmov(number(n), V0);
     const int a = place87(0), other = place87(n);
     const bool first = wholes >> a & 1, second = wholes >> other & 1;
+    const bool kept = isAsLoaded87(0), keptBelow = isAsLoaded87(n);
     if (first || second) {
         vmov(V0, WHOLE + a);
         vmov(WHOLE + a, WHOLE + other);
@@ -83,6 +87,8 @@ void Translator::exchange87(int n) {
     const bool top = isWide87(0), below = isWide87(n);
     setWide87(0, below);
     setWide87(n, top);
+    setAsLoaded87(0, keptBelow);
+    setAsLoaded87(n, kept);
 }
 
 void Translator::ifExact(Label& to) {
@@ -277,10 +283,11 @@ void Translator::floating(const Instruction& i) {
                 toVector(V1, T2);
                 v3(single(true, 0), number(0), V0, V1);
                 bind(*back);
-                return setWide87(0, true);
+                return setAsLoaded87(0, true);
             }
             case 0x37: {
-                if (isWide87(0)) {
+                // The helper also finds the bits of one that has moved.
+                if (isWide87(0) || isAsLoaded87(0)) {
                     withAddress(SAVE_EXTENDED);
                     return pop87();
                 }
@@ -390,13 +397,14 @@ void Translator::floating(const Instruction& i) {
             switch (row) {
                 case 0: {
                     const int s = number(n), at = place87(n);
-                    const bool is = isWide87(n);
+                    const bool is = isWide87(n), kept = isAsLoaded87(n);
                     push87();
                     vmov(number(0), s);
                     if (wholes >> at & 1) {
                         vmov(WHOLE + place87(0), WHOLE + at);
                         wholes |= uint8_t(1 << place87(0));
                     }
+                    setAsLoaded87(0, kept);
                     return setWide87(0, is);
                 }
                 case 1: return exchange87(n);
@@ -437,6 +445,7 @@ void Translator::floating(const Instruction& i) {
                 top = 0;
                 wholes = 0;
                 wides = 0;
+                asLoaded = 0;
                 return;
             }
             if (low == 0xE2 || (group == 3 && row == 4)) return;
@@ -480,10 +489,8 @@ void Translator::floating(const Instruction& i) {
                 return pop87();
             }
             if (row == 0) return pop87();
-            if (row == 1) {
-                exchange87(n);
-                return pop87();
-            }
+            // Another name for the exchange, which takes nothing off the stack.
+            if (row == 1) return exchange87(n);
             if (row == 2 || row == 3) {
                 copy87(n);
                 return pop87();

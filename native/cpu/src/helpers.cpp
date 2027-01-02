@@ -631,13 +631,11 @@ void writeSlot(const State* state, uint32_t slot, uint8_t* to) {
 }
 
 void loadSlot(State* state, uint32_t slot, const uint8_t* from) {
-    const double value = fromExtended(from);
-    state->media[slot] = bitsOf(value);
-    uint8_t plain[10];
-    toExtended(value, plain);
-    const bool same = !memcmp(plain, from, 10);
-    state->exactOf[slot] = same ? NOT_EXACT : bitsOf(value);
-    if (!same) memcpy(state->exact[slot], from, 10);
+    state->media[slot] = bitsOf(fromExtended(from));
+    // Noted down even where the double says the same: a place is looked at first for its own, and what
+    // another one has for a double that is alike would be taken instead.
+    state->exactOf[slot] = state->media[slot];
+    memcpy(state->exact[slot], from, 10);
 }
 
 extended::Number numberOf(const uint8_t* from) {

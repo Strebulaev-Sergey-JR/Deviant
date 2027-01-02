@@ -359,7 +359,8 @@ private:
     // again for every other top it is entered with.
     int top = 0, startTop = 0;
     uint8_t wholes = 0;  // of these numbers the exact whole one is kept as well
-    uint8_t wides = 0;   // these came with all their 80 bits, or were worked out from such
+    uint8_t wides = 0;   // these are whole ones of 64 bits, or were worked out from such
+    uint8_t asLoaded = 0;  // these are as they were loaded with their 80 bits, though they may have moved
     // What was stored last, and the instruction after that. Compilers round a number by storing it and
     // loading it again at once, and nobody has to wait for memory to get back what is still at hand.
     struct {
@@ -369,10 +370,15 @@ private:
     } stored87;
     int place87(int n) const { return (top + n) & 7; }
     int number(int n) const { return 16 + place87(n); }
-    void changed(int n) { wholes &= uint8_t(~(1 << place87(n))); }
+    void changed(int n) {
+        wholes &= uint8_t(~(1 << place87(n)));
+        asLoaded &= uint8_t(~(1 << place87(n)));
+    }
     void push87() { top = (top - 1) & 7; changed(0); wides &= uint8_t(~(1 << place87(0))); }
     bool isWide87(int n) const { return wides >> place87(n) & 1; }
     void setWide87(int n, bool is) { wides = uint8_t((wides & ~(1 << place87(n))) | int(is) << place87(n)); }
+    bool isAsLoaded87(int n) const { return asLoaded >> place87(n) & 1; }
+    void setAsLoaded87(int n, bool is) { asLoaded = uint8_t((asLoaded & ~(1 << place87(n))) | int(is) << place87(n)); }
     void pop87() { changed(0); top = (top + 1) & 7; }
     void storeTop();
     void floating(const Instruction& i);
